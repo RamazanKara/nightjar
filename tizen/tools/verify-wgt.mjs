@@ -16,6 +16,11 @@ const PUBLIC_PRIVILEGES = new Set([
   'http://developer.samsung.com/privilege/productinfo',
 ]);
 
+const PROBE_EXTRA_PRIVILEGES = new Set([
+  'http://tizen.org/privilege/filesystem.read',
+  'http://tizen.org/privilege/filesystem.write',
+]);
+
 /** Minimal ZIP reader sufficient for archives produced by `wgt.mjs` or `tizen package`. */
 export function readZipEntries(buffer) {
   let eocdOffset = -1;
@@ -72,7 +77,7 @@ export function readZipEntries(buffer) {
   return entries;
 }
 
-export function verifyWgtBuffer(buffer) {
+export function verifyWgtBuffer(buffer, options = {}) {
   const errors = [];
   const entries = readZipEntries(buffer);
   const byName = new Map(entries.map((entry) => [entry.name, entry.data]));
@@ -169,9 +174,13 @@ export function verifyWgtBuffer(buffer) {
     if (/use\.game\.mode/.test(configXml)) {
       errors.push('must not force use.game.mode metadata (causes frame-1 freeze on Tizen 9/10)');
     }
+    const isProbeWidget =
+      Boolean(options.allowProbePrivileges) ||
+      (appMatch && appMatch[1] === 'ntjrProbe0.NightjarProbe');
     for (const match of configXml.matchAll(/<tizen:privilege\s+name="([^"]+)"/g)) {
-      if (!PUBLIC_PRIVILEGES.has(match[1])) {
-        errors.push(`non-allowlisted privilege: ${match[1]}`);
+      const priv = match[1];
+      if (!PUBLIC_PRIVILEGES.has(priv) && !(isProbeWidget && PROBE_EXTRA_PRIVILEGES.has(priv))) {
+        errors.push(`non-allowlisted privilege: ${priv}`);
       }
     }
   }

@@ -1,11 +1,13 @@
 // Main-thread Samsung `ElementaryMediaStreamSource` + `<video>` lifecycle bridge.
-// Per Samsung's SDK (`library_tizen_emss.js`), `ElementaryMediaStreamSource`,
-// `URL.createObjectURL`, `addVideoTrack`/`addAudioTrack`, `open`/`flush`/`close`,
-// and `sessionidchanged` events all run strictly on the page thread (`__proxy: 'sync'`).
-// Once open, only the numeric `trackId` + `sessionId` handles are handed to the
-// dedicated WASM Web Worker, which calls `SideThreadElementaryMediaTrack.appendPacketSync`.
+// Follows Samsung's exact EMSS state machine (`library_tizen_emss.js:1577-1591,1925-1937`):
+//   detached -> video.src = URL.createObjectURL(source) -> sourceclosed (readyState='closed')
+//   -> addAudioTrackAsync / addVideoTrackAsync -> source.open() -> open-pending
+//   -> video.play() -> sourceopen + trackopen -> hand numeric trackId/sessionId to Worker
+//   -> await source.close() -> source.destroy().
 //
-// Strictly ES2017 / Chromium M69-compatible (no `globalThis`, `?.`, `??`, BigInt).
+// `getAvailableApis` logic adapted from Samsung Emscripten SDK `library_tizen_tv_wasm.js`
+// (Copyright 2020 Samsung Electronics, MIT / UIUC-NCSA; see NOTICE and rust/THIRD_PARTY.md).
+// Strictly ES2017 / Chromium M69-compatible (no global-this, optional chaining, BigInt).
 (function (root) {
   'use strict';
 
@@ -18,15 +20,10 @@
   };
   var EMSS_SETUP_TIMEOUT_MS = 10000;
 
-  function videoMimeForFormat(videoFormat) {
-    if (videoFormat === 0x1000) return 'video/av1';
-    if (videoFormat === 0x2000) return 'video/av1; codecs="av01.0.12M.10"';
-    if (videoFormat === 0x0200) return 'video/mp4; codecs="hvc1.2.4.L153.B0"';
-    if (videoFormat === 0x0100) return 'video/mp4; codecs="hvc1.1.6.L153.B0"';
-    return 'video/mp4; codecs="avc1.640028"';
-  }
-
   function getAvailableApis(tw) {
+    if (root.NightjarTizenWasm && typeof root.NightjarTizenWasm.getAvailableApis === 'function') {
+      return root.NightjarTizenWasm.getAvailableApis(tw);
+    }
     if (!tw) return [];
     if (Array.isArray(tw.availableApis)) {
       return tw.availableApis.map(function (info) {
@@ -78,32 +75,65 @@
           'rendering-mode-media-element',
         ),
         ctorMode: 'construct-with-modes',
+        latencyUsed: LATENCY_MODES[mode] || 'latency-mode-low',
         emssInfo: emssInfo,
       };
     }
     return {
       source: new tw.ElementaryMediaStreamSource(LEGACY_LATENCY_MODES[mode] || 'low-latency'),
       ctorMode: 'legacy-single-arg',
+      latencyUsed: LEGACY_LATENCY_MODES[mode] || 'low-latency',
       emssInfo: emssInfo,
     };
   }
 
   function addTrackCompat(source, kind, cfg) {
-    var syncName = kind === 'audio' ? 'addAudioTrack' : 'addVideoTrack';
     var asyncName = kind === 'audio' ? 'addAudioTrackAsync' : 'addVideoTrackAsync';
-    if (typeof source[syncName] === 'function') {
-      var res = source[syncName](cfg);
-      if (res && typeof res.then === 'function') {
-        return res.then(function (track) { return { track: track, addMode: 'sync-promise' }; });
-      }
-      return Promise.resolve({ track: res, addMode: 'sync' });
-    }
+    var syncName = kind === 'audio' ? 'addAudioTrack' : 'addVideoTrack';
+    // Prefer async variant when exposed (recommended on Tizen 6.0+ to avoid blocking UI).
     if (typeof source[asyncName] === 'function') {
       return source[asyncName](cfg).then(function (track) {
         return { track: track, addMode: 'async' };
       });
     }
+    if (typeof source[syncName] === 'function') {
+      var res = source[syncName](cfg);
+      if (res && typeof res.then === 'function') {
+        return res.then(function (track) {
+          return { track: track, addMode: 'sync-promise' };
+        });
+      }
+      return Promise.resolve({ track: res, addMode: 'sync' });
+    }
     return Promise.reject(new Error('EMSS missing ' + syncName));
+  }
+
+  function waitWithTimeout(promise, ms, label) {
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (!settled) {
+          settled = true;
+          reject(new Error(label + ' timed out (' + ms + 'ms)'));
+        }
+      }, ms);
+      promise.then(
+        function (val) {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve(val);
+          }
+        },
+        function (err) {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            reject(err);
+          }
+        },
+      );
+    });
   }
 
   function createEmssHost(options) {
@@ -116,24 +146,41 @@
     var activeVideoEl = null;
 
     function close() {
-      if (activeSource) {
-        try { activeSource.close(); } catch (_e) {}
-        try {
-          if (typeof activeSource.destroy === 'function') activeSource.destroy();
-        } catch (_e2) {}
-        activeSource = null;
-      }
+      var src = activeSource;
+      var vid = activeVideoEl;
+      var url = activeUrl;
+      activeSource = null;
       activeVideoTrack = null;
       activeAudioTrack = null;
-      if (activeVideoEl) {
-        try { activeVideoEl.pause(); } catch (_e3) {}
-        try { activeVideoEl.removeAttribute('src'); } catch (_e4) {}
-        activeVideoEl = null;
+      activeVideoEl = null;
+      activeUrl = null;
+
+      if (vid) {
+        try { vid.pause(); } catch (_e1) {}
       }
-      if (activeUrl && urlApi && typeof urlApi.revokeObjectURL === 'function') {
-        try { urlApi.revokeObjectURL(activeUrl); } catch (_e5) {}
-        activeUrl = null;
+
+      var closePromise = Promise.resolve();
+      if (src) {
+        try {
+          var res = src.close();
+          if (res && typeof res.then === 'function') {
+            closePromise = res.catch(function () {});
+          }
+        } catch (_e2) {}
       }
+
+      return closePromise.then(function () {
+        if (src && typeof src.destroy === 'function') {
+          try { src.destroy(); } catch (_e3) {}
+        }
+        if (vid) {
+          try { vid.removeAttribute('src'); } catch (_e4) {}
+          try { if (typeof vid.load === 'function') vid.load(); } catch (_e5) {}
+        }
+        if (url && urlApi && typeof urlApi.revokeObjectURL === 'function') {
+          try { urlApi.revokeObjectURL(url); } catch (_e6) {}
+        }
+      });
     }
 
     function flush() {
@@ -143,143 +190,229 @@
     }
 
     function openMedia(cfg) {
-      close();
-      var tizenApi = (cfg && cfg.tizentvwasm) || tw || root.tizentvwasm;
-      if (!tizenApi || !tizenApi.ElementaryMediaStreamSource) {
-        return Promise.reject(new Error('ElementaryMediaStreamSource unavailable'));
-      }
-      var created = createSource(tizenApi, cfg.latencyMode != null ? cfg.latencyMode : 2);
-      if (!created || !created.source) {
-        return Promise.reject(new Error('Failed to create ElementaryMediaStreamSource'));
-      }
-      var source = created.source;
-      var videoEl = cfg.videoElement || null;
-      var onSessionId = cfg.onSessionId || function () {};
-      var onAppendError = cfg.onAppendError || function () {};
+      var timeoutMs = (cfg && cfg.timeoutMs) || EMSS_SETUP_TIMEOUT_MS;
+      var transitions = [];
+      return close().then(function () {
+        var tizenApi = (cfg && cfg.tizentvwasm) || tw || root.tizentvwasm;
+        if (!tizenApi || !tizenApi.ElementaryMediaStreamSource) {
+          throw new Error('ElementaryMediaStreamSource unavailable');
+        }
+        var created = createSource(tizenApi, cfg.latencyMode != null ? cfg.latencyMode : 2);
+        if (!created || !created.source) {
+          throw new Error('Failed to create ElementaryMediaStreamSource');
+        }
+        var source = created.source;
+        var videoEl = cfg.videoElement || null;
+        var onSessionId = cfg.onSessionId || function () {};
+        var onAppendError = cfg.onAppendError || function () {};
+        var isLegacy =
+          created.emssInfo &&
+          Array.isArray(created.emssInfo.features) &&
+          created.emssInfo.features.indexOf('legacy-emss') !== -1;
 
-      activeSource = source;
-      activeVideoEl = videoEl;
+        activeSource = source;
+        activeVideoEl = videoEl;
+        transitions.push('init:' + (source.readyState || 'none'));
 
-      if (videoEl && urlApi && typeof urlApi.createObjectURL === 'function') {
-        activeUrl = urlApi.createObjectURL(source);
-        videoEl.src = activeUrl;
-      }
-
-      var audioPromise = Promise.resolve({ track: null, addMode: 'none' });
-      var audioCh = cfg.audioChannels || 0;
-      if (audioCh > 0 && CHANNEL_LAYOUTS[audioCh]) {
-        audioPromise = addTrackCompat(source, 'audio', {
-          mimeType: 'audio/webm; codecs="pcm"',
-          extradata: new Uint8Array(0),
-          decodingMode: 'hardware',
-          sampleFormat: 'SampleFormatS16',
-          channelLayout: CHANNEL_LAYOUTS[audioCh],
-          samplesPerSecond: cfg.audioSampleRate || 48000,
-        });
-      }
-
-      var videoMime = cfg.mimeType || videoMimeForFormat(cfg.videoFormat || 1);
-      var addMode = 'sync';
-      return audioPromise
-        .then(function (audioRes) {
-          activeAudioTrack = audioRes.track;
-          return addTrackCompat(source, 'video', {
-            mimeType: videoMime,
-            extradata: new Uint8Array(0),
-            decodingMode: 'hardware',
-            width: cfg.width || 1920,
-            height: cfg.height || 1080,
-            framerateNum: cfg.fps || 60,
-            framerateDen: 1,
-          });
-        })
-        .then(function (videoRes) {
-          activeVideoTrack = videoRes.track;
-          addMode = videoRes.addMode;
-          if (!activeVideoTrack || typeof activeVideoTrack.trackId !== 'number') {
-            throw new Error('EMSS video track missing numeric trackId');
+        // Step 1: Register sourceclosed BEFORE attaching URL.createObjectURL(source) to <video>.
+        var closedReady = new Promise(function (resolve) {
+          var done = false;
+          function onClosed() {
+            if (done) return;
+            done = true;
+            transitions.push('sourceclosed');
+            resolve();
           }
+          if (typeof source.addEventListener === 'function') {
+            source.addEventListener('sourceclosed', onClosed);
+          } else if ('onsourceclosed' in source) {
+            source.onsourceclosed = onClosed;
+          }
+          if (videoEl && urlApi && typeof urlApi.createObjectURL === 'function') {
+            activeUrl = urlApi.createObjectURL(source);
+            videoEl.src = activeUrl;
+          }
+          if (!source.readyState || source.readyState === 'closed') {
+            onClosed();
+          }
+        });
 
-          var hasNativeSessionId = typeof activeVideoTrack.sessionId === 'number';
-          var emulatedSessionId = hasNativeSessionId ? activeVideoTrack.sessionId : 0;
-
-          function attachTrackListeners(track, kind) {
-            if (!track || typeof track.addEventListener !== 'function') return;
-            if (hasNativeSessionId) {
-              track.addEventListener('sessionidchanged', function (ev) {
-                var sid = ev && typeof ev.sessionId === 'number' ? ev.sessionId : track.sessionId;
-                if (typeof sid === 'number') onSessionId(kind, track.trackId, sid);
-              });
-            } else {
-              // Tizen 5.5 legacy-emss sessionId emulation (`library_tizen_emss.js:2532`).
-              track.addEventListener('trackclosed', function () {
-                emulatedSessionId += 1;
-                onSessionId(kind, track.trackId, emulatedSessionId);
+        var addMode = 'sync';
+        return waitWithTimeout(closedReady, timeoutMs, 'EMSS attach (sourceclosed)')
+          .then(function () {
+            // Step 2: Add audio & video tracks while readyState === 'closed'.
+            var audioCh = cfg.audioChannels || 0;
+            if (audioCh > 0 && CHANNEL_LAYOUTS[audioCh]) {
+              return addTrackCompat(source, 'audio', {
+                mimeType: 'audio/webm; codecs="pcm"',
+                extradata: new Uint8Array(0),
+                decodingMode: 'hardware',
+                sampleFormat: 'SampleFormatS16',
+                channelLayout: CHANNEL_LAYOUTS[audioCh],
+                samplesPerSecond: cfg.audioSampleRate || 48000,
               });
             }
-            track.addEventListener('appenderror', function (ev) {
-              onAppendError(kind, ev);
+            return { track: null, addMode: 'none' };
+          })
+          .then(function (audioRes) {
+            activeAudioTrack = audioRes.track;
+            if (!cfg.mimeType) {
+              throw new Error('EMSS openMedia requires explicit validated mimeType');
+            }
+            return addTrackCompat(source, 'video', {
+              mimeType: cfg.mimeType,
+              extradata: new Uint8Array(0),
+              decodingMode: 'hardware',
+              width: cfg.width || 1920,
+              height: cfg.height || 1080,
+              framerateNum: cfg.fps || 60,
+              framerateDen: 1,
             });
-          }
-          attachTrackListeners(activeVideoTrack, 'video');
-          if (activeAudioTrack) attachTrackListeners(activeAudioTrack, 'audio');
+          })
+          .then(function (videoRes) {
+            activeVideoTrack = videoRes.track;
+            addMode = videoRes.addMode;
+            if (!activeVideoTrack || typeof activeVideoTrack.trackId !== 'number') {
+              throw new Error('EMSS video track missing numeric trackId');
+            }
+            transitions.push('tracks-added:' + addMode);
 
-          return new Promise(function (resolve, reject) {
-            var settled = false;
-            var timer = setTimeout(function () {
-              if (settled) return;
-              settled = true;
-              reject(new Error('EMSS open timed out'));
-            }, cfg.timeoutMs || EMSS_SETUP_TIMEOUT_MS);
+            var hasNativeSessionId = !isLegacy && typeof activeVideoTrack.sessionId === 'number';
+            var tracksToOpen = [activeVideoTrack];
+            if (activeAudioTrack) tracksToOpen.push(activeAudioTrack);
 
-            function finishOpen() {
-              if (settled) return;
-              settled = true;
-              clearTimeout(timer);
+            var openTrackCount = 0;
+            var sourceIsOpen = false;
+            var playCalled = false;
+
+            function triggerPlay() {
+              if (playCalled) return;
+              playCalled = true;
               if (videoEl && typeof videoEl.play === 'function') {
+                transitions.push('video.play');
                 var p = videoEl.play();
                 if (p && typeof p.catch === 'function') p.catch(function () {});
               }
-              resolve({
+            }
+
+            // Step 3: Register sourceopenpending, sourceopen, and trackopen BEFORE source.open().
+            var openReady = new Promise(function (resolve, reject) {
+              var settled = false;
+              function maybeDone() {
+                if (settled) return;
+                if (sourceIsOpen && openTrackCount >= tracksToOpen.length) {
+                  settled = true;
+                  resolve();
+                }
+              }
+
+              function watchTrack(track, kind) {
+                var opened = false;
+                function markOpen() {
+                  if (opened) return;
+                  opened = true;
+                  openTrackCount += 1;
+                  transitions.push('trackopen:' + kind);
+                  maybeDone();
+                }
+                if (typeof track.addEventListener === 'function') {
+                  track.addEventListener('trackopen', markOpen);
+                  if (hasNativeSessionId) {
+                    track.addEventListener('sessionidchanged', function (ev) {
+                      var sid = ev && typeof ev.sessionId === 'number' ? ev.sessionId : track.sessionId;
+                      if (typeof sid === 'number') onSessionId(kind, track.trackId, sid);
+                    });
+                  }
+                  track.addEventListener('appenderror', function (ev) {
+                    onAppendError(kind, ev);
+                  });
+                }
+                return markOpen;
+              }
+
+              var markVideoOpen = watchTrack(activeVideoTrack, 'video');
+              var markAudioOpen = activeAudioTrack ? watchTrack(activeAudioTrack, 'audio') : null;
+
+              function onOpenPending() {
+                transitions.push('sourceopenpending');
+                triggerPlay();
+              }
+
+              function onSourceOpen() {
+                if (!sourceIsOpen) {
+                  sourceIsOpen = true;
+                  transitions.push('sourceopen');
+                }
+                triggerPlay();
+                // Compatibility with stubs/firmware where track.isOpen flips on sourceopen without trackopen.
+                if (activeVideoTrack.isOpen === true) markVideoOpen();
+                if (activeAudioTrack && activeAudioTrack.isOpen === true && markAudioOpen) markAudioOpen();
+                if (typeof activeVideoTrack.addEventListener !== 'function') {
+                  markVideoOpen();
+                  if (markAudioOpen) markAudioOpen();
+                }
+                maybeDone();
+              }
+
+              if (typeof source.addEventListener === 'function') {
+                source.addEventListener('sourceopenpending', onOpenPending);
+                source.addEventListener('sourceopen', onSourceOpen);
+              } else {
+                if ('onsourceopenpending' in source) source.onsourceopenpending = onOpenPending;
+                if ('onsourceopen' in source) source.onsourceopen = onSourceOpen;
+              }
+
+              try {
+                transitions.push('source.open');
+                var openRes = source.open();
+                // In low/ultra-low latency mode on Tizen, readyState enters 'open-pending'
+                // and only completes 'sourceopen' once videoEl.play() is called.
+                if (source.readyState === 'open-pending') {
+                  triggerPlay();
+                } else if (source.readyState === 'open') {
+                  onSourceOpen();
+                } else {
+                  triggerPlay();
+                }
+                if (openRes && typeof openRes.then === 'function') {
+                  openRes.then(
+                    function () {
+                      if (source.readyState === 'open') onSourceOpen();
+                    },
+                    function (err) {
+                      if (!settled) { settled = true; reject(err); }
+                    },
+                  );
+                }
+              } catch (err) {
+                if (!settled) { settled = true; reject(err); }
+              }
+            });
+
+            return waitWithTimeout(openReady, timeoutMs, 'EMSS open (sourceopen+trackopen)').then(function () {
+              return {
                 videoTrackId: activeVideoTrack.trackId,
                 audioTrackId: activeAudioTrack ? activeAudioTrack.trackId : -1,
                 videoSessionId: hasNativeSessionId ? activeVideoTrack.sessionId : -1,
                 audioSessionId:
-                  activeAudioTrack && typeof activeAudioTrack.sessionId === 'number'
+                  hasNativeSessionId && activeAudioTrack && typeof activeAudioTrack.sessionId === 'number'
                     ? activeAudioTrack.sessionId
                     : -1,
                 ctorMode: created.ctorMode,
+                latencyUsed: created.latencyUsed,
                 addMode: addMode,
                 emssVersion: created.emssInfo ? created.emssInfo.version : 'unknown',
                 hasNativeSessionId: hasNativeSessionId,
-              });
-            }
-
-            if (typeof source.addEventListener === 'function') {
-              source.addEventListener('sourceopen', finishOpen);
-            } else if ('onsourceopen' in source) {
-              source.onsourceopen = finishOpen;
-            }
-
-            try {
-              var openRes = source.open();
-              if (openRes && typeof openRes.then === 'function') {
-                openRes.then(finishOpen, function (err) {
-                  if (!settled) { settled = true; clearTimeout(timer); reject(err); }
-                });
-              } else if (!source.readyState || source.readyState === 'open') {
-                // Synchronous stubs that immediately reach 'open' without firing sourceopen.
-                finishOpen();
-              }
-            } catch (err) {
-              if (!settled) { settled = true; clearTimeout(timer); reject(err); }
-            }
+                transitions: transitions,
+              };
+            });
+          })
+          .catch(function (err) {
+            return close().then(function () {
+              throw err;
+            });
           });
-        })
-        .catch(function (err) {
-          close();
-          throw err;
-        });
+      });
     }
 
     function appendFallbackPacket(kind, packet, payload) {
@@ -302,7 +435,6 @@
 
   root.NightjarTizenEmssHost = {
     createEmssHost: createEmssHost,
-    videoMimeForFormat: videoMimeForFormat,
     getAvailableApis: getAvailableApis,
   };
 })(typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this)));

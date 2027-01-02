@@ -736,6 +736,20 @@
       engineInfo: function () {
         return JSON.parse(readStringExport(exp.nj_engine_info_json, 2048));
       },
+      probeSelfTest: function () {
+        if (typeof exp.nj_probe_self_test !== 'function') {
+          return { ok: false, error: 'nj_probe_self_test missing' };
+        }
+        var outSize = 1024;
+        var outPtr = exp.nj_alloc(outSize);
+        try {
+          var rc = exp.nj_probe_self_test(outPtr, outSize);
+          if (rc < 0) throw new Error(lastError() || 'nj_probe_self_test failed (' + rc + ')');
+          return JSON.parse(decoder.decode(new Uint8Array(exp.memory.buffer, outPtr, rc)));
+        } finally {
+          exp.nj_dealloc(outPtr, outSize);
+        }
+      },
       lastError: lastError,
       generateIdentity: function () {
         var outSize = 16384;

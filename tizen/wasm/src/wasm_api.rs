@@ -100,6 +100,32 @@ pub unsafe extern "C" fn nj_engine_info_json(out_ptr: *mut u8, out_cap: usize) -
     n
 }
 
+/// Hardware probe self-test: exercises WASI `clock_time_get` (monotonic `Instant::now()`
+/// and realtime `SystemTime::now()`) and `random_get` (`ring::rand::SystemRandom`) inside
+/// the TV's Web Worker so the 2-minute probe verifies M69/M76 runtime compatibility directly.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nj_probe_self_test(out_ptr: *mut u8, out_cap: usize) -> i32 {
+    use ring::rand::{SecureRandom, SystemRandom};
+    clear_last_error();
+    let t0 = std::time::Instant::now();
+    let monotonic_ok = t0.elapsed().as_nanos() < u128::MAX;
+    let realtime_ok = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .is_ok();
+    let mut entropy = [0u8; 16];
+    let random_ok = SystemRandom::new().fill(&mut entropy).is_ok()
+        && entropy.iter().any(|&b| b != 0);
+    let json = serde_json::json!({
+        "ok": monotonic_ok && realtime_ok && random_ok,
+        "monotonic_ok": monotonic_ok,
+        "realtime_ok": realtime_ok,
+        "random_ok": random_ok,
+    })
+    .to_string();
+    write_output(json.as_bytes(), out_ptr, out_cap)
+}
+
 /// Opens a GameStream video receiver bound to Samsung EMSS via the `"tizen"` imports.
 /// Returns `0` on success, `-1` on failure (details in [`nj_last_error`]).
 #[cfg(target_arch = "wasm32")]
