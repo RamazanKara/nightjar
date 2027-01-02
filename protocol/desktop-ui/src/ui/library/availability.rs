@@ -5,7 +5,7 @@ use std::borrow::Cow;
 
 use super::*;
 use crate::ui::stage::{ACTION_GAP, Line, Picture, Placed, Stage};
-use nightjar_policy::http::{PERMISSION_LAUNCH, PERMISSION_LIST};
+use nightjar_policy::http::{PERMISSION_LAUNCH, PERMISSION_LIST, PERMISSION_VIEW};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Availability {
@@ -118,13 +118,16 @@ pub(in crate::ui) fn has_list_access(host: &Host) -> bool {
 }
 
 /// Hosts paired from an invite (or otherwise restricted to joining a running game without launch
-/// access) report an empty app list while nobody is playing.
+/// access) grant list+view without launch and report an empty app list while nobody is playing.
 pub(in crate::ui) fn is_join_only_guest(host: &Host) -> bool {
     host.info.as_ref().is_some_and(|info| {
         info.capabilities.has_permission(PERMISSION_LIST)
+            && info.capabilities.has_permission(PERMISSION_VIEW)
             && !info.capabilities.has_permission(PERMISSION_LAUNCH)
     }) || host.native.capabilities.as_ref().is_some_and(|caps| {
-        caps.capabilities.permissions.list && !caps.capabilities.permissions.launch
+        caps.capabilities.permissions.list
+            && caps.capabilities.permissions.view
+            && !caps.capabilities.permissions.launch
     })
 }
 

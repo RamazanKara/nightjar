@@ -349,7 +349,7 @@ impl<P> Client<P> {
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
     fn pair_pake_inner(
         &self,
         server_info: &ServerInfo,

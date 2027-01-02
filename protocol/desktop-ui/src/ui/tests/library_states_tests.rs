@@ -840,13 +840,12 @@ fn saved_games_respect_hidden_entries_and_open_only_their_own_details() {
 fn an_invited_friend_with_no_running_game_sees_nobody_playing_and_keeps_buttons() {
     let mut f = app_grid(0, 0);
     f.hosts.list[0].record.name = "Living Room PC".into();
-    let mut info = answer(true, 0);
-    // Invited friend: list + view + controller, no launch permission.
-    info.capabilities.permissions = Some(
-        nightjar_policy::http::PERMISSION_LIST
-            | nightjar_policy::http::PERMISSION_VIEW
-            | nightjar_policy::http::PERMISSION_CONTROLLER,
+    // Invited friend: list + view, no launch permission.
+    let perm = nightjar_policy::http::PERMISSION_LIST | nightjar_policy::http::PERMISSION_VIEW;
+    let xml = format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>Living Room PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><Permission>{perm}</Permission></root>"
     );
+    let info = nightjar_policy::http::ServerInfo::parse(&xml, 47989).expect("parses");
     f.hosts.list[0].info = Some(info);
     f.hosts.list[0].apps = Apps::Loaded(Arc::new(Vec::new()));
     f.settle();

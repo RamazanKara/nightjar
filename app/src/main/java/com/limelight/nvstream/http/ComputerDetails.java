@@ -213,9 +213,11 @@ public class ComputerDetails {
         return permission == -1 || (permission & mask) != 0;
     }
 
-    /** True when paired without launch permission (such as a device paired from an invite). */
+    /** True when paired to view/join a running game without launch permission (e.g. an invited friend). */
     public boolean isJoinOnlyGuest() {
-        return hasPermission(PERMISSION_LIST) && !hasPermission(PERMISSION_LAUNCH);
+        return hasPermission(PERMISSION_LIST)
+                && hasPermission(PERMISSION_VIEW)
+                && !hasPermission(PERMISSION_LAUNCH);
     }
 
     /**
