@@ -8,6 +8,378 @@ When `release.yml` publishes a tag `vX.Y.Z`, `scripts/extract_release_notes.py` 
 - Structure each `## New in X.Y.Z` section into three tiers: a 1–2 sentence upgrade summary, `## What's new` / `## Fixes` (with contributor credits `Thanks to **Name** (@login, #N).` above the fold), and `<details><summary>Under the hood</summary>`.
 - Use full GitHub URLs (`https://github.com/RamazanKara/Rubylight/issues/N`) whenever referencing an issue or PR in the Rubylight host repository.
 
+## New in 8.3.2-beta.2
+
+**Shortcut buttons for drawing on the iPad, vibration on TVs that never had it, and a new look with full-screen artwork.**
+
+- **Shortcut buttons on iPhone and iPad.** Keep keys like Space, Ctrl or your own combinations beside the picture and hold them while you draw with the Pencil. Each game can have its own layout.
+- **Apple Pencil hover and barrel roll.** On iPads that support it, the brush preview follows the Pencil above the screen, and turning an Apple Pencil Pro turns the brush on the PC.
+- **Vibration over Bluetooth on TVs.** Xbox, PlayStation and 8BitDo controllers now vibrate on many TVs and boxes where Android offers no vibration. This is in the app from GitHub.
+- **Showcase has the game first.** Play sits beside the game's name, with your recent games and favourites below.
+- **Panorama, a new look** with full-screen artwork. You can choose a stream profile beside Play.
+- **Drop files onto the stream** from your computer, and Nightjar tells you which folder on the PC they landed in.
+- **Choose who is Player 1** before or during a game.
+- **Steadier on TVs.** Gentler vibration for TV boxes with Android 14, and an Xbox Elite Series 2 works properly on LG TVs.
+- **Second desktop is the new name for Work.** On Android it can fill the whole screen, and a tap clicks where you touch.
+
+**[Download for Android](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.2/nightjar-8.3.2-beta.2.apk)** · [Windows](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.2/nightjar-desktop-8.3.2-beta.2-windows-x86_64-setup.exe) ([ARM](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.2/nightjar-desktop-8.3.2-beta.2-windows-arm64-setup.exe)) · [Debian and Ubuntu](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.2/nightjar-desktop-8.3.2-beta.2-linux-x86_64.deb) · [Fedora and openSUSE](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.2/nightjar-desktop-8.3.2-beta.2-linux-x86_64.rpm) · [AppImage](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.2/nightjar-desktop-8.3.2-beta.2-x86_64.AppImage) · [LG TV](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.2/com.butterpollo.nightjar_8.3.2-beta.2_arm.ipk)
+
+**Already on Nightjar?** Turn on **Settings → App → Beta releases**, and it offers you the newest beta.
+
+### Thank you!
+
+- **Bluetooth controller vibration on devices where Android offers none.** Thanks to **Skakrolik** (@Skakrolik, [#596](https://github.com/RamazanKara/Rubylight/pull/596)).
+- **Controller battery in the Control Center.** Thanks to **JustAnotherPU** (@JustAnotherPU, [#569](https://github.com/RamazanKara/Rubylight/pull/569)).
+- **Hold the Home button again to close the Control Center** Thanks to **JustAnotherPU** (@JustAnotherPU, [#570](https://github.com/RamazanKara/Rubylight/pull/570)).
+- **LG TVs (Nightjar Root):** Thanks to **KamilPostrozny** (@KamilPostrozny, [#472](https://github.com/RamazanKara/Rubylight/pull/472)).
+- **LG TVs:** Thanks to **Magnus H.** (@MagnusHeinesen, [#588](https://github.com/RamazanKara/Rubylight/pull/588)).
+- **Panorama** Thanks to **ludipraxa** (@ludipraxa, [nightjar#520](https://github.com/RamazanKara/nightjar/issues/520)).
+- **Vibration is gentler on TV boxes with Android 14.** Thanks to **JanMrt-d** (@JanMrt-d, [nightjar#551](https://github.com/RamazanKara/nightjar/issues/551)).
+
+### New since 8.3.2-beta.1
+
+- If an 8BitDo Pro 3 receiver leaves Xbox mode too quickly, Nightjar asks for USB access sooner the next time. Dock the controller, lift it out again and choose Allow for analog triggers.
+- **Time to save your game.** If the PC owner set an end time for this device, Nightjar warns you five minutes before it and tells you when access ends.
+- **AI assistant** in Settings now brings connection and access requests together. Every session needs your approval, even if you previously turned that prompt off. Access lasts up to an hour. When you take over, the assistant must ask again.
+- 4K HDR streams at 60 fps should be smoother on first- and second-generation Apple TV 4K.
+- **Bluetooth controller vibration on devices where Android offers none.** On Android 12 and newer TVs, tablets and phones whose system exposes no vibrator for a Bluetooth controller, Nightjar’s APK from GitHub can now vibrate DualShock 4, DualSense, Xbox Wireless (including trigger motors), 8BitDo Ultimate 3 (including trigger motors) and 8BitDo Ultimate 2.4G (D mode) controllers directly over Bluetooth. Controllers that already vibrate through Android keep Android’s path unchanged. Allow nearby devices when Nightjar asks during a stream, or in **Controller test**.
+- Second desktop keeps browser visitors on the list while they are offline. You can remove a viewer or choose Continue here while the browser is away.
+- **Longer browser visits to the second desktop.** Choose whether an invited browser may stay for 1 hour, 4 hours, 8 hours, 1 day or 7 days. The code itself must still be used within an hour. More than 1 hour needs this version of Rubylight on the PC too.
+- When you play co-op on the host PC, Nightjar uses your own controller and leaves the virtual controllers to the games.
+- **Darken unused second screen.** On Android devices with two built-in screens, you can turn the other screen black while streaming on one (an OLED stays dark). Turn it on in **Settings → Streaming → More**. Tap the black screen to bring it back; it also clears at once when that screen is removed, you leave Nightjar, or the stream ends.
+- **Controller battery in the Control Center.** It stands beside the time and the device's own battery.
+- **Hold the Home button again to close the Control Center**, just as you opened it.
+- The start screen shows the game's picture again after a stream, instead of staying black. Thanks to **JustAnotherPU** (@JustAnotherPU, [#568](https://github.com/RamazanKara/Rubylight/pull/568)).
+- **Drop files onto the stream.** Drag files from your computer onto a game or the desktop you stream and let go: Nightjar sends them to the PC and tells you which folder they are in. Turn on **File transfer** on the PC and allow **Upload files** for this device first.
+- An empty file sent to the PC no longer counts as failed.
+- Nightjar reconnects faster after a lost connection.
+- Nightjar’s new interface sounds are calmer and lower.
+- On iPhone and iPad, pin shortcut buttons beside a stream or open them with a gesture. Hold a key while drawing, switch layouts without reconnecting, and keep layouts with a game or profile.
+- On iPad, choose what a double-tap or squeeze on a supported Apple Pencil does. Let only the Pencil draw while your fingers work the buttons.
+- **LG TVs (Nightjar Root):** TV game mode now restores your low-latency SDR and HDR picture modes when a stream ends, whether you leave or the PC closes the game, and clears any leftover mode on the next stream in that range.
+- **LG TVs:** an Xbox Elite Series 2 over Bluetooth no longer counts each press twice on webOS 26, and games no longer switch between keyboard and controller prompts.
+- On a Mac, a borderless stream that slipped below the menu bar moves back into place when you return. You can leave full screen with the shortcut even with the Control Center open.
+- **Panorama**, a new look with full-screen artwork, Play at the lower left and one row of tall covers that switches between All games and Favourites.
+- Pebble is no longer included in Nightjar; players who used it return to Nightjar’s own look and can pick another under **Settings → Plugins**.
+- On supported iPads, Apple Pencil hover now tracks above the screen with accurate tilt and leaves cleanly when you lift the Pencil away, move over the shortcut panel or open Control Center.
+- On iPadOS 17.5 and later with an Apple Pencil Pro, barrel roll turns compatible brushes on your Windows or Linux PC as you twist the Pencil.
+- **Choose who is Player 1.** With two or more controllers, open **More → Controller** in the Control Center, or the Controller settings before a stream, and press the one that should be Player 1. It rumbles briefly, and the two change places. The order lasts until you close Nightjar.
+- On TV, Showcase keeps the top bar hidden as you move between games. Press Up from Play to see the icons and the name of the selected button. Thanks to **freender** (@freender, [#585](https://github.com/RamazanKara/Rubylight/pull/585)).
+- Showcase uses wide artwork on game cards when available. Other games keep their covers. Thanks to **freender** (@freender, [#584](https://github.com/RamazanKara/Rubylight/pull/584)).
+- Showcase puts your three most recent games first, followed by your favourites and the rest of your recent games. Each game appears once in the row. A star marks favourites. Thanks to **freender** (@freender, [#587](https://github.com/RamazanKara/Rubylight/pull/587)).
+- Showcase opens on Play with Favourite and Options close by, brighter artwork and larger cards. On TV, press Down to reach your games without scrolling the page. Thanks to **freender** (@freender, [#586](https://github.com/RamazanKara/Rubylight/pull/586)).
+- With two or more stream profiles, choose one beside Play in Panorama. Nightjar remembers it for that game on that PC and device. Choose Automatic to follow your display and network rules again.
+- Showcase has Quit game beside Play on a game's page while the game runs. It asks first. Thanks to **freender** (@freender, [#583](https://github.com/RamazanKara/Rubylight/pull/583)).
+- Nightjar can use the Steam game you picked while it waits for the PC to identify it. If the controller layout can’t switch, Nightjar tells you and records what happened in the support file.
+- While a game starts, Nightjar shows the size of a Steam update when known, whether it’s queued or paused, and how much was downloaded before a pause.
+- **Vibration is gentler on TV boxes with Android 14.** Frequent rumble can crash Android itself on some of them and end the stream. To make that rarer, Nightjar now sends fewer, larger changes on every TV with Android 14, as it already did on TCL TVs.
+- In Full desktop on Android, tap to click, hold and lift to right-click, drag to move a window and slide two fingers to scroll. If your PC allows only approved apps on the second desktop, Nightjar tells you where to change access.
+- On Android 11 and newer, Nightjar asks for a faster screen refresh when the PC sets the limit for Full desktop above 60 fps. Android can keep the current rate. The support log reports how many pictures reached the decoder and screen surface, averaged over a minute.
+- **Work is now called Second desktop.** Only the name changed.
+- On Android, expand an app or the full desktop to fill the screen. Back returns to the Second desktop page.
+- Fixed a switch from apps to the full desktop that could fail even after the PC agreed.
+- Nightjar on Android remembers your second desktop profile and frame rate for each paired PC. Performance shows the limits the PC reports separately from the settings saved on this device.
+
+<details><summary>Already in the betas since 8.3.1</summary>
+
+- **The AI assistant's bar fits a narrow window.** While an assistant uses the PC, the bar over the stream now leaves the same room on both sides, and its text no longer runs to the edge.
+- On Apple TV, the keyboard also opens for the next text field, for example the password after the user name, and the remote no longer stops working there. Thanks to **cliwen21** (@cliwen21, [#561](https://github.com/RamazanKara/Rubylight/pull/561)).
+- On Apple TV, the keyboard says above it when a password or an email address is asked for. A password field no longer opens with a row of dots, and Nightjar's own password fields hide what you type. **Delete** in a password field that shows nothing clears the password it has on the PC. Thanks to **cliwen21** (@cliwen21, [#561](https://github.com/RamazanKara/Rubylight/pull/561)).
+- On Apple TV, in **TV remote mode**, press **Play/Pause** on the Siri Remote three times quickly to use it as the mouse, for a window that the arrow keys do not reach. Three more presses switch back. As the mouse, a click into a text field on the PC opens the keyboard, and **Done** opens it for the next field. Thanks to **cliwen21** (@cliwen21, [#564](https://github.com/RamazanKara/Rubylight/pull/564)).
+- **TV remote mode** on Apple TV: a finger sliding on the clickpad sends F17 and F18 instead of F15 and F16, as a Mac takes F15 for its screen’s brightness. Thanks to **cliwen21** (@cliwen21, [#562](https://github.com/RamazanKara/Rubylight/pull/562)).
+- On Apple TV, the keyboard names the setting when you type a number, such as **Bitrate**, and no longer only its unit. Thanks to **cliwen21** (@cliwen21, [#563](https://github.com/RamazanKara/Rubylight/pull/563)).
+- In a co-op stream, which takes only controllers, Nightjar leaves mouse and keyboard to your device: the pointer stays free, and Alt+Tab works as usual.
+- On LG TVs, a picture that lost several packets on the way is repaired with the faster method that every other device uses.
+
+</details>
+
+<details><summary>Every change, one by one</summary>
+
+- Nightjar for Windows on ARM ships libunwind.dll beside the assistant helper
+- A resumed second desktop goes on with its session again
+- DualSense sound test waits until the output's worker stands still
+- iPad: reading an imported layout compiles on iOS; a release's checks go first in line
+- Drain EnableHaptics and separate 89-deg host tilt check in touch tests
+- Use current NativeCapabilities fixture shape in workstation_session test
+- Fix Bluetooth HID rumble stop race, request-code clash, reflection guards and store tests
+- Tests: steadier Showcase clock, one pretended Windows at a time, an iOS-only main row
+- Keep Home's first-row stage at the top on return and status updates
+- Coalesce pen samples, fix flat tilt and end hover cleanly
+- Sdl3-src: repair iOS Apple Pencil tilt, hover end and barrel roll
+- Fix SessionAction tag and initial Ended phase in two new tests
+- Keep localized UNAVAILABLE messages from WorkHostState checks
+- Gate workstation_describe re-export to tests
+- Use FakeTransport reply helpers in WorkHostStateTest
+- Unify Bluetooth HID rumble fallback with Xbox, 8BitDo, triggers and permission flow
+- Keep second desktop starts waiting, cancellable, and translated
+- Shortcut panel: a cancelled finger comes up on the PC, and imports are checked
+- Shortcut panel: every text is in the language tables, key names too
+- Fix iPad shortcut editor revert crash, Android layout import, HUD VoiceOver, and Reset summary
+- Repair iPad shortcut panel input ownership, pop-up gesture buffering, Pencil routing, and release hygiene
+- Tests follow Showcase's new version and the second desktop's name
+- I18n(tr): repair second desktop rename suffixes and capitalization
+- I18n(fr): repair second desktop rename articles and phrasing
+- I18n(de): repair second desktop rename grammar and cases
+- I18n(pl): repair Second desktop grammar, gender and preposition usage
+- I18n(it): repair mode phrases, prepositions, gender and subject in Second desktop texts
+- I18n(uk): repair Second desktop grammar, gender and glued prepositions
+- i18n(pt-BR): repair gender, crase, articles and subject in Second desktop texts
+- I18n(ru): repair Second desktop grammar, gender and glued prepositions
+- I18n(ko): fix particles, broken phrase and untranslated tray label
+- Repair remaining old-name and broken translations for Second desktop
+- Normalize game profile UUID keys and avoid synthesized IDs for settings
+- Android: add optional blackout for unused built-in second screen
+- Rename player-facing Work feature to Second desktop across host, Nightjar, and docs
+- LG TVs: only Nightjar Root holds the picture's end back for the TV's modes
+- Nightjar Root: restore low-latency picture mode before NDL unloads
+- LG TV: the log also says when the phase lock is back after a release
+- Tests follow the second desktop's new sign-in, limits and input right
+- Add GitHub-only Bluetooth HID rumble fallback
+- Stop running workflows on pull requests
+- Keep one TV route per look and use the combined row in Showcase
+- Discard unused texture uploads in the geometry-only Pan test
+- Keep the PC’s UUID spelling when opening game settings and lay out the standard row through LinearLayout
+- Separate the hand outline at finger joins and check its rendered mesh
+- Persist edited shortcuts on release and capture Files results in scoped settings
+- Center key captions and menu chevron, round the Pan outline and soften night hints
+- Create groups in place and use the shared settings slider and group painter
+- Check initial Play focus in the shared controller route test too
+- Localize mobile shortcut pages in all fourteen languages and trim unused widgets
+- Use full iOS settings pages and apply valid layout, button and Pencil changes immediately
+- Let the first desktop worker populate the shared file before loading the other size
+- Discard an offline host’s cached tunnel peer
+- Exercise sharpening with the card widths drawn and skip resizing while cards are off screen
+- Match Android plugin vector count and wide-cover swipe selection
+- Defer a recency-only reorder until focus leaves Your games
+- WIP: Add shared mobile settings page, navigation rows, switches and value menus
+- Keep Foot rows plain and check Showcase identity, navigation and running favourites at 130%
+- Reserve the name below Quit and its neighbours when the game controls wrap
+- Reveal every focused TV bar control and fit the words the player sees
+- Compare captions with the original key by reference
+- Keep Hold and Space legible on a compact grid and wrap translated dialog titles together
+- Scale card textures from the visible card width and cap them at 720 pixels
+- Keep evicted art reloadable offline and discard it when unpairing
+- Choose a wide card or its cover and request the offered version in one lookup
+- Use the current egui API for vertically centered fields
+- Update preview pictures, docs, and release notes for Panorama and Showcase
+- Use the same localized example chord in the editor hint
+- An Xbox Elite Series 2 no longer counts twice on LG TVs
+- Move full-page artwork tests to Panorama and restore Showcase tests
+- Disarm shortcuts on input contact loss and test a held Space across loopback silence
+- Give the profile name a stable width beside round Play and a place between the icons on narrow phones
+- Resume pending webOS art loads when the PC reconnects
+- Cache bounded webOS card thumbnails separately and reuse a wide decode across the stage and card
+- Tell players once when a removed look is gone and where to pick another
+- Capture the editor after the dialog transition finishes
+- Add Panorama look, restore released Showcase, and remove Pebble
+- Exercise a drawn hold, layout change and teardown through the stream packet queue
+- Round-trip localized key names and punctuation across shortcut lists, buttons and fields
+- Check the active layout through the public plugin parts in navigation tests
+- Join Undo and Redo and display the brush keys as brackets
+- Acknowledge texture updates in the software capture harness
+- Keep Play selected when Showcase opens on a computer
+- Exercise the phone notch, home indicator and real interface zoom in capture tests
+- Cancel contacts across page changes and let a one-shot chord finish before dismissal
+- Choose the active layout independently and preserve the default Pencil click path
+- Restore the centered Showcase recipe used by wide cards and the hidden TV bar
+- Translate shortcuts across the app languages and add reproducible UI captures
+- Present the live shortcut HUD and give its editor Control Center input ownership
+- WIP: Draw shortcut controls and edit layout, button and Pencil drafts
+- Arrange the drawing controls, fold or move the panel and open button editing
+- Favourites have their star in all games on Showcase, too
+- Show recent games and favourites in one row on Showcase
+- Keep Showcase Play fixed when Quit appears on a narrow screen
+- Decide local controller routing from the pinned peer or a literal entry
+- Under a finger only Showcase's Play has its word, and no button stays large
+- Showcase's name stands close to Play, and a TV's focus passes it by
+- Showcase opens with Favourite and Options beside a larger Play
+- Show Steam layout failures once and stay quiet when the PC reports no Steam game
+- Preserve the reading order of groups and wheel buttons through Android JSON
+- Refresh hit targets between touch events and exercise the release reserve
+- Keep identities and groups intact while editing layouts and tracking held inputs
+- Use the library Steam ID until the PC replies and explain layout failures
+- Read and share individual shortcut layouts through Files on iOS
+- Connect Pencil actions and shortcut presses to the stream input queue
+- Check the connected peer before trusting an advertised controller address
+- One swipe up on a TV ends on Play, not in Showcase's hidden bar
+- A TV's hidden bar on Showcase names only the button with the focus
+- A TV's hidden bar on Showcase does not flash between the games, and its mark stays
+- Route panel contacts and retry releases across cancellation and layout changes
+- A chosen cover does not take the place of a card's wide artwork
+- Show wide artwork on Showcase's cards
+- Quit game stands beside Showcase's Play while the game runs
+- Keep shortcut layouts in the existing settings, profile and game layers
+- Model portable shortcut layouts, shared key ownership and palm-safe gestures
+- Restore Work input on a still desktop after the PC accepts it
+- Pass the game title through the split-screen reconnect assertions
+- Keep game profile choices attached to their PC through library refreshes
+- Keep paused browser visits visible and bind control renewal to a connected desktop
+- Use advertised local addresses on Nightjar’s Home and Computers pages
+- Bound Mac window recovery and restore capture after the frame is in place
+- Filter outputs only on this PC and retire marks before unplugging
+- Release direct input after consuming a local controller event
+- Never identify a Windows player by a virtual controller’s light
+- Finish Work view switches with input released and let a tap restore it
+- Fewer rumble calls on every TV with Android 14 (nightjar#551)
+- Return a pending direct decoder to teardown before its guard drops
+- Verify favourites tabs remain below the profile switcher at 130 percent
+- Check returning to Play on a remaining PC and Refresh in an empty library
+- Wait for Android until an 8BitDo receiver shows its short Xbox mode (nightjar#446)
+- Ask for the 8BitDo receiver’s Xbox connection before it leaves (nightjar#446)
+- Walk the wrapped profile row to the covers in Android Showcase
+- Recover a displaced borderless Mac stream when focus returns
+- Exercise actual window zoom limits and use the measured row under Play
+- Keep game choices on this device and follow the actual Showcase action rows
+- Keep Work full screen steady across input and display changes
+- Small repairs after the next beta's first full run
+- Keep Nightjar's screens optimized in the Mac tests and split the longest one
+- Wake both GameStream media receivers before joining either one
+- Tell co-op players which controller to use and who plays first
+- Show Resume for a device's held co-op game and scope Quit to its seat
+- Pair the opening video packet counts in Rubylight and Nightjar (#495)
+- Match Work video replies to each switch and keep full screen responsive
+- Keep the PC's virtual co-op controllers out of its own Nightjar
+- Give the Showcase profile its own row at high zoom
+- Choose a stream profile beside Play in Showcase
+- Only the person at the PC can approve control of the whole second desktop
+- Work asks for the Windows password once instead of a new sign-in
+- Read the sound samples of the test the way Clippy asks for
+- End assistant control with the approving device’s access
+- Build the complete Nightjar assistant tool list in one initializer
+- The stand-in of the vibration test says which player its controller belongs to
+- End reads at PIN lock and keep Nightjar access visible across window changes
+- Name the players' test reset as one and wait for the sound in the haptics test
+- A link-local address without its network card has no route on macOS either
+- Wait for asynchronous voice fades when checking muted and resumed clicks
+- Merge host test runner fixes and isolate native media from Cargo caches
+- Use the same assistant labels, translated keycaps and consent wording in both apps
+- The settings check finds the row for the player order on Android
+- Work counts pictures from Windows capture to the Android screen
+- Small fixes to the start screen, controller battery and Home hold
+- Work remembers picture choices separately for each PC
+- Keep printed titles from showing through Showcase captions
+- Distinguish a human takeover from a failed click in Nightjar and document the new approval rule
+- Work lets a trusted device control the whole second desktop
+- Recheck permission after opening the clipboard and keep the last-click delay across listener restarts
+- Build both webOS variants in parallel and reuse a local Android build daemon
+- Reuse verified network sources in checks and budget Cargo caches across main workflows
+- Assert translated action labels and private text suppression in each Nightjar feed
+- Translate assistant requests, limits and activity in all 14 console and Nightjar languages
+- Refresh the Showcase TV stage on return and fit Android controls to their ink
+- Exclude Nightjar clicks from Android media detection and query audio on the sound thread
+- Settings docs: the source text says that holding again closes the Control Center
+- Holding the home button again closes the Control Center
+- Nightjar: the Control Center shows the controller's battery
+- Nightjar: the start screen always has the game's cover
+- Render translated long labels and requests with local German fixtures
+- Recognize a signing turn whose ref update response was lost
+- Promote one numbered main build and its matching checked Nightjar packages
+- Keep live sessions reachable and index visible Showcase covers
+- Check the typed launch option for visitor warnings
+- Keep visitor grants bounded during pairing, renewal and active use
+- Use one player guide for diagnosing a stream and approving screen control
+- Keep local assistant safeguards private and preserve stricter choices on restore
+- Bind approvals to the visible target, connection and time since boot
+- Show requests and active access in Nightjar and align both assistant pages
+- Keep Android Work on one surface and switch desktops with the offered video
+- Keep lost signing runners fenced and check every rerunnable workflow
+- Keep menu sounds quiet at startup and release playback when Nightjar leaves the screen
+- Queue both Windows signers as soon as their packages are ready
+- Keep player changes local to eligible streams and hand over controller feedback
+- Load the Japanese system font when recording the 4K drop notice test
+- Track dropped files independently of the transfer list and report results on their PC
+- Preserve AMF versions in support logs and move diagnostics off encoder startup
+- Let the owner set and renew a visitor’s device access deadline
+- Build quoted registration commands only from a local installation on the selected PC
+- Include the local helper with Nightjar desktop and verify its signing and package size
+- Show Steam update sizes and reserve downloaded counts for pauses
+- Share the helper as a non-default Nightjar crate and retain the Rubylight entry point
+- Pin the local assistant to a supervised bridge and allow only measurement and approved screen tools
+- Compile automatic control grants only into explicit test fixtures
+- Merge assistant request settings and require separate time-limited consent on each live connection
+- Give Nightjar calmer, lower interface sounds and cycle four focus recordings
+- Pass cover dimensions and row counts together and compare focus without cloning
+- Size Android posters in device pixels and keep each switch target wide enough
+- Nightjar: the player tests follow one press for Player 1
+- Refresh Showcase previews with the tall cover row
+- Keep Showcase covers aligned, preserve focus and test the new Home layout
+- Nightjar: the desktop's player tests compile
+- Nightjar: a name of its own for a listed line
+- Nightjar: one press makes any controller Player 1
+- Nightjar: the player order in Settings reaches a running stream
+- Nightjar: a player's line in Settings stays still when it is in focus
+- Nightjar: the player sheet shows its whole explanation
+- Render the German curtain test in the requested language
+- Use tall covers in Showcase and explain the new Home controls in every language
+- Nightjar for Windows, Linux and Mac: files dropped onto the stream go to the PC
+- Nightjar: an empty file sent to a PC counts as sent
+- Cover the waiting screen in landscape at normal text size
+- Nightjar: format the player list in Settings
+- Nightjar: the player list in Settings explains itself once and its buttons line up
+- Nightjar: tests and pictures of Android's two player lists
+- Nightjar: the player order's motion test runs with motion on
+- Log the loaded AMF path and both versions once for encoding and upscaling
+- Nightjar: format the list of players
+- Nightjar: choose who is Player 1, in the Control Center and before a stream
+- Use half-float PQ output on Apple TV GPUs below family 8
+- Show Steam download progress while a game starts
+- Nightjar: the order of the players, and when a controller says hello
+- Showcase: the lower bar marks the page, and the PC's name has its arrow back
+- Showcase: the artwork is the page, with one row of small covers under Play
+- Android builds notice changes in Nightjar's engine and GameStream crates
+- Keep tunnel events in order while opening a stream
+- Tests of Nightjar's facade ask nobody on the internet again, and credits follow the moved files
+- Point Rustdoc at the new owners of the client, session and message types
+- Android test shards are the same on Windows and Linux
+- Keep small frame storage and refresh helpers inline and let the generic stats publisher specialize as before
+- Initialize the webOS telemetry fixture in one step now that all frame fields are visible
+- Keep focused checks and receive benchmarks pointed at their owning packages
+- Keep port credits and the desktop log sentence test following both crate source trees
+- Keep the facade manifest limited to app bindings and test dependencies
+- Follow the protocol sources in Android checks, documentation and port credits
+- Adapt platform call sites and tests to the concrete input queue and shared frames
+- Import the GameStream wire encoder for the existing FEC golden reader
+- Bind shared client services and frozen GameStream through the nightjar-core facade
+- Move shared code to engine and the existing Moonlight implementation to gamestream
+- Keep cancellation, session contracts and packet trial state independent of a running session
+- Separate session resources, wire encoders and host protocol operations from shared client state
+- The host, console and browser part call the shared modules, not Moonlight's
+- The apps read a stream's negotiated result without Moonlight's type
+- What the review of Nightjar's typed launch and host status found
+- What the review of Nightjar's separated receivers found
+- Moonlight's own files move to a gamestream folder
+- The Moonlight record reads four values from their new places
+- Android hears what a launch asked for instead of searching its query
+- A start has a typed request, and its answer is a ticket for the session
+- Exercise decoded video buffer returns and both audio paths with independent sources
+- Keep session internals private and take video format masks from shared settings
+- Pin legacy client pairing and HTTP router responses across discovery, launch and session states
+- Route startup through GameStream and preserve public receive, input and control paths
+- Move Moonlight receive, control, input and roaming sources under gamestream
+- Keep the control outcome shared and split FEC negotiation from the codec
+- Document Work window tracks’ dependency on Moonlight 7.1.431 video framing
+- Use shared stream settings and isolate microphone framing and media pings
+- Separate roaming preferences, hints and results from socket migration
+- Select input encoding statically while sharing batching, grace and ordering
+- Expose session control operations and keep message codecs with the driver
+- Feed ordered audio and losses into shared direct and queued rendering
+- Separate the video pipeline and decoder feedback from Moonlight batch reception
+- Pin direct input sequence continuity and atomic four-socket bind failure
+- Measure receive CPU, allocations and time to the decoder before separating video
+- The client decides with a host status that knows no protocol
+- Cover mutually exclusive Nightjar launch options and compare explicit negotiation fields
+- The client's stream settings no longer live in the SDP and RTSP modules
+- Pin Nightjar discovery, PAKE, launch and SDP against legacy and current offers
+- Freeze RTSP responses and negotiated stream settings across three client generations
+
+</details>
+
+### Good to know
+
+This is a beta release for experienced players: the newest features and fixes, with a rough edge now and then. To go back to the weekly version, turn off **Beta releases** and install [8.3.1](https://github.com/RamazanKara/nightjar/releases/tag/v8.3.1) again. Or stay on this one until the next weekly version is offered to you.
+
+[Every change since 8.3.2-beta.1](https://github.com/RamazanKara/nightjar/compare/v8.3.2-beta.1...v8.3.2-beta.2) · [How it was built](https://github.com/RamazanKara/Rubylight/actions/workflows/beta.yml), from f71518893c on main
+
 ## New in 8.3.1
 
 **Your first game in three steps, your own Steam controller layout for each game, and a PC you set up again is back with one press.** Nightjar 8.3.1 has a small number and a lot inside, for phones, TVs, computers and everything from Apple.
