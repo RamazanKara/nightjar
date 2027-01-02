@@ -366,6 +366,7 @@ pub fn connect(
         rebind_wanted: AtomicBool::new(false),
         next_socket: Mutex::new(None),
         local: Mutex::new(bound),
+        authenticated_host_ip: Mutex::new(None),
         waker,
     });
     let handle = ControlHandle {
@@ -622,7 +623,11 @@ impl ControlClient {
                 Event::Receive { packet, .. } => {
                     let back = self.host.socket().back_from_silence;
                     session.set_after_silence(speaks_of_silence(back, now));
-                    let _ = session.handle_datagram(now, packet.data());
+                    if session.handle_datagram(now, packet.data()).is_ok()
+                        && let Some(host_ip) = self.host.socket().host_ip
+                    {
+                        *lock(&self.shared.authenticated_host_ip) = Some(host_ip.to_canonical());
+                    }
                     if session.gave_up() {
                         // Before the termination it brings, as for a goodbye below.
                         self.shared.gave_up.store(true, Ordering::SeqCst);
