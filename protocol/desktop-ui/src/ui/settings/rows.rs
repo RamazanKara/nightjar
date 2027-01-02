@@ -671,13 +671,15 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
 ];
 
 /// Main rows Android has no match for: the desktop's window (and the Mac's Restart now under it
-/// after a change to or from Own Space), the graphics card and renderer beside Android's own
-/// Advanced main rows, and the two of Nightjar Root, which is there for them.
-pub(in crate::ui) const DESKTOP_MAIN: [&str; 8] = [
+/// after a change to or from Own Space), the Mac's variable-refresh awake-core switch, the
+/// graphics card and renderer beside Android's own Advanced main rows, and the two of Nightjar
+/// Root, which is there for them.
+pub(in crate::ui) const DESKTOP_MAIN: [&str; 9] = [
     "mcp_allow_requests",
     "siri_remote_use",
     "window_mode",
     "restart_nightjar",
+    "mac_vrr_awake_core",
     "graphics_card",
     "renderer",
     "webos_root_tune",

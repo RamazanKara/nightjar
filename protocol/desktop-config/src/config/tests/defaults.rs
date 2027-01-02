@@ -1469,7 +1469,10 @@ fn mic_input_channel_defaults_to_automatic_and_overrides() {
 
 #[test]
 fn macos_command_key_defaults_and_overrides() {
-    assert_eq!(Settings::default().macos_command_key, MacCommandKey::Default);
+    assert_eq!(
+        Settings::default().macos_command_key,
+        MacCommandKey::Default
+    );
     let old: Settings = serde_json::from_str(r#"{"fps": 60}"#).unwrap();
     assert_eq!(
         old.macos_command_key,
@@ -1500,6 +1503,18 @@ fn swap_macos_modifiers_defaults_off_and_overrides() {
     let mut ov = Overrides::default();
     ov.capture(&on, &["swap_macos_modifiers"]);
     assert!(ov.apply(&Settings::default()).swap_macos_modifiers);
+}
+
+#[test]
+fn mac_vrr_awake_core_defaults_off_and_round_trips() {
+    assert!(!Settings::default().mac_vrr_awake_core);
+    let old: Settings = serde_json::from_str(r#"{"fps": 60}"#).unwrap();
+    assert!(!old.mac_vrr_awake_core, "an older file gets it off");
+    let on: Settings = serde_json::from_str(r#"{"mac_vrr_awake_core": true}"#).unwrap();
+    assert!(on.mac_vrr_awake_core);
+    let saved = serde_json::to_value(&on).unwrap();
+    assert_eq!(saved["mac_vrr_awake_core"], serde_json::json!(true));
+    assert!(!crate::config::DESKTOP_OVERRIDE_KEYS.contains(&"mac_vrr_awake_core"));
 }
 
 #[test]
@@ -1562,8 +1577,8 @@ fn android_and_desktop_defaults_match_except_the_documented_divergences() {
         link: Option<String>,
     }
     let policy_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../policy");
-    let mut catalog =
-        std::fs::read_to_string(policy_dir.join("settings.toml")).expect("read policy settings.toml");
+    let mut catalog = std::fs::read_to_string(policy_dir.join("settings.toml"))
+        .expect("read policy settings.toml");
     let split_dir = policy_dir.join("settings.d");
     if split_dir.is_dir() {
         let mut parts: Vec<_> = std::fs::read_dir(&split_dir)
@@ -1726,7 +1741,10 @@ fn the_native_decoders_switch_becomes_a_choice_and_says_once_that_the_default_ch
     for (saved, expected) in [
         (r#"{"native_decoders":true}"#, (On, false)),
         (r#"{"native_decoders":false}"#, (Off, false)),
-        (r#"{"native_decoders":false,"native_decoding":"On"}"#, (On, false)),
+        (
+            r#"{"native_decoders":false,"native_decoding":"On"}"#,
+            (On, false),
+        ),
         (r#"{"fps":90}"#, (Automatic, default_note)),
         (
             r#"{"native_decoders":true,"native_decoding":"Off"}"#,

@@ -36,6 +36,7 @@ const HIDDEN: &[&str] = &[
     "window_mode",
     "video_scaling",
     "vrr",
+    "mac_vrr_awake_core",
     "frame_pacing",
     "vsync",
     "fractional_vsync",

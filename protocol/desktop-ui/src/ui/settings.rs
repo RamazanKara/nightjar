@@ -23,8 +23,8 @@ use nightjar_policy::stream_menu::{Hotkey, NO_TILE};
 mod essentials;
 mod shortcut_pages;
 pub(super) mod shortcut_panel;
-use essentials::QUICK_SETTINGS;
 pub use choices::{sound_destination_name, sound_destination_segments};
+use essentials::QUICK_SETTINGS;
 pub(super) use preset_cards::own_key;
 pub(super) use shortcut_pages::{RowAct, more_button};
 
@@ -143,6 +143,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["external_display"],
         &["screen_timeout_minutes"],
         &["vrr", "vrr_tear_free"],
+        &["mac_vrr_awake_core"],
         &["frame_pacing"],
         &["vsync"],
         &["fractional_vsync"],
@@ -397,6 +398,8 @@ mod row;
 mod rows;
 #[cfg(test)]
 pub(in crate::ui) use controls_sections::{draw_mac_rows_preview, mic_input_channel_label};
+#[cfg(test)]
+pub(in crate::ui) use video_sections::{draw_mac_vrr_rows_preview, mac_vrr_needs_own_space};
 mod scope;
 mod tv;
 mod video_sections;
