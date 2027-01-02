@@ -10,14 +10,19 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.view.InputDevice;
 
 import androidx.annotation.RequiresApi;
+import androidx.core.content.ContextCompat;
 
 import com.limelight.LimeLog;
+import com.limelight.binding.input.driver.SteamControllerBleManager;
 import com.limelight.binding.input.haptics.BluetoothHidRumbleCompanion;
+import com.limelight.preferences.PreferenceConfiguration;
 
 public final class BluetoothRumblePermission {
     private static final String PREFS = "BluetoothRumble";
@@ -33,6 +38,16 @@ public final class BluetoothRumblePermission {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
+    /** Whether Android's Nearby devices permission is already granted (or not needed below Android 12). */
+    public static boolean hasBluetoothConnect(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return true;
+        }
+        return context != null
+                && ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
     /** Whether a stream may put its question: not once answered, refused, or silently denied. */
     public static boolean mayAsk(Context context) {
         if (!BluetoothHidRumbleCompanion.isBuildSupported() || BluetoothHidRumbleCompanion.hasPermission(context)) {
@@ -42,6 +57,52 @@ public final class BluetoothRumblePermission {
         return !p.getBoolean(ANSWERED, false)
                 && !p.getBoolean(REFUSED, false)
                 && !p.getBoolean(NO_DIALOG, false);
+    }
+
+    /** Whether Nightjar may automatically show the Nearby devices card for any Bluetooth controller. */
+    public static boolean mayAskForController(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || hasBluetoothConnect(context)) {
+            return false;
+        }
+        SharedPreferences p = prefs(context);
+        return !p.getBoolean(ANSWERED, false)
+                && !p.getBoolean(REFUSED, false)
+                && !p.getBoolean(NO_DIALOG, false);
+    }
+
+    /** Whether any connected Bluetooth controller currently needs Nearby devices for full use or vibration. */
+    public static boolean needsPermission(Context context) {
+        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || hasBluetoothConnect(context)) {
+            return false;
+        }
+        PreferenceConfiguration config = PreferenceConfiguration.readPreferences(context);
+        return needsPermission(context, config.sendControllers, config.disableRumble);
+    }
+
+    /** Whether any connected Bluetooth controller currently needs Nearby devices under the given stream preferences. */
+    public static boolean needsPermission(Context context, boolean sendControllers, boolean disableRumble) {
+        if (context == null || !sendControllers || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || hasBluetoothConnect(context)) {
+            return false;
+        }
+        if (SteamControllerBleManager.hasConnectedSteamControllerInputDevice()) {
+            return true;
+        }
+        if (disableRumble || !BluetoothHidRumbleCompanion.isBuildSupported()) {
+            return false;
+        }
+        int[] ids = InputDevice.getDeviceIds();
+        if (ids == null) {
+            return false;
+        }
+        for (int id : ids) {
+            InputDevice device = InputDevice.getDevice(id);
+            if (device != null && !device.isVirtual()
+                    && PadRumbleRoute.of(context, device) == PadRumbleRoute.Way.BLUETOOTH_NEEDS_PERMISSION) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether Controller test may ask once by itself on opening. */
@@ -68,6 +129,12 @@ public final class BluetoothRumblePermission {
     @RequiresApi(Build.VERSION_CODES.S)
     public static void request(Activity activity, int requestCode) {
         answered(activity);
+        activity.requestPermissions(new String[] {Manifest.permission.BLUETOOTH_CONNECT}, requestCode);
+    }
+
+    /** Requests Nearby devices without marking the card answered before Android's result arrives. */
+    @RequiresApi(Build.VERSION_CODES.S)
+    public static void requestWithoutMarkingAnswered(Activity activity, int requestCode) {
         activity.requestPermissions(new String[] {Manifest.permission.BLUETOOTH_CONNECT}, requestCode);
     }
 

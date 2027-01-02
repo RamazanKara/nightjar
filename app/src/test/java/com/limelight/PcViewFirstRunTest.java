@@ -531,7 +531,7 @@ public class PcViewFirstRunTest {
         }
     }
 
-    /** Down from the words goes to the first PC and Up from it back to Add PC, though the list has the whole page behind them. */
+    /** Down from the words goes through the transfer button to the first PC and Up goes back to Add PC. */
     @Test
     @Config(qualifiers = TV + "-night-xhdpi")
     public void theDpadGoesFromTheWordsToTheFirstPcAndBack() {
@@ -543,12 +543,114 @@ public class PcViewFirstRunTest {
             ScreenShots.fit(screen, 1920, 1080);
             AbsListView list = screen.findViewById(R.id.fragmentView);
             View add = screen.findViewById(R.id.discovery_add);
+            View transfer = screen.findViewById(R.id.first_run_transfer_action);
             assertTrue("the first PC took the focus from Add PC", list.hasFocus());
+            com.limelight.ui.TvScreensPreviewTest.key(screen, android.view.KeyEvent.KEYCODE_DPAD_UP);
+            assertTrue("transfer button is reachable by remote", transfer.isFocused());
             com.limelight.ui.TvScreensPreviewTest.key(screen, android.view.KeyEvent.KEYCODE_DPAD_UP);
             assertTrue(add.isFocused());
             com.limelight.ui.TvScreensPreviewTest.key(screen, android.view.KeyEvent.KEYCODE_DPAD_DOWN);
+            assertTrue(transfer.isFocused());
+            com.limelight.ui.TvScreensPreviewTest.key(screen, android.view.KeyEvent.KEYCODE_DPAD_DOWN);
             assertTrue(list.hasFocus());
             assertEquals(0, list.getSelectedItemPosition());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    /** New device transfer card: opens BackupSyncActivity, keeps Scan QR code primary, reachable by remote, gone once paired. */
+    @Test
+    @Config(qualifiers = PHONE + "-night-xhdpi")
+    public void firstRunTransferOpensBackupAndDisappearsOncePaired() {
+        TestCamera.plugIn();
+        ActivityController<Library> controller = support.emptyScreen(new CountDownLatch(0));
+        try {
+            Library screen = controller.get();
+            ScreenShots.fit(screen, 824, 1830);
+            View card = screen.findViewById(R.id.first_run_transfer);
+            TextView title = screen.findViewById(R.id.first_run_transfer_title);
+            GlassButton action = screen.findViewById(R.id.first_run_transfer_action);
+            View scan = screen.findViewById(R.id.discovery_scan);
+            View words = screen.findViewById(R.id.first_run_words);
+            assertTrue(card.isShown());
+            assertEquals(screen.getString(R.string.first_run_transfer_title), title.getText().toString());
+            assertEquals(screen.getString(R.string.first_run_transfer_action), action.getText().toString());
+            assertTrue("Scan QR code stays the ruby main button", ruby(scan));
+            assertFalse("Transfer button stays secondary", ruby(action));
+            assertEquals("card edges line up with words", left(words), left(card));
+            assertEquals("card width matches words", words.getWidth(), card.getWidth());
+            View window = screen.findViewById(R.id.no_pc_found_layout);
+            assertTrue("transfer card fits completely above bottom bar without scrolling",
+                    top(card) + card.getHeight() <= window.getHeight());
+            assertTrue("action fits inside screen", top(action) + action.getHeight() <= 1830);
+
+            action.performClick();
+            android.content.Intent launched = Shadows.shadowOf(screen).getNextStartedActivity();
+            assertNotNull(launched);
+            assertEquals(com.limelight.backup.BackupSyncActivity.class.getName(),
+                    launched.getComponent().getClassName());
+
+            // Still shown while only an unpaired PC is found, then disappears once a PC is paired.
+            support.report(unpaired("a", "Alpha"));
+            ScreenShots.fit(screen, 824, 1830);
+            assertTrue(card.isShown());
+
+            support.report(ready("a", "Alpha"));
+            ScreenShots.fit(screen, 824, 1830);
+            assertEquals(View.GONE, screen.findViewById(R.id.no_pc_found_layout).getVisibility());
+            assertFalse(card.isShown());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    /** On TV with 0 PCs, the remote reaches the transfer button and opens BackupSyncActivity. */
+    @Test
+    @Config(qualifiers = TV + "-night-xhdpi")
+    public void firstRunTransferIsReachableByTvRemoteAndFits() {
+        ActivityController<Library> controller = support.emptyScreen(new CountDownLatch(0));
+        try {
+            Library screen = controller.get();
+            com.limelight.ui.TvScreensPreviewTest.leaveTouchMode(screen);
+            ScreenShots.fit(screen, 1920, 1080);
+            View card = screen.findViewById(R.id.first_run_transfer);
+            View action = screen.findViewById(R.id.first_run_transfer_action);
+            View add = screen.findViewById(R.id.discovery_add);
+            View words = screen.findViewById(R.id.first_run_words);
+            assertTrue(card.isShown());
+            assertEquals(left(words), left(card));
+            assertTrue("transfer card stays on screen on TV", top(card) + card.getHeight() <= 1080);
+            assertTrue(add.requestFocus());
+            com.limelight.ui.TvScreensPreviewTest.key(screen, android.view.KeyEvent.KEYCODE_DPAD_DOWN);
+            assertTrue("DPAD_DOWN from Add PC lands on transfer action", action.isFocused());
+            action.performClick();
+            android.content.Intent launched = Shadows.shadowOf(screen).getNextStartedActivity();
+            assertNotNull(launched);
+            assertEquals(com.limelight.backup.BackupSyncActivity.class.getName(),
+                    launched.getComponent().getClassName());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    /** Opened foldable keeps transfer card aligned and unclipped. */
+    @Test
+    @Config(qualifiers = "w673dp-h841dp-port-night-xhdpi")
+    public void firstRunTransferLinesUpOnOpenedFoldable() {
+        TestCamera.plugIn();
+        ActivityController<Library> controller = support.emptyScreen(new CountDownLatch(0));
+        try {
+            Library screen = controller.get();
+            ScreenShots.fit(screen, 1346, 1682);
+            View card = screen.findViewById(R.id.first_run_transfer);
+            View words = screen.findViewById(R.id.first_run_words);
+            View action = screen.findViewById(R.id.first_run_transfer_action);
+            assertTrue(card.isShown());
+            assertEquals(left(words), left(card));
+            assertEquals(words.getWidth(), card.getWidth());
+            assertTrue(left(card) + card.getWidth() <= 1346);
+            assertTrue(top(action) + action.getHeight() <= 1682);
         } finally {
             controller.pause().stop().destroy();
         }

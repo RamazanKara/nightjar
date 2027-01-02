@@ -299,4 +299,31 @@ public class ControllerTestBluetoothRumbleTest {
         assertEquals("must never call Android cancel() on direct BT", 0, ControllerMotors.cancelCalls);
         assertTrue(report(), report().contains("route=bt-hid-waiting"));
     }
+
+    @Test
+    public void afterNotNowWayStaysOpenInControllerTestForRumbleAndSteamController() {
+        BluetoothRumblePermission.answered(app);
+        assertFalse(BluetoothRumblePermission.mayAskForController(app));
+        // Bluetooth Steam Controller in lizard mode keeps the permission button open in Controller test.
+        ControllerMotors.reset();
+        shadowOf(app).declareComponentUnbindable(
+                new ComponentName("com.nvidia.blakepairing", "com.nvidia.blakepairing.AccessoryService"));
+        shadowOf(app).denyPermissions(Manifest.permission.BLUETOOTH_CONNECT);
+        InputDevice steamBle = ShadowInputDevice.makeInputDeviceNamed("Steam Controller");
+        ReflectionHelpers.setField(steamBle, "mId", 19);
+        ReflectionHelpers.setField(steamBle, "mVendorId",
+                com.limelight.binding.input.driver.SteamController2026Driver.VALVE_VENDOR_ID);
+        ReflectionHelpers.setField(steamBle, "mProductId",
+                com.limelight.binding.input.driver.SteamController2026Driver.PRODUCT_ID_BLE);
+        ReflectionHelpers.setField(steamBle, "mIsExternal", true);
+        ReflectionHelpers.setField(steamBle, "mSources", InputDevice.SOURCE_KEYBOARD | InputDevice.SOURCE_MOUSE);
+        ReflectionHelpers.setField(steamBle, "mMotionRanges", new ArrayList<InputDevice.MotionRange>());
+        shadowOf((InputManager) app.getSystemService(Context.INPUT_SERVICE)).addInputDevice(steamBle);
+        screen = Robolectric.buildActivity(ControllerTestActivity.class).create().start().resume();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        View allow = buttonWithText(R.string.bluetooth_controller_allow);
+        assertNotNull("Controller test must keep the Nearby devices way open after Not now", allow);
+        assertTrue(allow.isFocusable());
+    }
 }
