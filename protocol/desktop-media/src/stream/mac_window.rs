@@ -23,18 +23,45 @@ impl Layout {
 pub(super) struct Watch {
     last: Option<Layout>,
     attempts: u8,
+    grab_attempts: u8,
     pending: bool,
     lost: bool,
-    reported_loss: bool,
     logged: Option<Instant>,
     lines: u8,
     #[cfg(target_os = "macos")]
     checked: Option<Instant>,
 }
 
+/// Whether a frontmost borderless stream that expects keyboard capture lost its SDL grab.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn needs_grab_restore(
+    front: bool,
+    input: bool,
+    captured: bool,
+    system_keys: bool,
+    grab: bool,
+) -> bool {
+    front && input && captured && system_keys && !grab
+}
+
 impl Watch {
     pub(super) fn focus_lost(&mut self) {
-        self.lost = !self.reported_loss;
+        self.lost = true;
+        self.grab_attempts = 0;
+    }
+
+    /// Bounds automatic re-grab attempts per focus cycle so a refused grab never spins.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    fn take_grab_restore(&mut self, needed: bool) -> bool {
+        if !needed {
+            self.grab_attempts = 0;
+            return false;
+        }
+        if self.grab_attempts >= 3 {
+            return false;
+        }
+        self.grab_attempts += 1;
+        true
     }
 
     fn observe(&mut self, layout: Layout) {
@@ -63,7 +90,6 @@ impl Watch {
         self.logged = Some(now);
         self.lines += 1;
         self.pending = false;
-        self.reported_loss |= self.lost;
         Some(std::mem::take(&mut self.lost))
     }
 }
@@ -224,6 +250,17 @@ mod cocoa {
                 && !self.curtain_down()
                 && !self.menu_visible;
             let mut watch = std::mem::take(&mut self.mac_window);
+            let regrab = gained.is_none()
+                && !(front && !self.focused)
+                && borderless
+                && self.focused
+                && watch.take_grab_restore(needs_grab_restore(
+                    front,
+                    input,
+                    self.captured,
+                    self.system_keys(),
+                    grab,
+                ));
             watch.follow(&surface, front && topmost, NSMainMenuWindowLevel, |moved| {
                 if moved {
                     self.needs_redraw = true;
@@ -237,9 +274,16 @@ mod cocoa {
                         moved,
                     );
                 } else if borderless && self.focused {
-                    // An AppKit deactivation can release the shortcuts without SDL dropping
-                    // its keyboard grab. Respect a loan to Mission Control (wanted stays true).
-                    let hold = front && input && self.captured && grab && self.system_keys();
+                    // An AppKit deactivation can release the grab or shortcuts without SDL
+                    // dropping `self.focused`. Restore the grab first (bounded per focus cycle),
+                    // then keep macOS system keys aligned. Respect a loan to Mission Control
+                    // (wanted stays true).
+                    if regrab {
+                        self.capture(window, true, false);
+                    }
+                    // SAFETY: read-only SDL query on the main thread after any re-grab.
+                    let grab_now = unsafe { SDL_GetWindowKeyboardGrab(window) };
+                    let hold = front && input && self.captured && grab_now && self.system_keys();
                     if hold != system_keys::macos::wanted() {
                         self.direct_motion.set_mac_system_keys(window, hold);
                     }
@@ -258,14 +302,27 @@ mod cocoa {
                 }
             });
             if let Some(lost) = watch.log_due(Instant::now()) {
-                // SAFETY: AppKit on the main thread.
-                let menu = unsafe { NSMenu::menuBarVisible(main) };
+                // SAFETY: AppKit and SDL queries on the main thread, read after repair.
+                let (menu, grab_now, active, on_space) = unsafe {
+                    (
+                        NSMenu::menuBarVisible(main),
+                        SDL_GetWindowKeyboardGrab(window),
+                        app.isActive(),
+                        win.isOnActiveSpace(),
+                    )
+                };
+                let key_win = win.isKeyWindow();
+                let style = win.styleMask().bits();
+                let wanted = system_keys::macos::wanted();
                 let layout = watch.last.unwrap();
                 eprintln!(
-                    "nightjar: Mac window {:?} exclusive={exclusive} spaces={spaces} {layout:?} lost={lost} focus={focus} key={} menu={menu} grab={grab} attempts={}/3",
+                    "nightjar: Mac window {:?} exclusive={exclusive} spaces={spaces} {layout:?} lost={lost} focus={focus} self_focus={} key_win={key_win} active={active} space_on={on_space} ready={ready} input={input} cap={} sys_keys={} wanted={wanted} menu={menu} grab={grab_now} style={style:#x} attempts={}/3 grab_attempts={}/3",
                     self.settings.window_mode,
-                    win.isKeyWindow(),
+                    self.focused,
+                    self.captured,
+                    self.system_keys(),
                     watch.attempts,
+                    watch.grab_attempts,
                 );
             }
             self.mac_window = watch;
@@ -375,7 +432,7 @@ mod tests {
     }
 
     #[test]
-    fn the_log_coalesces_changes_and_reports_focus_loss_once() {
+    fn the_log_coalesces_changes_and_reports_every_focus_loss() {
         let mut watch = Watch::default();
         let mut layout = shifted().layout();
         let mut now = Instant::now();
@@ -387,12 +444,35 @@ mod tests {
         assert_eq!(watch.log_due(now), Some(true));
         watch.focus_lost();
         watch.observe(layout);
-        assert_eq!(watch.log_due(now + Duration::from_secs(1)), None);
-        for n in 3..=41 {
+        assert_eq!(watch.log_due(now + Duration::from_secs(1)), Some(true));
+        now += Duration::from_secs(1);
+        for n in 4..=41 {
             now += Duration::from_secs(1);
             layout.frame[1] -= 1;
             watch.observe(layout);
             assert_eq!(watch.log_due(now), (n <= 40).then_some(false));
         }
+    }
+
+    #[test]
+    fn a_dropped_grab_is_restored_at_most_three_times_per_focus_cycle() {
+        let mut watch = Watch::default();
+        assert!(!needs_grab_restore(false, true, true, true, false));
+        assert!(!needs_grab_restore(true, false, true, true, false));
+        assert!(!needs_grab_restore(true, true, false, true, false));
+        assert!(!needs_grab_restore(true, true, true, false, false));
+        assert!(!needs_grab_restore(true, true, true, true, true));
+        assert!(needs_grab_restore(true, true, true, true, false));
+
+        assert!(watch.take_grab_restore(true));
+        assert!(watch.take_grab_restore(true));
+        assert!(watch.take_grab_restore(true));
+        assert!(!watch.take_grab_restore(true));
+
+        // A focus loss resets the retry budget for the next return to the stream.
+        watch.focus_lost();
+        assert!(watch.take_grab_restore(true));
+        assert!(!watch.take_grab_restore(false));
+        assert_eq!(watch.grab_attempts, 0);
     }
 }
