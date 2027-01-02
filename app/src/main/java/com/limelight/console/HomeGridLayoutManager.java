@@ -195,8 +195,12 @@ final class HomeGridLayoutManager extends GridLayoutManager {
             return true;
         }
         // Elsewhere the page runs under the frame's bar: a card comes in whole below it with its ring, the first row with its heading.
+        boolean shelfRow = !television && shelfHandoff != null && position != RecyclerView.NO_POSITION && shelfHandoff.isShelf(position);
+        boolean onShelfHeading = shelfRow && !rect.isEmpty() && rect.bottom <= child.getHeight() / 2;
+        int rowBottom = onShelfHeading ? child.getTop() + rect.bottom
+                : shelfRow ? child.getBottom() - child.getPaddingBottom() + ring : child.getBottom();
         int dy = television ? child.getTop() - keyline(parent, child)
-                : ShelfLayoutManager.rowShift(child.getTop() - headingOver(child), child.getBottom(),
+                : ShelfLayoutManager.rowShift(child.getTop() - headingOver(child), rowBottom,
                         position == 0 ? 0 : Math.max(getPaddingTop(), barFoot), position == 0 ? 0 : clear,
                         getHeight() - getPaddingBottom());
         if (dy == 0 || dy < 0 && !parent.canScrollVertically(-1)) return false;

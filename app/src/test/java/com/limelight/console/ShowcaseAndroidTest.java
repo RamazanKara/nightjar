@@ -239,6 +239,50 @@ public class ShowcaseAndroidTest extends PluginHomeCase {
             assertTrue("Back consumes dismissal", coverPlay.onBackPressed());
             assertFalse("Play taken off cover", cover.isCoverPlayArmed());
             assertFalse(coverPlay.hasActiveBack());
+
+            // Arm again and verify outside touch takes Play off the cover.
+            posterCard.performClick();
+            lay(home);
+            assertTrue("re-armed on poster cover", cover.isCoverPlayArmed());
+            long now = android.os.SystemClock.uptimeMillis();
+            android.view.MotionEvent outside = android.view.MotionEvent.obtain(now, now,
+                    android.view.MotionEvent.ACTION_DOWN, 1f, 1f, 0);
+            home.dispatchTouchEvent(outside);
+            outside.recycle();
+            assertFalse("outside tap takes Play off cover", cover.isCoverPlayArmed());
+        }
+
+        // TV D-pad: first press on a poster arms Play, Back dismisses and keeps focus on the cover, D-pad move dismisses.
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w960dp-h540dp-land-television")) {
+            HomeShellTest.Home home = controller.get();
+            seedShowcaseWithYours(home);
+            ShowcaseCoverPlay coverPlay = ReflectionHelpers.getField(home, "coverPlay");
+            RecyclerView list = list(home);
+            RecyclerView yours = list.findViewById(R.id.shelf_cards);
+            View second = yours.getChildAt(1);
+            assertTrue(second.requestFocus());
+            lay(home);
+            // Move down into the All games poster grid.
+            press(home, KeyEvent.KEYCODE_DPAD_DOWN);
+            if (root(home).findFocus().findViewById(R.id.console_cover_frame) == null) {
+                press(home, KeyEvent.KEYCODE_DPAD_DOWN);
+            }
+            View focusedPoster = root(home).findFocus();
+            assertTrue("focused view is a CoverCard", focusedPoster instanceof CoverCard);
+            CoverCard tvCover = (CoverCard) focusedPoster;
+            focusedPoster.performClick();
+            lay(home);
+            assertTrue("TV first press brings Play onto poster cover", tvCover.isCoverPlayArmed());
+            assertTrue("TV Back takes Play off cover", coverPlay.onBackPressed());
+            assertFalse("TV Play taken off cover", tvCover.isCoverPlayArmed());
+            assertEquals("TV Back keeps focus on the cover", focusedPoster, root(home).findFocus());
+            // Re-arm and move D-pad right -> disarms cleanly.
+            focusedPoster.performClick();
+            lay(home);
+            assertTrue(tvCover.isCoverPlayArmed());
+            press(home, KeyEvent.KEYCODE_DPAD_RIGHT);
+            assertFalse("moving D-pad focus dismisses armed cover Play", tvCover.isCoverPlayArmed());
         }
     }
 
@@ -277,7 +321,7 @@ public class ShowcaseAndroidTest extends PluginHomeCase {
             View title = stage(home).findViewById(R.id.hero_title);
             assertTrue("strip places Play to the right of title", bounds(home, play).left >= bounds(home, title).left);
             View profile = stage(home).findViewById(R.id.hero_profile);
-            if (profile.getVisibility() == View.VISIBLE) {
+            if (profile != null && profile.getVisibility() == View.VISIBLE) {
                 assertTrue("profile pill keeps full label width in strip", profile.getWidth() > profile.getHeight());
             }
             assertTrue(play.requestFocus());
@@ -430,6 +474,168 @@ public class ShowcaseAndroidTest extends PluginHomeCase {
                             shown(home, all(list(home), R.id.console_cover_frame)).isEmpty());
                 }
             }
+        }
+    }
+
+    /** Retroid (1920x1080 landscape), phone (upright & sideways), and TV: moving D-pad down onto the first row or heading never slides stage status or title under the top bar. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test public void stageTitleAndStatusStayBelowTopBarWhenFocusingFirstRow() throws Exception {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
+        com.limelight.ui.InputSource.remember(com.limelight.ui.InputSource.PAD);
+        try {
+            // 1. Retroid sideways (832x468dp), sideways phone (852x393dp), upright phone (411x960dp), TV (960x540dp) in default Showcase grid.
+            String[] sizes = {"w832dp-h468dp-land", "w852dp-h393dp-land", "w411dp-h960dp-port", "w960dp-h540dp-land-television"};
+            for (String size : sizes) {
+                // With "Your games": Down from Play lands on a card in Your games; stage status & title must stay completely below the top bar.
+                try (ActivityController<HomeShellTest.Home> controller = open("showcase", size)) {
+                    HomeShellTest.Home home = controller.get();
+                    seedShowcaseWithYours(home);
+                    if (size.contains("television")) {
+                        RecyclerView yours = list(home).findViewById(R.id.shelf_cards);
+                        if (yours != null && yours.getChildCount() > 0) yours.getChildAt(0).requestFocus();
+                        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS);
+                        lay(home);
+                    }
+                    View stage = home.findViewById(R.id.home_stage);
+                    assertNotNull(size, stage);
+                    assertTrue(size + " focus Play", stage.findViewById(R.id.hero_play).requestFocus());
+                    lay(home);
+                    press(home, KeyEvent.KEYCODE_DPAD_DOWN);
+                    ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+                    lay(home);
+                    assertStageBelowTopBar(home, size + " grid yours=true");
+                }
+                // Without "Your games": focusing the "All games" heading directly under the stage keeps stage status & title completely below the top bar.
+                try (ActivityController<HomeShellTest.Home> controller = open("showcase", size)) {
+                    HomeShellTest.Home home = controller.get();
+                    if (size.contains("television")) {
+                        View firstCover = list(home).findViewById(R.id.console_cover_frame);
+                        if (firstCover != null) {
+                            View card = (View) firstCover.getParent();
+                            while (!card.isFocusable()) card = (View) card.getParent();
+                            card.requestFocus();
+                        }
+                        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS);
+                        lay(home);
+                    }
+                    View stage = home.findViewById(R.id.home_stage);
+                    assertNotNull(size, stage);
+                    assertTrue(size + " focus Play", stage.findViewById(R.id.hero_play).requestFocus());
+                    lay(home);
+                    View sectionTitle = list(home).findViewById(R.id.section_title);
+                    if (sectionTitle != null && sectionTitle.getParent() instanceof View && ((View) sectionTitle.getParent()).isFocusable()) {
+                        assertTrue(((View) sectionTitle.getParent()).requestFocus());
+                        ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+                        lay(home);
+                        assertStageBelowTopBar(home, size + " grid all-games header");
+                    }
+                }
+            }
+
+            // 2. Retroid sideways in user-chosen Rows layout (reproducing beta 3's Library 9 > heading focus).
+            android.content.SharedPreferences showcasePrefs = context.getSharedPreferences(
+                    com.limelight.ui.PluginStore.VIEW_PREFIX + "showcase", android.content.Context.MODE_PRIVATE);
+            showcasePrefs.edit().putString(HomeView.KEY_LAYOUT, "rows").commit();
+            try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w832dp-h468dp-land")) {
+                HomeShellTest.Home home = controller.get();
+                View stage = home.findViewById(R.id.home_stage);
+                assertTrue(stage.findViewById(R.id.hero_play).requestFocus());
+                lay(home);
+                // Move down onto the first shelf (heading or card).
+                press(home, KeyEvent.KEYCODE_DPAD_DOWN);
+                ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+                lay(home);
+                assertStageBelowTopBar(home, "retroid rows first press");
+                // Also focus the shelf heading directly ("Library N >") as on Retroid beta 3.
+                View head = list(home).findViewById(R.id.shelf_head);
+                if (head != null && head.isFocusable()) {
+                    assertTrue(head.requestFocus());
+                    ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+                    lay(home);
+                    assertStageBelowTopBar(home, "retroid rows heading focus");
+                }
+            } finally {
+                showcasePrefs.edit().clear().commit();
+            }
+        } finally {
+            com.limelight.ui.InputSource.remember(com.limelight.ui.InputSource.NONE);
+        }
+    }
+
+    private static void assertStageBelowTopBar(HomeShellTest.Home home, String label) {
+        View stage = home.findViewById(R.id.home_stage);
+        View bar = home.findViewById(R.id.shell_top);
+        int barBottom = bar != null && bar.isShown() && bar.getHeight() > 0 ? bounds(home, bar).bottom : 0;
+        View status = stage.findViewById(R.id.stage_status);
+        View title = stage.findViewById(R.id.hero_title);
+        if (status != null && status.isShown() && status.getHeight() > 0) {
+            assertTrue(label + ": stage status top " + bounds(home, status).top + " slid under top bar bottom " + barBottom,
+                    bounds(home, status).top >= barBottom);
+        }
+        assertTrue(label + ": stage title top " + bounds(home, title).top + " slid under top bar bottom " + barBottom,
+                bounds(home, title).top >= barBottom);
+    }
+
+    /** Idle CPU guard: once settled, Showcase Home and Game Detail request no further layout passes at rest. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test public void settledShowcaseRequestsNoIdleLayoutWork() throws Exception {
+        for (String size : new String[] {"w411dp-h960dp-port", "w960dp-h540dp-land-television"}) {
+            try (ActivityController<HomeShellTest.Home> controller = open("showcase", size)) {
+                HomeShellTest.Home home = controller.get();
+                seedShowcaseWithYours(home);
+                if (size.contains("television")) {
+                    RecyclerView yours = list(home).findViewById(R.id.shelf_cards);
+                    if (yours != null && yours.getChildCount() > 0) yours.getChildAt(0).requestFocus();
+                }
+                ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+                lay(home);
+                View homeStage = home.findViewById(R.id.home_stage);
+                assertNotNull(size + " has home stage", homeStage);
+                assertFalse(size + " settled Showcase stage is not requesting layout", homeStage.isLayoutRequested());
+                assertFalse(size + " settled Showcase list is not requesting layout", list(home).isLayoutRequested());
+                // Another measure/layout pass at rest leaves no dirty layout flag.
+                lay(home);
+                assertFalse(size + " repeated measure at rest keeps stage clean", homeStage.isLayoutRequested());
+            }
+        }
+
+        ConsoleRig rig = new ConsoleRig(temporary.newFolder());
+        try {
+            long nowSec = System.currentTimeMillis() / 1000L;
+            rig.transport.reply("tower", "library", NativeApiFixtures.ok(NativeApiFixtures.library("t1",
+                    "{\"install_id\":\"t-portal\",\"app_id\":11,\"title\":\"Portal 2\",\"installed\":true,"
+                            + "\"playtime_minutes\":210,\"last_played\":" + (nowSec - 86400L) + ","
+                            + "\"store\":{\"source\":\"steam\",\"id\":\"620\"}}")));
+            rig.transport.reply("tower", "session", NativeApiFixtures.ok(NativeApiFixtures.IDLE));
+            ComputerDetails pc = NativeApiFixtures.nativeHost("tower", "Tower", true);
+            ConsoleSnapshot snap = rig.repository.refresh(Collections.singletonList(pc));
+            GameDetailModel detailModel = GameDetailModel.of(snap, "tower", 11, "Portal 2", "Tower", true, true, true);
+            RuntimeEnvironment.setQualifiers("w832dp-h750dp-land-420dpi");
+            PluginSession.choose(context, "use", "showcase", "");
+            Intent intent = new Intent(context, FactsDetail.class)
+                    .putExtra(GameDetailActivity.EXTRA_HOST_UUID, "tower")
+                    .putExtra(GameDetailActivity.EXTRA_APP_ID, 11)
+                    .putExtra(GameDetailActivity.EXTRA_TITLE, "Portal 2")
+                    .putExtra(GameDetailActivity.EXTRA_HOST_NAME, "Tower");
+            try (ActivityController<FactsDetail> controller = Robolectric.buildActivity(FactsDetail.class, intent).setup().visible()) {
+                FactsDetail page = controller.get();
+                ReflectionHelpers.setField(page, "covers", new CoverLoaders(page, "test-device", 200));
+                page.render(detailModel, pc);
+                ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+                lay(page);
+                View detailStage = page.findViewById(R.id.detail_stage);
+                LinearLayout factsRow = page.findViewById(R.id.detail_front_facts);
+                View firstFactBefore = factsRow.getChildAt(0);
+                assertNotNull(firstFactBefore);
+                assertFalse("settled Showcase Game Detail stage is not requesting layout", detailStage.isLayoutRequested());
+                // Re-measuring with identical facts & width must NOT rebuild fact children or re-dirty layout!
+                lay(page);
+                assertEquals("facts row keeps existing children at rest without rebuilding", firstFactBefore, factsRow.getChildAt(0));
+                assertFalse("repeated measure on Game Detail leaves stage clean", detailStage.isLayoutRequested());
+            }
+        } finally {
+            PluginSession.choose(context, "own", "", "");
+            rig.close();
         }
     }
 }

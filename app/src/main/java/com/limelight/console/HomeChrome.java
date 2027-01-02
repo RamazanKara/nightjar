@@ -342,15 +342,16 @@ final class HomeChrome {
         }
         // Nothing covers the top of a list that has the stage over it or beside it.
         page.placeStage(left, frame.windowTop(), right, television || split() ? 0 : top, room, from + side, to + side);
-        // A TV's row ends over the hints with its ring, and what comes after it does not show under them.
-        int foot = docked ? 0 : bottom + (television ? HomeHints.foot(metrics, hints) + underRing + overHints : metrics.phone() ? metrics.px(UNDER_LAST_DP) : HomeHints.room(metrics));
-        // That row brings the air under it itself, and ends the page.
-        if (oneRow && !television) foot = bottom;
-        list.setPadding(from + side, television || page.hasStageRow() || oneRow && split() ? 0 : split() ? metrics.px(GAP_DP) : top + metrics.px(GAP_DP), to + side, foot);
         int contentWidth = width - pageLeft - pageRight - 2 * (centring + margin);
         com.limelight.ui.PluginContext look = com.limelight.ui.PluginContext.of(list.getContext());
         boolean slim = !television && !split() && !destinations.showingWork()
-                && PluginPlace.slims(look, Math.max(1, contentWidth), room, PluginPlace.Part.WHOLE);
+                && PluginPlace.slims(look, Math.max(1, contentWidth), room, overLine, PluginPlace.Part.WHOLE);
+        // A TV's row ends over the hints with its ring, and what comes after it does not show under them.
+        int foot = docked ? 0 : bottom + (television ? HomeHints.foot(metrics, hints) + underRing + overHints
+                : metrics.phone() || (slim && overLine == 0) ? metrics.px(UNDER_LAST_DP) : HomeHints.room(metrics));
+        // That row brings the air under it itself, and ends the page.
+        if (oneRow && !television) foot = bottom;
+        list.setPadding(from + side, television || page.hasStageRow() || oneRow && split() ? 0 : split() ? metrics.px(GAP_DP) : top + metrics.px(GAP_DP), to + side, foot);
         if (frame.topRow() instanceof com.limelight.ui.ShellTopBar) {
             ((com.limelight.ui.ShellTopBar) frame.topRow()).setSlim(slim);
         }

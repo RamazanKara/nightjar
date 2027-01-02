@@ -55,6 +55,10 @@ final class PluginStage {
     private final LinearLayout frontFacts;
     private final android.widget.ImageView frontMore;
     private java.util.List<GameAbout.Fact> shortFacts;
+    private String shortFactsKey = "";
+    private String laidFactsKey = "";
+    private int laidFactsMaxWidth = -1;
+    private int laidFactsHeight;
     private Runnable onFrontMore;
     private Runnable onFrontFitsChanged;
     private boolean frontFactsFit = true;
@@ -79,11 +83,24 @@ final class PluginStage {
 
     void setFrontFacts(java.util.List<GameAbout.Fact> facts, Runnable onMore, Runnable onFitsChanged) {
         if (frontFacts == null) return;
-        this.shortFacts = facts;
+        String key = factsKey(facts);
+        boolean moreChanged = (this.onFrontMore == null) != (onMore == null);
         this.onFrontMore = onMore;
         this.onFrontFitsChanged = onFitsChanged;
         frontMore.setOnClickListener(onMore == null ? null : v -> onMore.run());
+        if (key.equals(shortFactsKey) && !moreChanged) return;
+        this.shortFacts = facts;
+        this.shortFactsKey = key;
         stage.requestLayout();
+    }
+
+    private static String factsKey(java.util.List<GameAbout.Fact> facts) {
+        if (facts == null || facts.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (GameAbout.Fact f : facts) {
+            sb.append(f.name).append('=').append(f.value).append('\n');
+        }
+        return sb.toString();
     }
 
     static PluginStage create(GameStage stage, PluginContext plugin) {
@@ -355,22 +372,30 @@ final class PluginStage {
         slimActive = center && p.slim;
         if (center) stage.art().setStrip(stripActive);
         int bottom = stripActive ? strip(p, bar, x, inner)
-                : center ? center(p, bar, x, inner, screen)
+                : center ? center(p, bar, x, inner, screen, hints)
                 : beside(p, x, y, inner, screen) + p.pad;
         frontActive = detail && !alone && frontFacts != null;
         int factsRoom = 0;
         int factsMeasuredH = 0;
         if (frontActive) {
-            factsMeasuredH = ShowcaseGameFront.populateFactsRow(frontFacts, shortFacts, m, inner);
+            if (!shortFactsKey.equals(laidFactsKey) || inner != laidFactsMaxWidth) {
+                laidFactsHeight = ShowcaseGameFront.populateFactsRow(frontFacts, shortFacts, m, inner);
+                laidFactsKey = shortFactsKey;
+                laidFactsMaxWidth = inner;
+            }
+            factsMeasuredH = laidFactsHeight;
             if (factsMeasuredH > 0) {
+                if (frontFacts.getVisibility() != View.VISIBLE) frontFacts.setVisibility(View.VISIBLE);
                 frontFacts.measure(makeMeasureSpec(inner, View.MeasureSpec.AT_MOST), makeMeasureSpec(factsMeasuredH, EXACTLY));
                 factsRoom = m.px(ShowcaseGameFront.OVER_DP) + frontFacts.getMeasuredHeight();
+            } else if (frontFacts.getVisibility() != View.GONE) {
+                frontFacts.setVisibility(View.GONE);
             }
         } else if (frontFacts != null) {
-            frontFacts.setVisibility(View.GONE);
-            frontMore.setVisibility(View.GONE);
+            if (frontFacts.getVisibility() != View.GONE) frontFacts.setVisibility(View.GONE);
+            if (frontMore.getVisibility() != View.GONE) frontMore.setVisibility(View.GONE);
         }
-        int end = bottom + (gridDirectlyUnder && tv ? m.px(8) : p.foot);
+        int end = bottom + (gridDirectlyUnder && tv ? m.px(8) : slimActive && hints > 0 ? m.px(4) : p.foot);
         if (center && !stripActive && !(gridDirectlyUnder && tv)) end = Math.max(end, bar + p.fill);
         if (alone || frontActive) end = Math.max(end, bar + height);
         int contentBottom = bottom;
@@ -471,23 +496,26 @@ final class PluginStage {
     static final int OVER_COVERS_DP = 12;
 
     /** Words, a round Play and its word in the middle, from {@code top}; gives where they end. */
-    private int center(PluginPlace p, int top, int x, int inner, int screen) {
+    private int center(PluginPlace p, int top, int x, int inner, int screen, int hints) {
         words.setGravity(Gravity.CENTER_HORIZONTAL);
         for (TextView text : new TextView[] {status, title, facts}) text.setGravity(Gravity.CENTER);
         boolean compactTv = gridDirectlyUnder && tv;
+        boolean tightSlim = p.slim && hints > 0 && screen - hints < m.px(345);
         boolean bare = p.slim || compactTv;
-        int playSize = compactTv ? Math.min(p.play, m.px(56)) : p.play;
+        int playSize = compactTv ? Math.min(p.play, m.px(56))
+                : tightSlim ? Math.min(p.play, m.px(screen - hints < m.px(310) ? 60 : 68)) : p.play;
         label.setVisibility(bare ? View.GONE : View.VISIBLE);
         if (!bare && !stage.play().getText().equals(label.getText())) label.setText(stage.play().getText());
         if (!bare) measure(label, inner);
         int under = bare ? 0 : m.px(playSize > m.px(64) ? 12 : 4);
         int labelH = bare ? 0 : label.getMeasuredHeight();
-        actions.center(playSize, m.px(compactTv ? 44 : 52), m.px(phone ? 12 : 22), p.below,
+        actions.center(playSize, m.px(compactTv || tightSlim ? 44 : 52), m.px(phone ? 12 : 22), p.below,
                 bare ? m.px(12) : under + labelH + m.px(16));
         stage.play().setIconSize(playSize * 7 / 16);
         measure(actions, inner);
         int said = playSize + under + labelH;
-        int around = p.after + Math.max(said, actions.getMeasuredHeight());
+        int afterGap = compactTv || tightSlim ? m.px(8) : p.after;
+        int around = afterGap + Math.max(said, actions.getMeasuredHeight());
         if (bare) {
             slimWords(p, inner);
         } else {
@@ -495,7 +523,7 @@ final class PluginStage {
         }
         actionsX = wordsX = x;
         wordsY = top + (compactTv ? 0 : p.top);
-        actionsY = wordsY + words.getMeasuredHeight() + (compactTv ? m.px(8) : p.after);
+        actionsY = wordsY + words.getMeasuredHeight() + afterGap;
         labelY = actionsY + (actions.separate() ? playSize + under : actions.getMeasuredHeight() + under);
         return bare ? actionsY + actions.getMeasuredHeight()
                 : Math.max(labelY + labelH, actionsY + actions.getMeasuredHeight());

@@ -138,6 +138,11 @@ public class CoverCard extends LinearLayout {
 
     /** Shows or clears Showcase's inline Play overlay on this cover. */
     public void setCoverPlay(boolean armed, int iconRes, boolean touchOptions, Runnable onOptions) {
+        setCoverPlay(armed, iconRes, touchOptions, true, onOptions);
+    }
+
+    /** Shows or clears Showcase's inline Play overlay, optionally skipping the fade when rebinding an already-armed cover. */
+    public void setCoverPlay(boolean armed, int iconRes, boolean touchOptions, boolean animate, Runnable onOptions) {
         if (!armed) {
             clearCoverPlay();
             return;
@@ -165,7 +170,7 @@ public class CoverCard extends LinearLayout {
         playDisc.setColor(getResources().getColor(R.color.nj_color_moon, getContext().getTheme()));
         playOptionsFill.setColor(0xB3000000);
         if (playFade != null) playFade.cancel();
-        if (!wasArmed && isShown() && Motion.canAnimate(getContext()) && !"robolectric".equals(android.os.Build.FINGERPRINT)) {
+        if (animate && !wasArmed && isShown() && Motion.canAnimate(getContext()) && !"robolectric".equals(android.os.Build.FINGERPRINT)) {
             playAlpha = 0f;
             playFade = android.animation.ValueAnimator.ofFloat(0f, 1f);
             playFade.setDuration(140);

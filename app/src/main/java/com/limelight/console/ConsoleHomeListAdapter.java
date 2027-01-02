@@ -234,6 +234,12 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
         env.focus = listener;
     }
 
+    /** Restores Showcase's inline Play overlay whenever a visible cover is rebound. */
+    void setCoverBindListener(java.util.function.BiConsumer<com.limelight.ui.CoverCard, HomeModel.GameCard> listener) {
+        env.onBindCover = listener;
+        shelfEnv.onBindCover = listener;
+    }
+
     /** True while a key is held down along the cards, or the next one is a moment away from the last. */
     boolean isFastTravel() {
         return env.travel.isActive(SystemClock.uptimeMillis())
@@ -434,7 +440,7 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
         return yoursHolder.adapter.itemAt(at);
     }
 
-    /** Returns the laid-out card view for the remembered (or first) card in "Your games" shelf, or null. */
+    /** Returns the laid-out card view for the remembered (or first) card in "Your games" shelf, or null while scrolling to it. */
     View yoursFocusTarget(String preferredKey) {
         if (yoursHolder == null || yoursHolder.adapter.getItemCount() == 0) return null;
         String key = preferredKey != null ? preferredKey : rememberedYoursKey;
@@ -444,6 +450,7 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
                 RecyclerView.ViewHolder vh = yoursHolder.cards.findViewHolderForAdapterPosition(at);
                 if (vh != null) return vh.itemView;
                 yoursHolder.cards.scrollToPosition(at);
+                return null;
             }
         }
         RecyclerView.ViewHolder first = yoursHolder.cards.findViewHolderForAdapterPosition(0);

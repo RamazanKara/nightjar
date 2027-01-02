@@ -81,6 +81,8 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
         FocusListener focus;
         /** Hears of a game a pointer rests on, where the stage turns to it. */
         java.util.function.Consumer<HomeModel.GameCard> rest;
+        /** Restores Showcase's inline Play overlay when RecyclerView rebinds an already-armed cover. */
+        java.util.function.BiConsumer<com.limelight.ui.CoverCard, HomeModel.GameCard> onBindCover;
         /** Covers have their names under them; not on a TV, whose stage names the one the keys are on. */
         final boolean names;
         /** Menu stars a game at once (a phone's grid) instead of opening its options. */
@@ -463,6 +465,9 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             }
             itemView.setContentDescription(away ? describe(context, card, where, null) + ", " + context.getString(R.string.console_host_offline)
                     : describe(context, card, where, state));
+            if (env.onBindCover != null && itemView instanceof com.limelight.ui.CoverCard) {
+                env.onBindCover.accept((com.limelight.ui.CoverCard) itemView, card);
+            }
             CoverGlide.mark(itemView, card);
             itemView.setOnClickListener(v -> {
                 CoverGlide.pressed(v);

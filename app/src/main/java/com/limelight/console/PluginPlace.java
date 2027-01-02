@@ -141,9 +141,9 @@ final class PluginPlace {
     }
 
     /** Whether Home is a phone held sideways in Showcase: compact centered stage over a whole row, icon-only bar. */
-    static boolean slims(PluginContext look, int width, int height, Part part) {
+    static boolean slims(PluginContext look, int width, int height, int hints, Part part) {
         if (look == null || !look.showcase || part != Part.WHOLE) return false;
-        return of(look, false, width, height, 0, 1f, part).slim;
+        return of(look, false, width, height, hints, 1f, part).slim;
     }
 
     private static boolean isTouchHandheld(PluginContext look, PageMetrics m, Part part) {
@@ -161,12 +161,15 @@ final class PluginPlace {
         float widthDp = width / unit;
         float heightDp = height / unit;
         float fontScale = look.getResources().getConfiguration().fontScale;
+        float hintsDp = hints / unit;
         boolean willSlim = beside && touch && !game && part == Part.WHOLE
                 && m.form != GlassForm.TELEVISION
                 && widthDp >= 560f + 260f * Math.max(0f, fontScale - 1f)
-                && heightDp < STRIP_BELOW_DP;
-        float overDp = willSlim ? SLIM_RISE_DP : 0f;
-        float roomHeightDp = willSlim ? Math.min(STRIP_BELOW_DP - 0.5f, heightDp + SLIM_RISE_DP) : heightDp;
+                && (heightDp - hintsDp) < STRIP_BELOW_DP;
+        float overDp = willSlim && hints <= 0 ? SLIM_RISE_DP : 0f;
+        float roomHeightDp = willSlim
+                ? (hints > 0 ? Math.max(120f, heightDp - hintsDp) : Math.min(STRIP_BELOW_DP - 0.5f, heightDp + SLIM_RISE_DP))
+                : heightDp;
         String key = (gridPoster ? "grid:" : "") + System.identityHashCode(game ? look.game : look.home) + ":" + width + "x" + height
                 + "-" + hints + "@" + unit + ":" + cover + game + part + fontScale + m.form + touch;
         PluginPlace known = KNOWN.get(key);

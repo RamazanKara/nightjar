@@ -145,9 +145,11 @@ final class ShelfLayoutManager extends LinearLayoutManager {
         int room = getHeight() - getPaddingBottom() - getPaddingTop();
         // The keys are on the row's heading, not on a card under it.
         boolean onHeading = !cards && !rect.isEmpty() && rect.bottom <= child.getHeight() / 2;
+        int rowBottom = onHeading ? child.getTop() + rect.bottom : child.getBottom() - child.getPaddingBottom();
         int shift = cards
                 ? cardShift(child.getLeft(), child.getRight(), getPaddingLeft(), getWidth() - getPaddingRight())
-                : rowShift(child.getTop(), child.getBottom(), onHeading ? rect.bottom : child.getHeight(), Math.max(getPaddingTop(), rowFocus == null ? 0 : rowFocus.topOf(row)),
+                : rowShift(child.getTop(), rowBottom, onHeading ? rect.bottom : rowBottom - child.getTop(),
+                        Math.max(getPaddingTop(), rowFocus == null ? 0 : rowFocus.topOf(row)),
                         rowFocus == null ? 0 : rowFocus.clearOf(row), getHeight() - getPaddingBottom());
         // The heading itself, when the keys are on it, stands at the row's top and needs no more than that.
         int under = cards || rowFocus == null ? -1 : rowFocus.cardFirst();

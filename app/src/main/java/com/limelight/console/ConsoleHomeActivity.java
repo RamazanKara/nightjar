@@ -357,8 +357,10 @@ public class ConsoleHomeActivity extends LibraryActivity {
                 PluginViews.read(this, isTelevision()));
         if (view.layout == HomeView.Layout.ROWS) {
             focus.setUpShelves(listener);
+            if (coverPlay != null && shelves != null) shelves.setCoverBindListener(coverPlay::rebindIfArmed);
         } else {
             focus.setUpGrid(listener);
+            if (coverPlay != null && adapter != null) adapter.setCoverBindListener(coverPlay::rebindIfArmed);
         }
         destinations = new HomeDestinations(this, this::activeHost, this::destinationChanged, new HomeDestinations.Actions() {
             @Override public ComputerDetails hostUnlessOtherChosen(String uuid) {

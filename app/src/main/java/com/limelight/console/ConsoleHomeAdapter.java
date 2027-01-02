@@ -278,6 +278,11 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         for (ShelfHolder holder : attached) holder.itemView.setMinimumHeight(holder.stage == null ? pixels : 0);
     }
 
+    /** Restores Showcase's inline Play overlay whenever a visible cover is rebound. */
+    void setCoverBindListener(java.util.function.BiConsumer<com.limelight.ui.CoverCard, HomeModel.GameCard> listener) {
+        env.onBindCover = listener;
+    }
+
     /** The stage turns to the game the player rests at. */
     void turn(HomeModel.GameCard game) {
         if (hero == null || !withStage || hero.shown(heroKey).key.equals(game.key)) return;

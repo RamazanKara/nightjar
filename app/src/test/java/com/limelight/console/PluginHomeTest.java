@@ -228,7 +228,8 @@ public class PluginHomeTest extends PluginHomeCase {
                 shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(2 * HomeAmbience.REST_MS));
                 // A new read of the PCs, or the page after a turn of the screen, keeps the game.
                 String now = title(home);
-                showHosts(home, 14, NativeApiFixtures.nativeHost("tower", "Tower", true));
+                if ("showcase".equals(look)) seedShowcaseYours(home);
+                else showHosts(home, 14, NativeApiFixtures.nativeHost("tower", "Tower", true));
                 lay(home);
                 assertEquals(at + " after a new read", now, title(home));
             }
@@ -243,9 +244,11 @@ public class PluginHomeTest extends PluginHomeCase {
             String[] games = new String[14];
             for (int i = 0; i < games.length; i++) {
                 String title = i == 0 ? "Portal" : "Game " + i;
+                // Keep Game 1 as the newest played so heroLead stays consistent with showHosts()'s alphabetical lead.
+                long played = i == 1 ? now : now - (i + 2) * 3600L;
                 games[i] = "{\"install_id\":\"tower-g" + i + "\",\"app_id\":" + (i + 1)
                         + ",\"title\":\"" + title + "\",\"installed\":true"
-                        + (i < 6 ? ",\"last_played\":" + (now - (i + 1) * 3600L) : "") + "}";
+                        + (i < 6 ? ",\"last_played\":" + played : "") + "}";
             }
             rig.transport.reply("tower", "library", NativeApiFixtures.ok(NativeApiFixtures.library("r1", games)));
             rig.transport.reply("tower", "session", NativeApiFixtures.ok(NativeApiFixtures.IDLE));

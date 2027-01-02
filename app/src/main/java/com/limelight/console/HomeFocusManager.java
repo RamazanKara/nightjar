@@ -308,24 +308,46 @@ final class HomeFocusManager {
             host.shelves().setStrip(strip, columns * strip.lines, spare < columns ? spare : 0);
             return;
         }
+        int overHints = host.isTelevision() ? 0 : HomeHints.overLine(PageMetrics.of(activity));
         if (host.shelves() == null) {
             if (host.adapter() != null && host.adapter().showcase) {
-                PluginPlace place = PluginPlace.of(look, false, content, room, 0, host.view().coverScale(activity), part);
+                PluginPlace place = PluginPlace.of(look, false, content, room, overHints, host.view().coverScale(activity), part);
                 int inset = activity.getResources().getDimensionPixelSize(R.dimen.cover_inset);
+                int cols = place.columns;
                 int slot = place.shelf + 2 * inset;
-                int spare = content + slot - place.shelf - place.columns * slot;
-                host.adapter().setShelfMetrics(slot, place.names, spare > 0 && spare < place.columns ? spare : 0,
+                // On a low sideways handheld with controller hints, shrink wide covers if needed so the first row fits above hints
+                // without scrolling the stage title under the top bar.
+                if (place.slim && overHints > 0) {
+                    PageMetrics m = PageMetrics.of(activity);
+                    int availCover = room - overHints - m.px(204);
+                    while (cols < 6 && availCover > 0 && (slot - 2 * inset) * 9 / 16 > availCover) {
+                        cols++;
+                        slot = (content + 2 * inset) / cols;
+                    }
+                }
+                int spare = content + 2 * inset - cols * slot;
+                host.adapter().setShelfMetrics(slot, place.names, spare > 0 && spare < cols ? spare : 0,
                         host.isTelevision() || place.slim);
             }
             fitColumns(host.list().getWidth());
             return;
         }
-        PluginPlace place = PluginPlace.of(look, false, content, room, 0, host.view().coverScale(activity), part);
-        int slot = place.shelf + 2 * activity.getResources().getDimensionPixelSize(R.dimen.cover_inset);
+        PluginPlace place = PluginPlace.of(look, false, content, room, overHints, host.view().coverScale(activity), part);
+        int inset = activity.getResources().getDimensionPixelSize(R.dimen.cover_inset);
+        int cols = place.columns;
+        int slot = place.shelf + 2 * inset;
+        if (place.slim && overHints > 0) {
+            PageMetrics m = PageMetrics.of(activity);
+            int availCover = room - overHints - m.px(204);
+            while (cols < 6 && availCover > 0 && (slot - 2 * inset) * 9 / 16 > availCover) {
+                cols++;
+                slot = (content + 2 * inset) / cols;
+            }
+        }
         // Whole columns end at the margin: the pixels that rounding left over go to the first covers. A narrow page's shelf runs on.
-        int spare = content + slot - place.shelf - place.columns * slot;
+        int spare = content + 2 * inset - cols * slot;
         host.shelves().setSlim(place.slim);
-        host.shelves().setCardWidth(slot, place.names, spare > 0 && spare < place.columns ? spare : 0);
+        host.shelves().setCardWidth(slot, place.names, spare > 0 && spare < cols ? spare : 0);
     }
 
     /** The stage stands outside the list ({@code view}): in a half of its own or at the foot. Null puts it back into the list. */
@@ -1023,7 +1045,14 @@ final class HomeFocusManager {
             final String shelfKey = shelfFocused.key;
             list.post(() -> {
                 View target = adapter.yoursFocusTarget(shelfKey);
-                if (target != null && !target.hasFocus()) target.requestFocus();
+                if (target != null) {
+                    if (!target.hasFocus()) target.requestFocus();
+                } else {
+                    list.post(() -> {
+                        View later = adapter.yoursFocusTarget(shelfKey);
+                        if (later != null && !later.hasFocus()) later.requestFocus();
+                    });
+                }
             });
             return;
         }

@@ -89,6 +89,17 @@ final class ShowcaseCoverPlay {
     }
 
     private void arm(CoverCard cardView, HomeModel.GameCard card, boolean touchMode) {
+        applyArmed(cardView, card, touchMode, true);
+        notifyBack();
+    }
+
+    /** Re-applies the armed Play overlay and TalkBack label when RecyclerView rebinds an already-armed cover. */
+    void rebindIfArmed(CoverCard cardView, HomeModel.GameCard card) {
+        if (armedKey == null || cardView == null || card == null || !armedKey.equals(card.key)) return;
+        applyArmed(cardView, card, cardView.isInTouchMode(), false);
+    }
+
+    private void applyArmed(CoverCard cardView, HomeModel.GameCard card, boolean touchMode, boolean fresh) {
         Activity activity = host.activity();
         ComputerDetails pc = host.host(card.hostUuid);
         boolean away = pc == null || pc.state != ComputerDetails.State.ONLINE;
@@ -109,11 +120,15 @@ final class ShowcaseCoverPlay {
             iconRes = R.drawable.ic_glass_play;
             actionLabel = activity.getString(HomeHero.playLabel(host.resumes(card)));
         }
+        if (fresh && !touchMode && !cardView.hasFocus()) cardView.requestFocus();
+        if (armedOptionsActionId != View.NO_ID) {
+            CoverCard prev = armedCard == null ? null : armedCard.get();
+            if (prev != null) ViewCompat.removeAccessibilityAction(prev, armedOptionsActionId);
+        }
         armedKey = card.key;
         armedCard = new WeakReference<>(cardView);
         armedBaseDescription = cardView.getContentDescription();
-        if (!touchMode && !cardView.hasFocus()) cardView.requestFocus();
-        cardView.setCoverPlay(true, iconRes, touchMode, () -> {
+        cardView.setCoverPlay(true, iconRes, touchMode, fresh, () -> {
             disarm(false);
             host.openMenu(card);
         });
@@ -125,8 +140,7 @@ final class ShowcaseCoverPlay {
                     host.openMenu(card);
                     return true;
                 });
-        cardView.announceForAccessibility(actionLabel + ", " + card.title);
-        notifyBack();
+        if (fresh) cardView.announceForAccessibility(actionLabel + ", " + card.title);
     }
 
     private void launchOrOpen(HomeModel.GameCard card) {
