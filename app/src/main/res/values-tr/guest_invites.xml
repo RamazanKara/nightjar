@@ -23,4 +23,25 @@
     <string name="invite_make_failed_generic">Bir davet oluşturulamadı. Bilgisayarın açık ve çevrimiçi olduğunu kontrol edin, sonra tekrar deneyin.</string>
     <string name="invite_pc_silent">Bu davetin ait olduğu bilgisayar yanıt vermedi. Arkadaşınızdan bilgisayarın açık, uyanık ve çevrimiçi olduğunu kontrol etmesini isteyin, sonra daveti yeniden açın. Davet henüz kullanılmadı.</string>
     <string name="invite_network_blocks">Bu ağdan arkadaşınızın bilgisayarına doğrudan bağlanılamıyor. Başka bir ağı veya bir telefonun erişim noktasını deneyin, sonra daveti yeniden açın. Davet henüz kullanılmadı.</string>
+    <string name="invite_declined">PC sahibi bu cihazı içeri almadı veya istek zaman aşımına uğradı. Tekrar denemesini iste.</string>
+    <string name="invite_newer">Bu daveti açmak için Nightjar’ı güncelle.</string>
+    <string name="invite_confirm_join_title">%1$s bilgisayarına katıl?</string>
+    <string name="invite_sees_address">Bu PC internet adresini görebilecek.</string>
+    <string name="invite_waiting_title">%1$s bekleniyor…</string>
+    <string name="invite_waiting_code">Kod %1$s\nPC sahibi seni şimdi içeri alabilir.</string>
+    <string name="invite_ends_in_min">%1$d dk içinde biter</string>
+    <string name="invite_ends_in_one_hour">1 saat içinde biter</string>
+    <string name="invite_ends_in_hours">%1$d saat içinde biter</string>
+    <string name="invite_approval_device_title">Cihaz adı: %1$s</string>
+    <string name="invite_wants_watch">İzlemek istiyor</string>
+    <string name="invite_wants_controller">Oyun kumandasıyla oynamak istiyor</string>
+    <string name="invite_wants_keyboard_mouse">Klavye ve fareyle oynamak istiyor</string>
+    <string name="invite_origin_internet">İnternetten</string>
+    <string name="invite_origin_network">Ağınızdan</string>
+    <string name="invite_code_both_screens">Her iki ekrandaki kod: %1$s</string>
+    <string name="invite_let_in">İçeri al</string>
+    <string name="invite_dont_let_in">İçeri alma</string>
+    <string name="invite_reason_two_devices">Bu bağlantıyı iki cihaz kullandı. Arkadaşından kodu iste.</string>
+    <string name="invite_reason_refused_once">Bu bağlantı bir kez reddedildi. Arkadaşından kodu iste.</string>
+    <string name="invite_reason_keyboard_mouse">Klavye ve fare davetleri için arkadaşının ekranındaki kod gerekir.</string>
 </resources>

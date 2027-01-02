@@ -75,7 +75,11 @@ impl Launcher {
                     // from the start, only off: nothing moves under the pointer or the focus, so
                     // a press meant for Cancel never lands on it, and no empty row waits above them.
                     let waiting = offer.is_none();
-                    let label = if both { en("Sleep both") } else { en("Sleep PC") };
+                    let label = if both {
+                        en("Sleep both")
+                    } else {
+                        en("Sleep PC")
+                    };
                     dialog_buttons(ui, |ui| {
                         let sleep = ui
                             .add_enabled_ui(!waiting, |ui| primary_button(ui, label))
@@ -261,8 +265,13 @@ impl Launcher {
                     ui.add_space(space::S);
                     for (index, (host, request)) in waiting.iter().enumerate() {
                         // The address beside the name, which is the device's to choose.
+                        let source = match &request.invite {
+                            Some(inv) if inv.from_internet => tr("From the internet"),
+                            Some(_) => tr("From your network"),
+                            None => &request.address,
+                        };
                         let mut words =
-                            format!("{} · {}", short_device_name(&request.name), request.address);
+                            format!("{} · {}", short_device_name(&request.name), source);
                         if only.is_none() {
                             words = format!("{words} · {}", host.display_name());
                         }
@@ -295,9 +304,161 @@ impl Launcher {
                 pc,
                 pin,
                 busy,
+                invite,
             } => {
                 let id = *host;
                 modal(ctx, "approve-pairing", |ui| {
+                    if let Some(inv) = invite.as_deref() {
+                        fit_width(ui, 420.0);
+                        // Untrusted peer device name framed apart from Rubylight's own lines.
+                        egui::Frame::new()
+                            .fill(ui.visuals().faint_bg_color)
+                            .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+                            .corner_radius(egui::CornerRadius::same(10))
+                            .inner_margin(egui::Margin::symmetric(14, 10))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.label(
+                                    RichText::new(tr("DEVICE NAME"))
+                                        .size(text::CAPTION)
+                                        .color(ON_SURFACE_VARIANT),
+                                );
+                                name_dialog(two_rows(ui, name.clone(), bold(text::TITLE)));
+                            });
+                        ui.add_space(space::S);
+                        let action_text = match inv.permission.as_str() {
+                            "view" => tr("Wants to watch"),
+                            "controller-keyboard-mouse" => {
+                                tr("Wants to play with keyboard and mouse")
+                            }
+                            _ => tr("Wants to play with a controller"),
+                        };
+                        let now = std::time::SystemTime::now()
+                            .duration_since(std::time::SystemTime::UNIX_EPOCH)
+                            .map_or(0, |d| d.as_secs());
+                        let origin_text = if inv.from_internet {
+                            tr("From the internet")
+                        } else {
+                            tr("From your network")
+                        };
+                        ui.label(RichText::new(action_text).color(ON_SURFACE));
+                        ui.label(
+                            RichText::new(invite_ends_in(inv.expires, now))
+                                .color(ON_SURFACE_VARIANT),
+                        );
+                        ui.label(RichText::new(origin_text).color(ON_SURFACE_VARIANT));
+                        let mut filled = false;
+                        if inv.require_code {
+                            if let Some(reason) = inv.reason.as_deref() {
+                                ui.add_space(space::S);
+                                let translated = match reason {
+                                    "Two devices used this link. Ask your friend for the code." => {
+                                        tr(
+                                            "Two devices used this link. Ask your friend for the code.",
+                                        )
+                                    }
+                                    "This link was refused once. Ask your friend for the code." => {
+                                        tr(
+                                            "This link was refused once. Ask your friend for the code.",
+                                        )
+                                    }
+                                    "Keyboard and mouse invites need the code from your friend's screen." => {
+                                        tr(
+                                            "Keyboard and mouse invites need the code from your friend’s screen.",
+                                        )
+                                    }
+                                    other => other,
+                                };
+                                ui.label(RichText::new(translated).color(ERROR));
+                            }
+                            ui.add_space(space::S);
+                            let digits: Vec<char> = pin.chars().collect();
+                            let said = trf("{} of {} digits entered", &[&digits.len(), &6usize]);
+                            let short = short_window(ctx);
+                            pin_slots(
+                                ui,
+                                &digits,
+                                6,
+                                false,
+                                if short { 38.0 } else { 56.0 },
+                                &said,
+                            );
+                            if !short {
+                                ui.add_space(space::S);
+                            }
+                            if *busy {
+                                ui.add_space(space::M);
+                                ui.horizontal(|ui| {
+                                    waiting_line(ui, &trf("Waiting for {}…", &[&name]));
+                                });
+                            } else {
+                                filled = pin_pad_len(ui, pin, 6, focus_first, &mut focused);
+                            }
+                        } else {
+                            ui.add_space(space::M);
+                            ui.label(
+                                RichText::new(trf("Code on both screens: {}", &[&inv.code]))
+                                    .strong()
+                                    .color(ON_SURFACE),
+                            );
+                            if *busy {
+                                ui.add_space(space::S);
+                                ui.horizontal(|ui| {
+                                    waiting_line(ui, &trf("Waiting for {}…", &[&name]));
+                                });
+                            }
+                        }
+                        let ready = if inv.require_code {
+                            nightjar_policy::http::valid_invite_code(pin)
+                        } else {
+                            true
+                        };
+                        dialog_buttons(ui, |ui| {
+                            let let_in = ui
+                                .add_enabled_ui(ready && !*busy, |ui| primary_button(ui, "Let in"))
+                                .inner;
+                            if filled {
+                                let_in.request_focus();
+                            }
+                            if let_in.clicked() {
+                                *busy = true;
+                                let submitted = if inv.require_code {
+                                    pin.clone()
+                                } else {
+                                    nightjar_policy::http::INVITE_ONE_CLICK.to_owned()
+                                };
+                                commands.push(Command::ApprovePairing {
+                                    host: id,
+                                    request: request.clone(),
+                                    name: name.clone(),
+                                    pin: submitted,
+                                });
+                            }
+                            let deny = ui
+                                .add_enabled_ui(!*busy, |ui| quiet_button(ui, "Don’t let in"))
+                                .inner;
+                            if !inv.require_code && focus_first {
+                                deny.request_focus();
+                                focused = true;
+                            }
+                            if deny.clicked() {
+                                *busy = true;
+                                commands.push(Command::DenyPairing {
+                                    host: id,
+                                    request: request.clone(),
+                                    name: name.clone(),
+                                });
+                            }
+                            if ui
+                                .add_enabled_ui(!*busy, |ui| quiet_button(ui, "Cancel"))
+                                .inner
+                                .clicked()
+                            {
+                                close = true;
+                            }
+                        });
+                        return;
+                    }
                     fit_width(ui, 380.0);
                     name_dialog(two_rows(
                         ui,

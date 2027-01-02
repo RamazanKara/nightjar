@@ -14,6 +14,8 @@
     <string name="library_clear_search">Aramayı temizle</string>
     <string name="library_all_hidden">Tüm oyunlar gizli</string>
     <string name="library_no_apps">Henüz uygulama paylaşılmadı</string>
+    <string name="library_nobody_playing">Şu anda kimse oynamıyor</string>
+    <string name="library_nobody_playing_hint">%1$s bir oyun başlattığında burada görünür ve katılabilirsiniz.</string>
     <string name="library_offline">Bu bilgisayar çevrimdışı. Kayıtlı kitaplığınız hâlâ burada. Oynamak için yeniden bağlanın.</string>
     <string name="library_hidden_notice">Oyun kitaplığınızdan gizlendi</string>
     <string name="library_undo">Geri al</string>

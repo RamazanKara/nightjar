@@ -31,6 +31,8 @@ import java.util.concurrent.Executor;
 /** Approving a device from this one: the waiting list, and the PIN that device shows, typed on a digit pad. */
 final class PairingDialogs {
     private static final int PIN_LENGTH = 4;
+    private static final int INVITE_CODE_LENGTH = 6;
+    private static final String INVITE_ONE_CLICK = "allow";
 
     /** A failure, as HostActions shows them. */
     interface Errors {
@@ -135,7 +137,11 @@ final class PairingDialogs {
         CharSequence[] rows = new CharSequence[waiting.size()];
         for (int i = 0; i < rows.length; i++) {
             NativePairing.Request request = waiting.get(i).request;
-            rows[i] = activity.getString(R.string.pairing_request_row, waiting.get(i).shownName(), request.address,
+            String source = request.invite != null
+                    ? activity.getString(request.invite.fromInternet
+                            ? R.string.invite_origin_internet : R.string.invite_origin_network)
+                    : request.address;
+            rows[i] = activity.getString(R.string.pairing_request_row, waiting.get(i).shownName(), source,
                     waiting.get(i).host.displayName());
         }
         AlertDialog dialog = new NavigationDialogBuilder(activity).setTitle(R.string.host_menu_pair_another)
@@ -154,73 +160,141 @@ final class PairingDialogs {
             return null;
         }
         final NativePairing.Request request = waiting.request;
+        final NativePairing.Invite invite = request.invite;
+        final boolean isInvite = invite != null;
+        final boolean oneClick = isInvite && !invite.requireCode;
+        final int expectedLen = isInvite ? INVITE_CODE_LENGTH : PIN_LENGTH;
         View content = activity.getLayoutInflater().inflate(R.layout.dialog_pairing_pin, null);
-        ((TextView) content.findViewById(R.id.pairing_pin_from)).setText(from(waiting));
+        TextView infoView = content.findViewById(R.id.pairing_pin_from);
+        if (isInvite) {
+            infoView.setMaxLines(10);
+            infoView.setText(inviteSummary(waiting, invite));
+        } else {
+            infoView.setText(from(waiting));
+        }
         final com.limelight.ui.PinSlots value = content.findViewById(R.id.pairing_pin_value);
-        value.show("");
-        announcePinCount(value, 0);
         final GridLayout pad = content.findViewById(R.id.pairing_pin_pad);
         final StringBuilder pin = new StringBuilder();
+        if (oneClick) {
+            value.setVisibility(View.GONE);
+            pad.setVisibility(View.GONE);
+        } else {
+            value.setRange(expectedLen, expectedLen);
+            value.show("");
+            announcePinCount(value, 0, expectedLen);
+        }
 
         NavigationDialogBuilder builder = new NavigationDialogBuilder(activity);
         // Material leaves 80dp above and below a dialog, more than a handheld in landscape can spare from the pad's rows.
-        if (activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        if (!oneClick && activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
             int inset = activity.getResources().getDimensionPixelSize(R.dimen.space_l);
             builder.setBackgroundInsetTop(inset);
             builder.setBackgroundInsetBottom(inset);
         }
-        final AlertDialog dialog = builder
-                .setTitle(activity.getString(R.string.pairing_wants_to_pair, waiting.shownName()))
+        CharSequence title = isInvite
+                ? activity.getString(R.string.invite_approval_device_title, waiting.shownName())
+                : activity.getString(R.string.pairing_wants_to_pair, waiting.shownName());
+        builder.setTitle(title)
                 .setView(content)
-                .setNegativeButton(R.string.pairing_deny, null)
-                .setPositiveButton(R.string.pairing_approve, null)
-                .setOnKeyListener((shown, key, event) -> {
-                    int digit = digitOf(key);
-                    boolean erase = key == KeyEvent.KEYCODE_DEL;
-                    if (digit < 0 && !erase) {
-                        return false;
+                .setNegativeButton(isInvite ? R.string.invite_dont_let_in : R.string.pairing_deny, null)
+                .setPositiveButton(isInvite ? R.string.invite_let_in : R.string.pairing_approve, null);
+        if (!oneClick) {
+            builder.setOnKeyListener((shown, key, event) -> {
+                int digit = digitOf(key);
+                boolean erase = key == KeyEvent.KEYCODE_DEL;
+                if (digit < 0 && !erase) {
+                    return false;
+                }
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    if (erase) {
+                        eraseDigit((AlertDialog) shown, pad, pin, value, expectedLen);
+                    } else {
+                        typeDigit((AlertDialog) shown, pad, pin, value, digit, expectedLen);
                     }
-                    if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                        if (erase) {
-                            eraseDigit((AlertDialog) shown, pad, pin, value);
-                        } else {
-                            typeDigit((AlertDialog) shown, pad, pin, value, digit);
-                        }
-                    }
-                    return true;
-                })
-                .create();
-
-        for (int digit = 1; digit <= 9; digit++) {
-            addDigit(dialog, pad, pin, value, digit);
+                }
+                return true;
+            });
         }
-        // Delete at the end of the last row, as on every pad of ours; nothing stands at its start here.
-        pad.addView(new android.widget.Space(pad.getContext()));
-        addDigit(dialog, pad, pin, value, 0);
-        MaterialButton erase = padButton(pad);
-        erase.setIconResource(R.drawable.ic_backspace);
-        erase.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
-        erase.setIconPadding(0);
-        erase.setContentDescription(activity.getString(R.string.pairing_pin_erase));
-        erase.setOnClickListener(v -> eraseDigit(dialog, pad, pin, value));
+        final AlertDialog dialog = builder.create();
+
+        if (!oneClick) {
+            for (int digit = 1; digit <= 9; digit++) {
+                addDigit(dialog, pad, pin, value, digit, expectedLen);
+            }
+            // Delete at the end of the last row, as on every pad of ours; nothing stands at its start here.
+            pad.addView(new android.widget.Space(pad.getContext()));
+            addDigit(dialog, pad, pin, value, 0, expectedLen);
+            MaterialButton erase = padButton(pad);
+            erase.setIconResource(R.drawable.ic_backspace);
+            erase.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
+            erase.setIconPadding(0);
+            erase.setContentDescription(activity.getString(R.string.pairing_pin_erase));
+            erase.setOnClickListener(v -> eraseDigit(dialog, pad, pin, value, expectedLen));
+        }
 
         dialog.setOnShowListener(shown -> {
             View approve = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            approve.setEnabled(false);
-            approve.setOnClickListener(v -> approve(dialog, pad, waiting, client, pin.toString(), content.findViewById(R.id.pairing_pin_from)));
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> deny(dialog, pad, waiting, client));
-            pad.getChildAt(0).requestFocus();
+            approve.setEnabled(oneClick);
+            approve.setOnClickListener(v -> approve(
+                    dialog, pad, waiting, client,
+                    oneClick ? INVITE_ONE_CLICK : pin.toString(),
+                    infoView));
+            View denyBtn = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+            denyBtn.setOnClickListener(v -> deny(dialog, pad, waiting, client));
+            if (oneClick) {
+                denyBtn.requestFocus();
+            } else {
+                pad.getChildAt(0).requestFocus();
+            }
         });
         dialog.show();
         onShow.accept(dialog);
         // Beside the pad's width in landscape, the slots and who asks need their own, or the four slots stand as slits.
-        if (activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        if (!oneClick && activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
             android.content.res.Resources res = activity.getResources();
             int wide = Math.round(PIN_WIDE_DP * res.getDisplayMetrics().density);
             int room = res.getDisplayMetrics().widthPixels - 2 * res.getDimensionPixelSize(R.dimen.space_l);
             dialog.getWindow().setLayout(Math.min(wide, room), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
         return dialog;
+    }
+
+    private CharSequence inviteSummary(PairingWatch.Waiting waiting, NativePairing.Invite invite) {
+        String action;
+        if (com.limelight.nvstream.http.InviteLink.VIEW.equals(invite.permission)) {
+            action = activity.getString(R.string.invite_wants_watch);
+        } else if (com.limelight.nvstream.http.InviteLink.KEYBOARD_MOUSE.equals(invite.permission)) {
+            action = activity.getString(R.string.invite_wants_keyboard_mouse);
+        } else {
+            action = activity.getString(R.string.invite_wants_controller);
+        }
+        String origin = activity.getString(invite.fromInternet
+                ? R.string.invite_origin_internet : R.string.invite_origin_network);
+        StringBuilder sb = new StringBuilder();
+        sb.append(action).append('\n')
+                .append(Invites.endsIn(activity, invite.expires)).append('\n')
+                .append(origin);
+        if (invite.requireCode) {
+            if (invite.reason != null && !invite.reason.isEmpty()) {
+                sb.append("\n\n").append(translateInviteReason(invite.reason));
+            }
+        } else if (invite.code != null && !invite.code.isEmpty()) {
+            sb.append("\n\n").append(activity.getString(R.string.invite_code_both_screens, invite.code));
+        }
+        return sb.toString();
+    }
+
+    private String translateInviteReason(String reason) {
+        if ("Two devices used this link. Ask your friend for the code.".equals(reason)) {
+            return activity.getString(R.string.invite_reason_two_devices);
+        }
+        if ("This link was refused once. Ask your friend for the code.".equals(reason)) {
+            return activity.getString(R.string.invite_reason_refused_once);
+        }
+        if ("Keyboard and mouse invites need the code from your friend's screen.".equals(reason)) {
+            return activity.getString(R.string.invite_reason_keyboard_mouse);
+        }
+        return reason;
     }
 
     /** Where the request came from, the address in bold: the one part of it the device can't choose. */
@@ -257,40 +331,40 @@ final class PairingDialogs {
         return button;
     }
 
-    private void addDigit(AlertDialog dialog, GridLayout pad, StringBuilder pin, com.limelight.ui.PinSlots value, int digit) {
+    private void addDigit(AlertDialog dialog, GridLayout pad, StringBuilder pin, com.limelight.ui.PinSlots value, int digit, int expectedLen) {
         MaterialButton button = padButton(pad);
         button.setText(String.valueOf(digit));
-        button.setOnClickListener(v -> typeDigit(dialog, pad, pin, value, digit));
+        button.setOnClickListener(v -> typeDigit(dialog, pad, pin, value, digit, expectedLen));
     }
 
-    private void typeDigit(AlertDialog dialog, ViewGroup pad, StringBuilder pin, com.limelight.ui.PinSlots value, int digit) {
+    private void typeDigit(AlertDialog dialog, ViewGroup pad, StringBuilder pin, com.limelight.ui.PinSlots value, int digit, int expectedLen) {
         // A pad that is off means the host is answering; keys reach this too.
-        if (pin.length() >= PIN_LENGTH || !pad.getChildAt(0).isEnabled()) {
+        if (pin.length() >= expectedLen || pad.getChildCount() == 0 || !pad.getChildAt(0).isEnabled()) {
             return;
         }
         pin.append(digit);
         value.show(pin);
-        announcePinCount(value, pin.length());
-        if (pin.length() == PIN_LENGTH) {
+        announcePinCount(value, pin.length(), expectedLen);
+        if (pin.length() == expectedLen) {
             View approve = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             approve.setEnabled(true);
             approve.requestFocus();
         }
     }
 
-    private void eraseDigit(AlertDialog dialog, ViewGroup pad, StringBuilder pin, com.limelight.ui.PinSlots value) {
-        if (pin.length() == 0 || !pad.getChildAt(0).isEnabled()) {
+    private void eraseDigit(AlertDialog dialog, ViewGroup pad, StringBuilder pin, com.limelight.ui.PinSlots value, int expectedLen) {
+        if (pin.length() == 0 || pad.getChildCount() == 0 || !pad.getChildAt(0).isEnabled()) {
             return;
         }
         pin.setLength(pin.length() - 1);
         value.show(pin);
-        announcePinCount(value, pin.length());
+        announcePinCount(value, pin.length(), expectedLen);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
     }
 
     /** TalkBack hears how many digits are in, as PinLockActivity's dots say it. */
-    private void announcePinCount(com.limelight.ui.PinSlots value, int count) {
-        value.setContentDescription(activity.getString(R.string.pin_dots_description, count, PIN_LENGTH));
+    private void announcePinCount(com.limelight.ui.PinSlots value, int count, int total) {
+        value.setContentDescription(activity.getString(R.string.pin_dots_description, count, total));
     }
 
     /** Buttons and pad wait, and Back with them: the host is finishing the handshake. */

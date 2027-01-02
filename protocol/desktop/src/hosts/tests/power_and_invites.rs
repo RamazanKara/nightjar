@@ -65,8 +65,8 @@ fn accepted() -> Result<PowerReply, PowerError> {
     ))
 }
 
-fn invite_link(name: &str) -> rubylight_protocol::invite_uri::InviteUri {
-    rubylight_protocol::invite_uri::InviteUri {
+fn invite_link(name: &str) -> rubylight_protocol::invite_uri::ParsedInvite {
+    rubylight_protocol::invite_uri::ParsedInvite::V1(rubylight_protocol::invite_uri::InviteUri {
         secret: [3; 32],
         unique_id: "HOST-1".into(),
         cert_sha256: [7; 32],
@@ -85,7 +85,7 @@ fn invite_link(name: &str) -> rubylight_protocol::invite_uri::InviteUri {
         lan: Vec::new(),
         external_ipv4: None,
         mapped_ports: false,
-    }
+    })
 }
 
 #[test]
@@ -577,19 +577,19 @@ fn sleep_both_calls_remote_first_and_local_only_after_acceptance() {
             (self.reply)()
         }
     }
-    let run = |reply: fn() -> Result<PowerReply, PowerError>, local_offer: Option<()>, busy: bool| {
-        let remote = TracingPowerHost {
-            trace: std::cell::RefCell::new(Vec::new()),
-            reply,
-        };
-        let (token, at) = sleep_token(&remote).expect("token");
-        let remote_result = sleep_confirmed(&remote, token, at);
-        let local_step =
-            sleep_both_local_step(true, &remote_result, local_offer, busy, |()| {
+    let run =
+        |reply: fn() -> Result<PowerReply, PowerError>, local_offer: Option<()>, busy: bool| {
+            let remote = TracingPowerHost {
+                trace: std::cell::RefCell::new(Vec::new()),
+                reply,
+            };
+            let (token, at) = sleep_token(&remote).expect("token");
+            let remote_result = sleep_confirmed(&remote, token, at);
+            let local_step = sleep_both_local_step(true, &remote_result, local_offer, busy, |()| {
                 remote.trace.borrow_mut().push("local_sleep");
             });
-        (remote.trace.into_inner(), remote_result, local_step)
-    };
+            (remote.trace.into_inner(), remote_result, local_step)
+        };
 
     // Accepted: remote called once first, then local called once.
     let (trace, remote_res, local_step) = run(accepted, Some(()), false);
@@ -633,13 +633,9 @@ fn sleep_both_calls_remote_first_and_local_only_after_acceptance() {
 
     // Unconfirmed offer step never triggers local sleep.
     let mut local_called = false;
-    let step = sleep_both_local_step(
-        false,
-        &Ok(SleepStep::Accepted),
-        Some(()),
-        false,
-        |()| local_called = true,
-    );
+    let step = sleep_both_local_step(false, &Ok(SleepStep::Accepted), Some(()), false, |()| {
+        local_called = true
+    });
     assert_eq!(step, None);
     assert!(!local_called);
 }
@@ -1371,10 +1367,17 @@ fn every_way_to_pair_uses_the_key_that_is_saved() {
         name: "Den".into(),
     };
     // It ran out long ago, so nobody is asked.
-    let invite = InviteUri {
-        expires: 1,
-        ..invite_link("Den")
-    };
+    let invite = rubylight_protocol::invite_uri::ParsedInvite::V2(
+        rubylight_protocol::invite_uri::InviteUriV2 {
+            secret: [3; 32],
+            cert_sha256: [7; 32],
+            unique_id: "HOST-1".into(),
+            name: "Den".into(),
+            expires: 1,
+            permission: "controller".into(),
+            server: None,
+        },
+    );
     // None of them names a PC of the list: the key is looked at first.
     type Pair<'a> = &'a dyn Fn(&mut Hosts);
     let ways: [(&str, Pair); 4] = [

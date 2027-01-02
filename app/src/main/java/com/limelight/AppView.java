@@ -422,7 +422,8 @@ public class AppView extends RateCheckPage implements AdapterFragmentCallbacks {
                                 || libraryStatus == R.string.device_access_ended) {
                             // With no saved games the returning PC still owes us an app list.
                             if (lastRawApplist == null) loadAppsBlocking();
-                            else showAppListStatus(lastAppListEmpty ? R.string.library_no_apps : 0);
+                            else showAppListStatus(lastAppListEmpty
+                                    ? (details.isJoinOnlyGuest() ? R.string.library_nobody_playing : R.string.library_no_apps) : 0);
                         }
                     }
 
@@ -432,7 +433,8 @@ public class AppView extends RateCheckPage implements AdapterFragmentCallbacks {
                         hostRunningGame = details.hasRunningGame();
                         updateUiWithServerinfo(details);
                         if ((loadingApps || appListReply) && rawAppList != null) {
-                            showAppListStatus(lastAppListEmpty ? R.string.library_no_apps : 0);
+                            showAppListStatus(lastAppListEmpty
+                                    ? (details.isJoinOnlyGuest() ? R.string.library_nobody_playing : R.string.library_no_apps) : 0);
                         }
                         return;
                     }

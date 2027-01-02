@@ -23,4 +23,25 @@
     <string name="invite_make_failed_generic">Не вдалося створити запрошення. Перевірте, чи ПК увімкнено й чи він у мережі, а потім спробуйте ще раз.</string>
     <string name="invite_pc_silent">ПК із цього запрошення не відповів. Попросіть друга перевірити, чи він увімкнений, не спить і підключений до інтернету, а потім відкрийте запрошення знову. Його ще не використано.</string>
     <string name="invite_network_blocks">Із цієї мережі не можна підключитися до ПК друга напряму. Спробуйте іншу мережу чи точку доступу телефона, а потім відкрийте запрошення знову. Його ще не використано.</string>
+    <string name="invite_declined">Власник ПК не впустив цей пристрій або час очікування минув. Попросіть спробувати ще раз.</string>
+    <string name="invite_newer">Оновіть Nightjar, щоб відкрити це запрошення.</string>
+    <string name="invite_confirm_join_title">Приєднатися до %1$s?</string>
+    <string name="invite_sees_address">Цей ПК бачитиме вашу інтернет-адресу.</string>
+    <string name="invite_waiting_title">Очікування %1$s…</string>
+    <string name="invite_waiting_code">Код %1$s\nВласник ПК тепер може вас впустити.</string>
+    <string name="invite_ends_in_min">Закінчиться за %1$d хв</string>
+    <string name="invite_ends_in_one_hour">Закінчиться за 1 годину</string>
+    <string name="invite_ends_in_hours">Закінчиться за %1$d год</string>
+    <string name="invite_approval_device_title">Назва пристрою: %1$s</string>
+    <string name="invite_wants_watch">Хоче дивитися</string>
+    <string name="invite_wants_controller">Хоче грати з контролером</string>
+    <string name="invite_wants_keyboard_mouse">Хоче грати з клавіатурою та мишею</string>
+    <string name="invite_origin_internet">З інтернету</string>
+    <string name="invite_origin_network">З вашої мережі</string>
+    <string name="invite_code_both_screens">Код на обох екранах: %1$s</string>
+    <string name="invite_let_in">Впустити</string>
+    <string name="invite_dont_let_in">Не впускати</string>
+    <string name="invite_reason_two_devices">Цим посиланням скористалися два пристрої. Попросіть код у друга.</string>
+    <string name="invite_reason_refused_once">Це посилання вже раз відхиляли. Попросіть код у друга.</string>
+    <string name="invite_reason_keyboard_mouse">Для запрошень із клавіатурою та мишею потрібен код з екрана друга.</string>
 </resources>

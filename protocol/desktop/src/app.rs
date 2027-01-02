@@ -625,14 +625,14 @@ impl App {
 
     /// Opens an invite to play over the internet: the PC is looked for, paired as a guest and
     /// added; the answer closes the progress dialog.
-    pub(crate) fn redeem_invite(&mut self, link: rubylight_protocol::invite_uri::InviteUri) {
+    pub(crate) fn redeem_invite(&mut self, link: rubylight_protocol::invite_uri::ParsedInvite) {
         let name = link.shown_name();
         let name = if name.is_empty() {
             tr("the PC").to_owned()
         } else {
             name
         };
-        self.launcher.dialog = Dialog::Inviting { name };
+        self.launcher.dialog = Dialog::Inviting { name, code: None };
         self.hosts.redeem_invite(link);
     }
 
@@ -832,6 +832,10 @@ impl App {
             Err(hosts::INVITE_INVALID) => self.launcher.message(
                 tr("Could not join over the internet"),
                 tr(hosts::INVITE_INVALID),
+            ),
+            Err(hosts::INVITE_NEWER) => self.launcher.message(
+                tr("Could not join over the internet"),
+                tr(hosts::INVITE_NEWER),
             ),
             Err(why) => self.launcher.message(tr(why), text.trim()),
         }

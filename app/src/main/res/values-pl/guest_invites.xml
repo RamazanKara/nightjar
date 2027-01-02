@@ -23,4 +23,25 @@
     <string name="invite_make_failed_generic">Nie udało się utworzyć zaproszenia. Sprawdź, czy komputer jest włączony i online, a następnie spróbuj ponownie.</string>
     <string name="invite_pc_silent">Komputer z tego zaproszenia nie odpowiedział. Poproś znajomego, aby sprawdził, czy jest włączony, wybudzony i online, a potem otwórz zaproszenie ponownie. Nie zostało jeszcze wykorzystane.</string>
     <string name="invite_network_blocks">Z tej sieci nie można połączyć się bezpośrednio z komputerem znajomego. Spróbuj innej sieci lub hotspotu w telefonie, a potem otwórz zaproszenie ponownie. Nie zostało jeszcze wykorzystane.</string>
+    <string name="invite_declined">Właściciel komputera nie wpuścił tego urządzenia albo upłynął czas oczekiwania. Poproś o ponowną próbę.</string>
+    <string name="invite_newer">Zaktualizuj Nightjar, aby otworzyć to zaproszenie.</string>
+    <string name="invite_confirm_join_title">Dołączyć do %1$s?</string>
+    <string name="invite_sees_address">Ten komputer zobaczy Twój adres internetowy.</string>
+    <string name="invite_waiting_title">Oczekiwanie na %1$s…</string>
+    <string name="invite_waiting_code">Kod %1$s\nWłaściciel komputera może Cię teraz wpuścić.</string>
+    <string name="invite_ends_in_min">Kończy się za %1$d min</string>
+    <string name="invite_ends_in_one_hour">Kończy się za 1 godzinę</string>
+    <string name="invite_ends_in_hours">Kończy się za %1$d godz.</string>
+    <string name="invite_approval_device_title">Nazwa urządzenia: %1$s</string>
+    <string name="invite_wants_watch">Chce oglądać</string>
+    <string name="invite_wants_controller">Chce grać na kontrolerze</string>
+    <string name="invite_wants_keyboard_mouse">Chce grać na klawiaturze i myszy</string>
+    <string name="invite_origin_internet">Z internetu</string>
+    <string name="invite_origin_network">Z Twojej sieci</string>
+    <string name="invite_code_both_screens">Kod na obu ekranach: %1$s</string>
+    <string name="invite_let_in">Wpuść</string>
+    <string name="invite_dont_let_in">Nie wpuszczaj</string>
+    <string name="invite_reason_two_devices">Dwa urządzenia użyły tego linku. Poproś znajomego o kod.</string>
+    <string name="invite_reason_refused_once">Ten link został raz odrzucony. Poproś znajomego o kod.</string>
+    <string name="invite_reason_keyboard_mouse">Zaproszenia z klawiaturą i myszą wymagają kodu z ekranu znajomego.</string>
 </resources>

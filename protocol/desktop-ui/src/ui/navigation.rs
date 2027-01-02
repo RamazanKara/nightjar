@@ -737,7 +737,7 @@ impl Launcher {
     /// Asks about a link from the system, or refuses it. The link is not shown back: it holds a
     /// PIN and passphrase.
     pub fn open_link(&mut self, text: &str) {
-        if rubylight_protocol::invite_uri::InviteUri::is_link(text) {
+        if rubylight_protocol::invite_uri::ParsedInvite::is_link(text) {
             match crate::hosts::parse_invite(text) {
                 Ok(link) => self.ask(Dialog::ConfirmInvite { link, shown: None }),
                 Err(why) => self.message(tr("Could not join over the internet"), tr(why)),

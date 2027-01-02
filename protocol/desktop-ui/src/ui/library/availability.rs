@@ -1,9 +1,11 @@
 //! What stands in the way of a PC's own library. Reachability, pairing and app-list access take priority over
 //! a previous list or a read still in flight. Opening this page never starts a stream or a wake.
 
+use std::borrow::Cow;
+
 use super::*;
 use crate::ui::stage::{ACTION_GAP, Line, Picture, Placed, Stage};
-use nightjar_policy::http::PERMISSION_LIST;
+use nightjar_policy::http::{PERMISSION_LAUNCH, PERMISSION_LIST, PERMISSION_VIEW};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Availability {
@@ -67,29 +69,43 @@ impl Availability {
     }
 
     /// What is the matter, and what to do about it.
-    fn message(self, host: &Host) -> (&'static str, &'static str) {
+    fn message(self, host: &Host) -> (Cow<'static, str>, Cow<'static, str>) {
         match self {
-            Self::Checking => (tr("Connecting"), ""),
+            Self::Checking => (Cow::Borrowed(tr("Connecting")), Cow::Borrowed("")),
             Self::Offline => (
-                tr("PC unreachable"),
-                crate::ui::pcs::offline_guidance(host).unwrap_or(""),
+                Cow::Borrowed(tr("PC unreachable")),
+                Cow::Borrowed(crate::ui::pcs::offline_guidance(host).unwrap_or("")),
             ),
-            Self::Pair => (tr("Pair with this PC first"), ""),
+            Self::Pair => (
+                Cow::Borrowed(tr("Pair with this PC first")),
+                Cow::Borrowed(""),
+            ),
             Self::Permission => (
-                tr("Library access required"),
-                tr("In the PC’s streaming app, allow this device to list apps, then refresh here."),
+                Cow::Borrowed(tr("Library access required")),
+                Cow::Borrowed(tr(
+                    "In the PC’s streaming app, allow this device to list apps, then refresh here.",
+                )),
             ),
             Self::Failed => (
-                tr("Library unavailable"),
-                tr(
+                Cow::Borrowed(tr("Library unavailable")),
+                Cow::Borrowed(tr(
                     "Couldn’t load the library. Check the PC’s streaming app and connection, then try again.",
-                ),
+                )),
+            ),
+            Self::Empty if is_join_only_guest(host) => (
+                Cow::Borrowed(tr("Nobody is playing right now")),
+                Cow::Owned(trf(
+                    "When {} starts a game, it shows up here and you can join.",
+                    &[&host.display_name()],
+                )),
             ),
             Self::Empty => (
-                tr("No apps shared yet"),
-                tr("On the PC, add a game or app in the streaming app, then refresh here."),
+                Cow::Borrowed(tr("No apps shared yet")),
+                Cow::Borrowed(tr(
+                    "On the PC, add a game or app in the streaming app, then refresh here.",
+                )),
             ),
-            Self::Unread | Self::Loading | Self::Ready => ("", ""),
+            Self::Unread | Self::Loading | Self::Ready => (Cow::Borrowed(""), Cow::Borrowed("")),
         }
     }
 }
@@ -99,6 +115,20 @@ pub(in crate::ui) fn has_list_access(host: &Host) -> bool {
     host.info
         .as_ref()
         .is_none_or(|info| info.capabilities.has_permission(PERMISSION_LIST))
+}
+
+/// Hosts paired from an invite (or otherwise restricted to joining a running game without launch
+/// access) grant list+view without launch and report an empty app list while nobody is playing.
+pub(in crate::ui) fn is_join_only_guest(host: &Host) -> bool {
+    host.info.as_ref().is_some_and(|info| {
+        info.capabilities.has_permission(PERMISSION_LIST)
+            && info.capabilities.has_permission(PERMISSION_VIEW)
+            && !info.capabilities.has_permission(PERMISSION_LAUNCH)
+    }) || host.native.capabilities.as_ref().is_some_and(|caps| {
+        caps.capabilities.permissions.list
+            && caps.capabilities.permissions.view
+            && !caps.capabilities.permissions.launch
+    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

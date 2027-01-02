@@ -23,4 +23,25 @@
     <string name="invite_make_failed_generic">초대를 만들 수 없었습니다. PC가 켜져 있고 온라인인지 확인한 뒤 다시 시도하세요.</string>
     <string name="invite_pc_silent">이 초대의 PC가 응답하지 않았습니다. 친구에게 PC가 켜져 있고 절전 모드가 아니며 온라인 상태인지 확인해 달라고 한 다음 초대를 다시 여세요. 초대는 아직 사용되지 않았습니다.</string>
     <string name="invite_network_blocks">이 네트워크에서는 친구의 PC에 직접 연결할 수 없습니다. 다른 네트워크나 휴대전화 핫스팟을 사용해 본 다음 초대를 다시 여세요. 초대는 아직 사용되지 않았습니다.</string>
+    <string name="invite_declined">PC 소유자가 이 기기를 허용하지 않았거나 요청 시간이 초과되었습니다. 다시 시도해 달라고 요청하세요.</string>
+    <string name="invite_newer">이 초대를 열려면 Nightjar를 업데이트하세요.</string>
+    <string name="invite_confirm_join_title">%1$s에 참가할까요?</string>
+    <string name="invite_sees_address">이 PC에서 내 인터넷 주소를 볼 수 있습니다.</string>
+    <string name="invite_waiting_title">%1$s 기다리는 중…</string>
+    <string name="invite_waiting_code">코드 %1$s\n이제 PC 소유자가 참가를 허용할 수 있습니다.</string>
+    <string name="invite_ends_in_min">%1$d분 후 종료</string>
+    <string name="invite_ends_in_one_hour">1시간 후 종료</string>
+    <string name="invite_ends_in_hours">%1$d시간 후 종료</string>
+    <string name="invite_approval_device_title">기기 이름: %1$s</string>
+    <string name="invite_wants_watch">시청 요청</string>
+    <string name="invite_wants_controller">컨트롤러로 플레이 요청</string>
+    <string name="invite_wants_keyboard_mouse">키보드와 마우스로 플레이 요청</string>
+    <string name="invite_origin_internet">인터넷에서 연결</string>
+    <string name="invite_origin_network">내 네트워크에서 연결</string>
+    <string name="invite_code_both_screens">양쪽 화면의 코드: %1$s</string>
+    <string name="invite_let_in">허용</string>
+    <string name="invite_dont_let_in">허용 안 함</string>
+    <string name="invite_reason_two_devices">두 기기가 이 링크를 사용했습니다. 친구에게 코드를 물어보세요.</string>
+    <string name="invite_reason_refused_once">이 링크는 한 번 거절되었습니다. 친구에게 코드를 물어보세요.</string>
+    <string name="invite_reason_keyboard_mouse">키보드와 마우스 초대에는 친구 화면에 표시된 코드가 필요합니다.</string>
 </resources>

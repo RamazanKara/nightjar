@@ -73,10 +73,7 @@ impl HostClientPool {
     }
 
     /// Creates a new pool authenticated with `identity` and advertising `device_name` on pair.
-    pub fn with_device_name(
-        identity: Arc<ClientIdentity>,
-        device_name: impl Into<String>,
-    ) -> Self {
+    pub fn with_device_name(identity: Arc<ClientIdentity>, device_name: impl Into<String>) -> Self {
         Self {
             state: Mutex::new(PoolState {
                 identity,
@@ -101,6 +98,24 @@ impl HostClientPool {
         state.device_name = name.into();
     }
 
+    /// Returns the active client identity.
+    pub fn identity(&self) -> Arc<ClientIdentity> {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .identity
+            .clone()
+    }
+
+    /// Returns the device name sent during pairing requests.
+    pub fn device_name(&self) -> String {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .device_name
+            .clone()
+    }
+
     /// Borrows a pooled [`HostClient`] in an RAII guard that returns it to the pool on drop.
     pub fn borrow(
         self: &Arc<Self>,
@@ -121,8 +136,14 @@ impl HostClientPool {
         cert_der: Option<&[u8]>,
         second_screen: bool,
     ) -> Result<PooledHostClient, Error> {
-        let (client, generation) =
-            self.take_at(address, http_port, https_port, cert_der, second_screen, Instant::now())?;
+        let (client, generation) = self.take_at(
+            address,
+            http_port,
+            https_port,
+            cert_der,
+            second_screen,
+            Instant::now(),
+        )?;
         Ok(PooledHostClient {
             pool: Arc::clone(self),
             key: PoolKey {
@@ -145,7 +166,14 @@ impl HostClientPool {
         https_port: u16,
         cert_der: Option<&[u8]>,
     ) -> Result<(HostClient, u64), Error> {
-        self.take_at(address, http_port, https_port, cert_der, false, Instant::now())
+        self.take_at(
+            address,
+            http_port,
+            https_port,
+            cert_der,
+            false,
+            Instant::now(),
+        )
     }
 
     fn take_at(
@@ -253,7 +281,10 @@ impl HostClientPool {
 
     /// Current clear/reset generation counter.
     pub fn generation(&self) -> u64 {
-        self.state.lock().unwrap_or_else(|e| e.into_inner()).generation
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .generation
     }
 }
 
@@ -383,7 +414,10 @@ mod tests {
                 t0 + Duration::from_secs(6),
             )
             .unwrap();
-        assert_eq!(c_other.server_certificate_der().as_deref(), Some(cert_b.as_slice()));
+        assert_eq!(
+            c_other.server_certificate_der().as_deref(),
+            Some(cert_b.as_slice())
+        );
         drop((c_other, g_other));
 
         // Past 30 s idle TTL, cached entry is evicted before take.

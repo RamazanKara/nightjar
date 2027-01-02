@@ -14,6 +14,8 @@
     <string name="library_clear_search">清除搜索</string>
     <string name="library_all_hidden">所有游戏都已隐藏</string>
     <string name="library_no_apps">暂未共享应用</string>
+    <string name="library_nobody_playing">目前没有人在玩</string>
+    <string name="library_nobody_playing_hint">当 %1$s 启动游戏时，它会显示在这里，你可以加入。</string>
     <string name="library_offline">此电脑处于离线状态。你保存的游戏库仍在此处。重新连接后即可开始玩。</string>
     <string name="library_hidden_notice">已从游戏库中隐藏游戏</string>
     <string name="library_undo">撤销</string>

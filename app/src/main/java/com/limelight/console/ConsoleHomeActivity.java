@@ -1105,7 +1105,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
             message = R.string.applist_load_failed;
             action = R.string.library_retry;
         } else {
-            message = R.string.library_no_apps;
+            message = pc.isJoinOnlyGuest() ? R.string.library_nobody_playing : R.string.library_no_apps;
             action = R.string.library_refresh;
         }
         recovery.setOfflineHint(com.limelight.computers.Away.adviceText(pc, R.string.console_pc_off_body));

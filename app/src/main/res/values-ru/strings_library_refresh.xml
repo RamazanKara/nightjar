@@ -14,6 +14,8 @@
     <string name="library_clear_search">Очистить поиск</string>
     <string name="library_all_hidden">Все игры скрыты</string>
     <string name="library_no_apps">Пока нет доступных приложений</string>
+    <string name="library_nobody_playing">Сейчас никто не играет</string>
+    <string name="library_nobody_playing_hint">Когда на %1$s запустят игру, она появится здесь, и вы сможете присоединиться.</string>
     <string name="library_offline">Этот ПК не в сети. Сохранённая библиотека доступна. Подключитесь снова, чтобы играть.</string>
     <string name="library_hidden_notice">Игра скрыта из библиотеки</string>
     <string name="library_undo">Отменить</string>

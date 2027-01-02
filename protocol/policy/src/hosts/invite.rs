@@ -11,6 +11,11 @@ pub const NOT_AN_INVITE: &str = "This is not a Nightjar invite link";
 pub const EXPIRED: &str = "This invite has expired. Ask for a new one.";
 /// Canonical engine error string for an invite refused by the host.
 pub const REFUSED: &str = "The PC did not accept this invite: it was already used, taken back or has expired. Ask for a new one.";
+/// Canonical engine error string when the PC owner declined or did not answer the invite request.
+pub const DECLINED: &str =
+    "The PC owner didn’t let this device in, or the request timed out. Ask them to try again.";
+/// Canonical engine error string for an invite link from a newer Nightjar version.
+pub const NEWER_VERSION: &str = "Update Nightjar to open this invite.";
 /// Canonical engine error string when internet play is disabled on the client.
 pub const INTERNET_OFF: &str =
     "Turn on Play over the internet in Nightjar's settings, then open the invite again.";
@@ -43,6 +48,8 @@ pub enum InviteErrorKind {
     Other = 5,
     /// The PC's own words, see [`invite_pc_reason`].
     PcSays = 6,
+    Declined = 7,
+    NewerVersion = 8,
 }
 
 /// Classifies an invite error message into a known [`InviteErrorKind`].
@@ -53,6 +60,8 @@ pub fn classify_invite_error(msg: &str) -> InviteErrorKind {
         REFUSED => InviteErrorKind::Refused,
         INTERNET_OFF => InviteErrorKind::InternetOff,
         KNOWN_PC => InviteErrorKind::KnownPc,
+        DECLINED => InviteErrorKind::Declined,
+        NEWER_VERSION => InviteErrorKind::NewerVersion,
         _ if invite_pc_reason(msg).is_some() => InviteErrorKind::PcSays,
         _ => InviteErrorKind::Other,
     }

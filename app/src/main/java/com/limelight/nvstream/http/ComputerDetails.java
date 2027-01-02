@@ -213,6 +213,13 @@ public class ComputerDetails {
         return permission == -1 || (permission & mask) != 0;
     }
 
+    /** True when paired to view/join a running game without launch permission (e.g. an invited friend). */
+    public boolean isJoinOnlyGuest() {
+        return hasPermission(PERMISSION_LIST)
+                && hasPermission(PERMISSION_VIEW)
+                && !hasPermission(PERMISSION_LAUNCH);
+    }
+
     /**
      * Whether Quit game reaches what the PC runs. A PC that names its game for Quit names it only to the device that
      * may quit it; an older PC decides when it is asked.

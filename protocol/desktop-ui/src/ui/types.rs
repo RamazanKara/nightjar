@@ -140,7 +140,7 @@ pub enum Command {
     /// Add and pair the PC of a link the user confirmed.
     PairLink(Box<rubylight_protocol::pairing_uri::PairingUri>),
     /// Open an invite the user confirmed: reach the PC over the internet and pair as a guest.
-    RedeemInvite(Box<rubylight_protocol::invite_uri::InviteUri>),
+    RedeemInvite(Box<rubylight_protocol::invite_uri::ParsedInvite>),
     ApprovePairing {
         host: u64,
         request: String,
@@ -655,12 +655,14 @@ pub enum Dialog {
     /// An invite to play over the internet the system opened, or one pasted: asked about the same
     /// way, since any web page or message can carry one.
     ConfirmInvite {
-        link: Box<rubylight_protocol::invite_uri::InviteUri>,
+        link: Box<rubylight_protocol::invite_uri::ParsedInvite>,
         shown: Option<f64>,
     },
-    /// An invite being opened: the PC is looked for over the internet, which takes up to a minute.
+    /// An invite being opened: waits for the PC and (for v2 invites) shows the 6-digit visual
+    /// confirmation code as soon as `PAKE_START` answers.
     Inviting {
         name: String,
+        code: Option<String>,
     },
     /// A network test running: Connection test, or PyroWave's frame-pace calibration with
     /// `calibrate`. `stage` is in English; the dialog translates it.
@@ -879,7 +881,8 @@ pub enum Dialog {
     PairRequests {
         only: Option<u64>,
     },
-    /// The PIN a waiting device shows. `busy` while the PC finishes that device's handshake.
+    /// The PIN a waiting device shows, or a friend-invite approval card. `busy` while the PC
+    /// finishes that device's handshake.
     ApprovePairing {
         host: u64,
         request: String,
@@ -888,6 +891,7 @@ pub enum Dialog {
         pc: String,
         pin: String,
         busy: bool,
+        invite: Option<Box<nightjar_policy::http::PairingInviteInfo>>,
     },
     /// Pairing did not work: what to do about it, and a way to try again.
     PairError {

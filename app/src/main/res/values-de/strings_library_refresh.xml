@@ -13,6 +13,8 @@
     <string name="library_clear_search">Suche löschen</string>
     <string name="library_all_hidden">Alle Spiele sind ausgeblendet</string>
     <string name="library_no_apps">Noch keine Apps freigegeben</string>
+    <string name="library_nobody_playing">Gerade spielt niemand</string>
+    <string name="library_nobody_playing_hint">Wenn %1$s ein Spiel startet, erscheint es hier und du kannst beitreten.</string>
     <string name="library_offline">Dieser PC ist offline. Deine gespeicherte Bibliothek ist noch da. Stelle die Verbindung zum Spielen wieder her.</string>
     <string name="library_hidden_notice">Spiel aus der Bibliothek ausgeblendet</string>
     <string name="library_undo">Rückgängig</string>

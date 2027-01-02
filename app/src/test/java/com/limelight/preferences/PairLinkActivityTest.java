@@ -283,9 +283,9 @@ public class PairLinkActivityTest {
             PairLinkActivity activity = controller.get();
             AlertDialog dialog = shownDialog();
             String message = message(dialog);
-            assertTrue(message, message.startsWith(activity.getString(R.string.invite_confirm_body)));
-            assertTrue(message, message.endsWith(activity.getString(R.string.invite_permission,
+            assertTrue(message, message.contains(activity.getString(R.string.invite_permission,
                     activity.getString(R.string.guests_controller))));
+            assertTrue(message, message.endsWith(activity.getString(R.string.invite_sees_address)));
             assertEquals(activity.getString(R.string.guests_join), dialog.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
             assertTrue("Cancel has the focus", dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isFocused());
             assertFalse("a tap meant for what was there before", dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
@@ -319,9 +319,15 @@ public class PairLinkActivityTest {
 
     @Test
     public void aBrokenInviteIsRefusedAsAnInvite() {
-        try (var controller = Robolectric.buildActivity(PairLinkActivity.class, opening(INVITE.replace("v=1", "v=9"))).setup()) {
+        try (var controller = Robolectric.buildActivity(PairLinkActivity.class, opening(INVITE.replace("perm=controller", "perm=admin"))).setup()) {
             PairLinkActivity activity = controller.get();
             assertEquals(activity.getString(R.string.invite_not_a_link), message(shownDialog()));
+            assertNull(LinkGate.takeConfirmed());
+        }
+        ShadowDialog.reset();
+        try (var controller = Robolectric.buildActivity(PairLinkActivity.class, opening(INVITE.replace("v=1", "v=9"))).setup()) {
+            PairLinkActivity activity = controller.get();
+            assertEquals(activity.getString(R.string.invite_newer), message(shownDialog()));
             assertNull(LinkGate.takeConfirmed());
         }
     }

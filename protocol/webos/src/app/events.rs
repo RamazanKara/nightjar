@@ -306,6 +306,41 @@ impl<'a> App<'a> {
             return;
         }
         match event {
+            Event::InviteCode(shown) => {
+                if let Dialog::Inviting { code, .. } = &mut self.launcher.dialog {
+                    *code = Some(shown);
+                    self.dirty = true;
+                }
+            }
+            Event::Invited { result } => {
+                if matches!(self.launcher.dialog, Dialog::Inviting { .. }) {
+                    self.launcher.dialog = Dialog::None;
+                }
+                self.sync_model();
+                match result {
+                    Ok((uuid, name)) => {
+                        if let Some(id) = self.id_of(&uuid) {
+                            self.ensure_apps(id, true);
+                            self.launcher.open(Screen::Apps(id));
+                        }
+                        self.launcher.notify(
+                            tr("Invite accepted"),
+                            trf(
+                                "{} is on your list now. Join a game someone plays there; they let you in.",
+                                &[&name],
+                            ),
+                        );
+                    }
+                    Err(error) => {
+                        let failure = nightjar_core::internet::path_failure(&error);
+                        self.launcher.notify(
+                            tr("Could not join over the internet"),
+                            nightjar_desktop_ui::hosts_model::invite_error(&error, failure),
+                        );
+                    }
+                }
+                self.dirty = true;
+            }
             Event::HostsChanged => self.sync_model(),
             Event::Panel { display, hdr } => {
                 self.launcher.display = display;
