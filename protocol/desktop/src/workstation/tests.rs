@@ -7725,6 +7725,22 @@ fn start_enters_starting_and_cancel_restores_phase_without_blocking() {
     assert_eq!(pc.work().unwrap().phase, initial_phase);
     assert!(pc.coord.hosts[&pc.id].pending_session_requests.is_empty());
 
+    // A resume shows the same and still knows the session was only paused: its answer goes on
+    // with that session, its clipboard and its queued files, and does not start afresh.
+    pc.status(WorkPhase::Detached, true);
+    pc.intent(WorkIntent::Resume);
+    pc.status(WorkPhase::Detached, true);
+    assert_eq!(pc.work().unwrap().phase, WorkSessionPhase::Starting);
+    let pending = &pc.coord.hosts[&pc.id].pending_session_requests;
+    assert_eq!(pending.len(), 1);
+    assert!(
+        pending
+            .values()
+            .all(|request| request.previous_phase == Some(WorkSessionPhase::Detached))
+    );
+    pc.intent(WorkIntent::CancelStart);
+    assert_eq!(pc.work().unwrap().phase, WorkSessionPhase::Detached);
+
     // A known refusal code uses Nightjar's own wording for both status notice and toast.
     pc.coord
         .register_pending_session_request_for_test(pc.id, 7, SessionAction::Start {});
