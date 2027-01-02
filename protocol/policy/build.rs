@@ -1,20 +1,52 @@
 //! Embed only reviewed plugin.json files and generate `settings_catalog_gen.rs` and
-//! `defaults_gen.rs` from `settings.toml` (plus `settings.d/*.toml`) using the `toml` crate.
+//! `defaults_gen.rs` from `settings.toml` (plus `settings.d/*.toml`) using `toml` and `serde`.
 
+use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 use std::{env, fs};
-use toml::{Table, Value};
-
-static SOURCES: OnceLock<Vec<(PathBuf, String)>> = OnceLock::new();
-
-fn key_loc(t: &Table, key: &str) -> String {
-    let ctx = t.get("key").and_then(Value::as_str);
-    find_key_loc(SOURCES.get().map(Vec::as_slice).unwrap_or(&[]), key, ctx)
-}
+use toml::{Spanned, Value};
 
 const BUILT_INS: [&str; 5] = ["showcase", "panorama", "almanac", "high-score", "ledger"];
+
+#[derive(Clone)]
+struct Loc {
+    file: PathBuf,
+    line: usize,
+}
+
+impl fmt::Display for Loc {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}", self.file.display(), self.line)
+    }
+}
+
+fn line_of(raw: &str, offset: usize) -> usize {
+    raw[..offset.min(raw.len())]
+        .bytes()
+        .filter(|&b| b == b'\n')
+        .count()
+        + 1
+}
+
+fn loc_of<T>(path: &Path, raw: &str, spanned: &Spanned<T>) -> Loc {
+    Loc {
+        file: path.to_path_buf(),
+        line: line_of(raw, spanned.span().start),
+    }
+}
+
+fn parse_toml<T: serde::de::DeserializeOwned>(path: &Path) -> (T, String) {
+    let raw = fs::read_to_string(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+    let parsed = toml::from_str::<T>(&raw).unwrap_or_else(|e| {
+        if let Some(span) = e.span() {
+            panic!("{}:{}: {e}", path.display(), line_of(&raw, span.start));
+        }
+        panic!("{}: {e}", path.display());
+    });
+    (parsed, raw)
+}
 
 // A new submission has no shots yet. Count the generated files, including
 // the stamp, whenever they are present in a maintainer's build.
@@ -63,53 +95,239 @@ fn rs_str(s: &str) -> String {
     out
 }
 
-fn parse_toml_file(path: &Path) -> (Table, String) {
-    let raw = fs::read_to_string(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
-    let tbl = toml::from_str::<Table>(&raw).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    (tbl, raw)
-}
+/// Ordered map of `key = ["word", ...]` preserving TOML insertion order and validating value types.
+struct OrderedStringLists(Vec<(String, Vec<String>)>);
 
-fn merge_table(dst: &mut Table, src: Table, file: &Path) {
-    for (k, v) in src {
-        match (dst.get_mut(&k), v) {
-            (Some(Value::Array(arr)), Value::Array(more)) => arr.extend(more),
-            (Some(Value::Table(sub)), Value::Table(more)) => merge_table(sub, more, file),
-            (Some(_), _) => panic!("{}: duplicate key {k:?}", file.display()),
-            (None, val) => {
-                dst.insert(k, val);
+impl<'de> Deserialize<'de> for OrderedStringLists {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct MapVisitor;
+        impl<'de> serde::de::Visitor<'de> for MapVisitor {
+            type Value = OrderedStringLists;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a table mapping keys to string arrays")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<Self::Value, A::Error> {
+                let mut rows = Vec::new();
+                while let Some((k, v)) = map.next_entry::<String, Vec<String>>()? {
+                    rows.push((k, v));
+                }
+                Ok(OrderedStringLists(rows))
             }
         }
+        deserializer.deserialize_map(MapVisitor)
     }
 }
 
-fn find_key_loc(files: &[(PathBuf, String)], key: &str, context_key: Option<&str>) -> String {
-    for (path, raw) in files {
-        let mut in_context = context_key.is_none();
-        for (idx, line) in raw.lines().enumerate() {
-            let trimmed = line.trim_start();
-            if let Some(ctx) = context_key
-                && trimmed.starts_with("key =")
-            {
-                in_context = trimmed.contains(&format!("\"{ctx}\""));
-            }
-            if in_context
-                && trimmed.starts_with(key)
-                && trimmed[key.len()..].trim_start().starts_with('=')
-            {
-                return format!("{}:{}", path.display(), idx + 1);
-            }
-        }
-    }
-    files
-        .first()
-        .map(|(p, _)| format!("{}:1", p.display()))
-        .unwrap_or_else(|| "settings.toml:1".to_owned())
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct BaseCatalog {
+    constants: Constants,
+    android: AndroidSection,
+    search: SearchSection,
+    #[serde(default)]
+    retired: Vec<Retired>,
+    #[serde(default)]
+    renamed: Vec<Renamed>,
+    #[serde(default)]
+    android_const: Vec<AndroidConst>,
+    #[serde(default)]
+    android_setting: Vec<AndroidSetting>,
+    #[serde(default)]
+    desktop_setting: Vec<DesktopSetting>,
 }
 
-fn load_split(base: &Path, dir: &Path) -> (Table, Vec<(PathBuf, String)>) {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct TopicFile {
+    #[serde(default)]
+    retired: Vec<Retired>,
+    #[serde(default)]
+    renamed: Vec<Renamed>,
+    #[serde(default)]
+    android_const: Vec<AndroidConst>,
+    #[serde(default)]
+    android_setting: Vec<AndroidSetting>,
+    #[serde(default)]
+    desktop_setting: Vec<DesktopSetting>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct Constants {
+    default_guide_menu_hold_ms: u32,
+    guide_hold_ms: Vec<u32>,
+    display_scales: Vec<u32>,
+    ui_zoom_steps: Vec<u32>,
+    control_center_scale_steps: Vec<u32>,
+    control_center_automatic: u32,
+    overlay_size_steps: Vec<u32>,
+    overlay_size_automatic: u32,
+    overlay_size_automatic_dense: u32,
+    error_correction_percentages: Vec<u8>,
+    decode_queue_frames_default: u32,
+    quality_min_short_edges: Vec<u32>,
+    quality_min_fps: Vec<u32>,
+    network_grace_choices_s: Vec<u32>,
+    screen_timeout_choices_min: Vec<u32>,
+    render_scale_min: u32,
+    render_scale_max: u32,
+    deadzone_min: u32,
+    deadzone_max: u32,
+    mic_gain_min: u32,
+    mic_gain_max: u32,
+    mic_gain_step: u32,
+    sharp_color_desktop_keys: Vec<String>,
+    sharp_color_android_keys: Vec<String>,
+    removed_auto_bitrate_limit_android_keys: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct AndroidSection {
+    default_touchscreen_trackpad: bool,
+    small_icon_min_sw_dp: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearchSection {
+    filler: Vec<String>,
+    desktop_rows: OrderedStringLists,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct Retired {
+    key: String,
+    platform: String,
+    replacement: String,
+    reason: Option<String>,
+    in_android_retired_set: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct Renamed {
+    old: String,
+    new: String,
+    platform: String,
+    reason: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct AndroidConst {
+    name: String,
+    #[serde(rename = "type")]
+    ty: String,
+    value: Value,
+    vis: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct AndroidSetting {
+    key: Spanned<String>,
+    desktop_key: Option<Spanned<String>>,
+    tier: String,
+    scope: String,
+    search: Option<Vec<String>>,
+    advice: Option<String>,
+    always_listed: Option<String>,
+    category: Option<String>,
+    kind: Option<String>,
+    picker: Option<Value>,
+    shown_only: Option<String>,
+    shown_while: Option<Value>,
+    xml_default: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct DesktopSetting {
+    key: Spanned<String>,
+    android_key: Option<Spanned<String>>,
+    default_expr: String,
+    #[serde(default)]
+    override_allowed: bool,
+    search: Option<Vec<String>>,
+    rust_type: Option<String>,
+    scope: Option<String>,
+}
+
+struct Entry<T> {
+    item: T,
+    file: PathBuf,
+    raw: String,
+    loc: Loc,
+}
+
+impl<T> Entry<T> {
+    fn span_loc<U>(&self, sp: &Spanned<U>) -> Loc {
+        loc_of(&self.file, &self.raw, sp)
+    }
+}
+
+struct LoadedCatalog {
+    cat: BaseCatalog,
+    retired: Vec<Retired>,
+    renamed: Vec<Renamed>,
+    android_settings: Vec<Entry<AndroidSetting>>,
+    desktop_settings: Vec<Entry<DesktopSetting>>,
+}
+
+fn load_catalog(base: &Path, dir: &Path) -> LoadedCatalog {
     println!("cargo:rerun-if-changed={}", base.display());
-    let (mut cat, base_raw) = parse_toml_file(base);
-    let mut files = vec![(base.to_path_buf(), base_raw)];
+    let (mut cat, base_raw) = parse_toml::<BaseCatalog>(base);
+    let mut retired = std::mem::take(&mut cat.retired);
+    let mut renamed = std::mem::take(&mut cat.renamed);
+    let mut android_settings = Vec::new();
+    let mut desktop_settings = Vec::new();
+    let push_entries = |file: &Path,
+                        raw: &str,
+                        a_list: Vec<AndroidSetting>,
+                        d_list: Vec<DesktopSetting>,
+                        a_out: &mut Vec<Entry<AndroidSetting>>,
+                        d_out: &mut Vec<Entry<DesktopSetting>>| {
+        for item in a_list {
+            let loc = loc_of(file, raw, &item.key);
+            a_out.push(Entry {
+                item,
+                file: file.to_path_buf(),
+                raw: raw.to_owned(),
+                loc,
+            });
+        }
+        for item in d_list {
+            let loc = loc_of(file, raw, &item.key);
+            d_out.push(Entry {
+                item,
+                file: file.to_path_buf(),
+                raw: raw.to_owned(),
+                loc,
+            });
+        }
+    };
+    push_entries(
+        base,
+        &base_raw,
+        std::mem::take(&mut cat.android_setting),
+        std::mem::take(&mut cat.desktop_setting),
+        &mut android_settings,
+        &mut desktop_settings,
+    );
     if dir.is_dir() {
         println!("cargo:rerun-if-changed={}", dir.display());
         let mut parts: Vec<PathBuf> = fs::read_dir(dir)
@@ -120,130 +338,30 @@ fn load_split(base: &Path, dir: &Path) -> (Table, Vec<(PathBuf, String)>) {
         parts.sort();
         for part in parts {
             println!("cargo:rerun-if-changed={}", part.display());
-            let (sub, raw) = parse_toml_file(&part);
-            merge_table(&mut cat, sub, &part);
-            files.push((part, raw));
+            let (topic, raw) = parse_toml::<TopicFile>(&part);
+            retired.extend(topic.retired);
+            renamed.extend(topic.renamed);
+            push_entries(
+                &part,
+                &raw,
+                topic.android_setting,
+                topic.desktop_setting,
+                &mut android_settings,
+                &mut desktop_settings,
+            );
         }
     }
-    (cat, files)
-}
-
-fn req_table<'a>(t: &'a Table, key: &str) -> &'a Table {
-    t.get(key)
-        .and_then(Value::as_table)
-        .unwrap_or_else(|| panic!("{}: expected table for key {key:?}", key_loc(t, key)))
-}
-
-fn req_array<'a>(t: &'a Table, key: &str) -> &'a [Value] {
-    t.get(key)
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or_else(|| panic!("{}: expected array for key {key:?}", key_loc(t, key)))
-}
-
-fn req_tables<'a>(t: &'a Table, key: &str) -> Vec<&'a Table> {
-    req_array(t, key)
-        .iter()
-        .map(|v| {
-            v.as_table().unwrap_or_else(|| {
-                panic!(
-                    "{}: expected table in array {key:?}, got {v:?}",
-                    key_loc(t, key)
-                )
-            })
-        })
-        .collect()
-}
-
-fn req_str<'a>(t: &'a Table, key: &str) -> &'a str {
-    t.get(key)
-        .and_then(Value::as_str)
-        .unwrap_or_else(|| panic!("{}: expected string for key {key:?}", key_loc(t, key)))
-}
-
-fn opt_str<'a>(t: &'a Table, key: &str) -> Option<&'a str> {
-    match t.get(key) {
-        None => None,
-        Some(v) => Some(v.as_str().unwrap_or_else(|| {
-            panic!(
-                "{}: expected string for optional key {key:?}, got {v:?}",
-                key_loc(t, key)
-            )
-        })),
+    LoadedCatalog {
+        cat,
+        retired,
+        renamed,
+        android_settings,
+        desktop_settings,
     }
-}
-
-fn req_int(t: &Table, key: &str) -> i64 {
-    t.get(key)
-        .and_then(Value::as_integer)
-        .unwrap_or_else(|| panic!("{}: expected integer for key {key:?}", key_loc(t, key)))
-}
-
-fn bool_or(t: &Table, key: &str, default: bool) -> bool {
-    match t.get(key) {
-        None => default,
-        Some(v) => v.as_bool().unwrap_or_else(|| {
-            panic!(
-                "{}: expected bool for key {key:?}, got {v:?}",
-                key_loc(t, key)
-            )
-        }),
-    }
-}
-
-fn req_str_vec<'a>(t: &'a Table, key: &str) -> Vec<&'a str> {
-    req_array(t, key)
-        .iter()
-        .map(|v| {
-            v.as_str().unwrap_or_else(|| {
-                panic!(
-                    "{}: expected string in array {key:?}, got {v:?}",
-                    key_loc(t, key)
-                )
-            })
-        })
-        .collect()
-}
-
-fn opt_str_vec<'a>(t: &'a Table, key: &str) -> Option<Vec<&'a str>> {
-    t.get(key).map(|v| {
-        v.as_array()
-            .unwrap_or_else(|| {
-                panic!(
-                    "{}: expected array for key {key:?}, got {v:?}",
-                    key_loc(t, key)
-                )
-            })
-            .iter()
-            .map(|item| {
-                item.as_str().unwrap_or_else(|| {
-                    panic!(
-                        "{}: expected string in array {key:?}, got {item:?}",
-                        key_loc(t, key)
-                    )
-                })
-            })
-            .collect()
-    })
-}
-
-fn req_u32_vec(t: &Table, key: &str) -> Vec<u32> {
-    req_array(t, key)
-        .iter()
-        .map(|v| {
-            let n = v.as_integer().unwrap_or_else(|| {
-                panic!(
-                    "{}: expected integer in array {key:?}, got {v:?}",
-                    key_loc(t, key)
-                )
-            });
-            u32::try_from(n)
-                .unwrap_or_else(|_| panic!("{}: u32 out of range in {key:?}: {n}", key_loc(t, key)))
-        })
-        .collect()
 }
 
 fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
     let dir = Path::new("../../plugins");
     println!("cargo:rerun-if-changed={}", dir.display());
     let mut ids = Vec::new();
@@ -298,7 +416,9 @@ fn main() {
     });
     let mut table = String::from("&[\n");
     for id in ids {
-        table.push_str(&format!(r#"("{id}",include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../../plugins/{id}/plugin.json"))),"#));
+        table.push_str(&format!(
+            r#"("{id}",include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../../plugins/{id}/plugin.json"))),"#
+        ));
         table.push('\n');
     }
     table.push(']');
@@ -308,54 +428,68 @@ fn main() {
 }
 
 fn generate_settings_catalog(out_dir: &Path) {
-    let (cat, files) = load_split(Path::new("settings.toml"), Path::new("settings.d"));
-    let _ = SOURCES.set(files);
-    let c = req_table(&cat, "constants");
-    let android_settings = req_tables(&cat, "android_setting");
-    let desktop_settings = req_tables(&cat, "desktop_setting");
+    let LoadedCatalog {
+        cat,
+        retired,
+        renamed,
+        android_settings,
+        desktop_settings,
+    } = load_catalog(Path::new("settings.toml"), Path::new("settings.d"));
+    let c = &cat.constants;
 
-    // Validate unique keys and symmetric android_key <-> desktop_key mappings.
-    let mut a_by_key: BTreeMap<&str, &Table> = BTreeMap::new();
-    for s in &android_settings {
-        let k = req_str(s, "key");
-        assert!(
-            a_by_key.insert(k, *s).is_none(),
-            "duplicate android_setting {k:?}"
-        );
-    }
-    let mut d_by_key: BTreeMap<&str, &Table> = BTreeMap::new();
-    for s in &desktop_settings {
-        let k = req_str(s, "key");
-        assert!(
-            d_by_key.insert(k, *s).is_none(),
-            "duplicate desktop_setting {k:?}"
-        );
-    }
-    for s in &android_settings {
-        if let Some(dk) = opt_str(s, "desktop_key") {
-            let back = opt_str(
-                d_by_key
-                    .get(dk)
-                    .unwrap_or_else(|| panic!("unknown desktop_key {dk:?}")),
-                "android_key",
+    // Validate unique keys and symmetric android_key <-> desktop_key mappings with exact file:line.
+    let mut a_by_key: BTreeMap<&str, &Entry<AndroidSetting>> = BTreeMap::new();
+    for entry in &android_settings {
+        let k = entry.item.key.get_ref().as_str();
+        if let Some(prev) = a_by_key.insert(k, entry) {
+            panic!(
+                "{}: duplicate android_setting {k:?} (first defined at {})",
+                entry.loc, prev.loc
             );
-            assert_eq!(back, Some(req_str(s, "key")), "asymmetric desktop_key {dk:?}");
         }
     }
-    for s in &desktop_settings {
-        if let Some(ak) = opt_str(s, "android_key") {
-            let back = opt_str(
-                a_by_key
-                    .get(ak)
-                    .unwrap_or_else(|| panic!("unknown android_key {ak:?}")),
-                "desktop_key",
+    let mut d_by_key: BTreeMap<&str, &Entry<DesktopSetting>> = BTreeMap::new();
+    for entry in &desktop_settings {
+        let k = entry.item.key.get_ref().as_str();
+        if let Some(prev) = d_by_key.insert(k, entry) {
+            panic!(
+                "{}: duplicate desktop_setting {k:?} (first defined at {})",
+                entry.loc, prev.loc
             );
-            assert_eq!(back, Some(req_str(s, "key")), "asymmetric android_key {ak:?}");
         }
     }
-
-    let retired = req_tables(&cat, "retired");
-    let renamed = req_tables(&cat, "renamed");
+    for entry in &android_settings {
+        if let Some(dk_sp) = &entry.item.desktop_key {
+            let dk = dk_sp.get_ref().as_str();
+            let loc = entry.span_loc(dk_sp);
+            let target = d_by_key
+                .get(dk)
+                .unwrap_or_else(|| panic!("{loc}: unknown desktop_key {dk:?}"));
+            let back = target.item.android_key.as_ref().map(|s| s.get_ref().as_str());
+            assert_eq!(
+                back,
+                Some(entry.item.key.get_ref().as_str()),
+                "{loc}: asymmetric desktop_key {dk:?} (target at {})",
+                target.loc
+            );
+        }
+    }
+    for entry in &desktop_settings {
+        if let Some(ak_sp) = &entry.item.android_key {
+            let ak = ak_sp.get_ref().as_str();
+            let loc = entry.span_loc(ak_sp);
+            let target = a_by_key
+                .get(ak)
+                .unwrap_or_else(|| panic!("{loc}: unknown android_key {ak:?}"));
+            let back = target.item.desktop_key.as_ref().map(|s| s.get_ref().as_str());
+            assert_eq!(
+                back,
+                Some(entry.item.key.get_ref().as_str()),
+                "{loc}: asymmetric android_key {ak:?} (target at {})",
+                target.loc
+            );
+        }
+    }
 
     let mut lines = vec![
         "use std::ops::RangeInclusive;".to_owned(),
@@ -371,11 +505,11 @@ fn generate_settings_catalog(out_dir: &Path) {
         String::new(),
         format!(
             "pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = {};",
-            req_int(c, "default_guide_menu_hold_ms")
+            c.default_guide_menu_hold_ms
         ),
     ];
 
-    let push_u32_arr = |lines: &mut Vec<String>, name: &str, vals: Vec<u32>| {
+    let push_u32_arr = |lines: &mut Vec<String>, name: &str, vals: &[u32]| {
         let items: Vec<String> = vals.iter().map(u32::to_string).collect();
         lines.push(format!(
             "pub const {name}: [u32; {}] = [{}];",
@@ -383,88 +517,90 @@ fn generate_settings_catalog(out_dir: &Path) {
             items.join(", ")
         ));
     };
-    push_u32_arr(&mut lines, "GUIDE_HOLD_MS", req_u32_vec(c, "guide_hold_ms"));
-    push_u32_arr(&mut lines, "DISPLAY_SCALES", req_u32_vec(c, "display_scales"));
-    push_u32_arr(&mut lines, "UI_ZOOM_STEPS", req_u32_vec(c, "ui_zoom_steps"));
+    push_u32_arr(&mut lines, "GUIDE_HOLD_MS", &c.guide_hold_ms);
+    push_u32_arr(&mut lines, "DISPLAY_SCALES", &c.display_scales);
+    push_u32_arr(&mut lines, "UI_ZOOM_STEPS", &c.ui_zoom_steps);
     push_u32_arr(
         &mut lines,
         "CONTROL_CENTER_SCALE_STEPS",
-        req_u32_vec(c, "control_center_scale_steps"),
+        &c.control_center_scale_steps,
     );
     lines.push(format!(
         "pub const CONTROL_CENTER_AUTOMATIC: u32 = {};",
-        req_int(c, "control_center_automatic")
+        c.control_center_automatic
     ));
-    push_u32_arr(
-        &mut lines,
-        "OVERLAY_SIZE_STEPS",
-        req_u32_vec(c, "overlay_size_steps"),
-    );
+    push_u32_arr(&mut lines, "OVERLAY_SIZE_STEPS", &c.overlay_size_steps);
     lines.push(format!(
         "pub const OVERLAY_SIZE_AUTOMATIC: u32 = {};",
-        req_int(c, "overlay_size_automatic")
+        c.overlay_size_automatic
     ));
     lines.push(format!(
         "pub const OVERLAY_SIZE_AUTOMATIC_DENSE: u32 = {};",
-        req_int(c, "overlay_size_automatic_dense")
+        c.overlay_size_automatic_dense
     ));
-    let fec = req_u32_vec(c, "error_correction_percentages");
-    let fec_items: Vec<String> = fec.iter().map(u32::to_string).collect();
+    let fec_items: Vec<String> = c
+        .error_correction_percentages
+        .iter()
+        .map(u8::to_string)
+        .collect();
     lines.push(format!(
         "pub const ERROR_CORRECTION_PERCENTAGES: [u8; {}] = [{}];",
-        fec.len(),
+        c.error_correction_percentages.len(),
         fec_items.join(", ")
     ));
     lines.push(format!(
         "pub const DECODE_QUEUE_FRAMES_DEFAULT: u32 = {};",
-        req_int(c, "decode_queue_frames_default")
+        c.decode_queue_frames_default
     ));
     push_u32_arr(
         &mut lines,
         "QUALITY_MIN_SHORT_EDGES",
-        req_u32_vec(c, "quality_min_short_edges"),
+        &c.quality_min_short_edges,
     );
-    push_u32_arr(&mut lines, "QUALITY_MIN_FPS", req_u32_vec(c, "quality_min_fps"));
+    push_u32_arr(&mut lines, "QUALITY_MIN_FPS", &c.quality_min_fps);
     push_u32_arr(
         &mut lines,
         "NETWORK_GRACE_CHOICES_S",
-        req_u32_vec(c, "network_grace_choices_s"),
+        &c.network_grace_choices_s,
     );
     push_u32_arr(
         &mut lines,
         "SCREEN_TIMEOUT_CHOICES_MIN",
-        req_u32_vec(c, "screen_timeout_choices_min"),
+        &c.screen_timeout_choices_min,
     );
     lines.push(format!(
         "pub const RENDER_SCALE: RangeInclusive<u32> = {}..={};",
-        req_int(c, "render_scale_min"),
-        req_int(c, "render_scale_max")
+        c.render_scale_min, c.render_scale_max
     ));
     lines.push(format!(
         "pub const DEADZONE: RangeInclusive<u32> = {}..={};",
-        req_int(c, "deadzone_min"),
-        req_int(c, "deadzone_max")
+        c.deadzone_min, c.deadzone_max
     ));
     lines.push(format!(
         "pub const MIC_GAIN: RangeInclusive<u32> = {}..={};",
-        req_int(c, "mic_gain_min"),
-        req_int(c, "mic_gain_max")
+        c.mic_gain_min, c.mic_gain_max
     ));
     lines.push(format!(
         "pub const MIC_GAIN_STEP: u32 = {};",
-        req_int(c, "mic_gain_step")
+        c.mic_gain_step
     ));
-    let sc_d = req_str_vec(c, "sharp_color_desktop_keys");
     lines.push(format!(
         "pub const SHARP_COLOR_DESKTOP_KEYS: [&str; {}] = [{}];",
-        sc_d.len(),
-        sc_d.iter().map(|s| rs_str(s)).collect::<Vec<_>>().join(", ")
+        c.sharp_color_desktop_keys.len(),
+        c.sharp_color_desktop_keys
+            .iter()
+            .map(|s| rs_str(s))
+            .collect::<Vec<_>>()
+            .join(", ")
     ));
-    let sc_a = req_str_vec(c, "sharp_color_android_keys");
     lines.push(format!(
         "pub const SHARP_COLOR_ANDROID_KEYS: [&str; {}] = [{}];",
-        sc_a.len(),
-        sc_a.iter().map(|s| rs_str(s)).collect::<Vec<_>>().join(", ")
+        c.sharp_color_android_keys.len(),
+        c.sharp_color_android_keys
+            .iter()
+            .map(|s| rs_str(s))
+            .collect::<Vec<_>>()
+            .join(", ")
     ));
 
     lines.extend([
@@ -475,82 +611,81 @@ fn generate_settings_catalog(out_dir: &Path) {
         "pub struct SharedSetting { pub android_key: &'static str, pub desktop_key: &'static str, pub tier: &'static str, pub scope: &'static str }".to_owned(),
         "pub const ANDROID_RETIRED_KEYS: &[RetiredKey] = &[".to_owned(),
     ]);
-    for r in retired.iter().filter(|r| req_str(r, "platform") == "android") {
+    for r in retired.iter().filter(|r| r.platform == "android") {
         lines.push(format!(
             "    RetiredKey {{ key: {}, replacement: {} }},",
-            rs_str(req_str(r, "key")),
-            rs_str(req_str(r, "replacement"))
+            rs_str(&r.key),
+            rs_str(&r.replacement)
         ));
     }
     lines.push("];".to_owned());
     lines.push("pub const DESKTOP_RETIRED_KEYS: &[RetiredKey] = &[".to_owned());
-    for r in retired.iter().filter(|r| req_str(r, "platform") == "desktop") {
+    for r in retired.iter().filter(|r| r.platform == "desktop") {
         lines.push(format!(
             "    RetiredKey {{ key: {}, replacement: {} }},",
-            rs_str(req_str(r, "key")),
-            rs_str(req_str(r, "replacement"))
+            rs_str(&r.key),
+            rs_str(&r.replacement)
         ));
     }
     lines.push("];".to_owned());
     lines.push("pub const ANDROID_RENAMED_KEYS: &[(&str, &str)] = &[".to_owned());
-    for r in renamed.iter().filter(|r| req_str(r, "platform") == "android") {
-        lines.push(format!(
-            "    ({}, {}),",
-            rs_str(req_str(r, "old")),
-            rs_str(req_str(r, "new"))
-        ));
+    for r in renamed.iter().filter(|r| r.platform == "android") {
+        lines.push(format!("    ({}, {}),", rs_str(&r.old), rs_str(&r.new)));
     }
     lines.push("];".to_owned());
     lines.push("pub const SHARED_SETTINGS: &[SharedSetting] = &[".to_owned());
-    for s in &android_settings {
-        if let Some(dk) = opt_str(s, "desktop_key") {
+    for entry in &android_settings {
+        if let Some(dk) = &entry.item.desktop_key {
             lines.push(format!(
                 "    SharedSetting {{ android_key: {}, desktop_key: {}, tier: {}, scope: {} }},",
-                rs_str(req_str(s, "key")),
-                rs_str(dk),
-                rs_str(req_str(s, "tier")),
-                rs_str(req_str(s, "scope"))
+                rs_str(entry.item.key.get_ref()),
+                rs_str(dk.get_ref()),
+                rs_str(&entry.item.tier),
+                rs_str(&entry.item.scope)
             ));
         }
     }
     lines.push("];".to_owned());
 
-    let search = req_table(&cat, "search");
     lines.push("pub const SEARCH_FILLER: &[&str] = &[".to_owned());
-    for w in req_str_vec(search, "filler") {
+    for w in &cat.search.filler {
         lines.push(format!("    {},", rs_str(w)));
     }
     lines.push("];".to_owned());
 
     let mut android_search_order: Vec<(&str, Vec<&str>)> = Vec::new();
     let mut android_search_map: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for s in &android_settings {
-        if let Some(words) = opt_str_vec(s, "search") {
-            android_search_order.push((req_str(s, "key"), words.clone()));
-            android_search_map.insert(req_str(s, "key"), words);
+    for entry in &android_settings {
+        if let Some(words) = &entry.item.search {
+            let ws: Vec<&str> = words.iter().map(String::as_str).collect();
+            let key = entry.item.key.get_ref().as_str();
+            android_search_order.push((key, ws.clone()));
+            android_search_map.insert(key, ws);
         }
     }
     let mut desktop_search_order: Vec<(&str, Vec<&str>)> = Vec::new();
     let mut desktop_search_seen: BTreeSet<&str> = BTreeSet::new();
-    for s in &desktop_settings {
-        let words = opt_str_vec(s, "search").or_else(|| {
-            opt_str(s, "android_key").and_then(|ak| android_search_map.get(ak).cloned())
-        });
+    for entry in &desktop_settings {
+        let words = entry
+            .item
+            .search
+            .as_ref()
+            .map(|ws| ws.iter().map(String::as_str).collect())
+            .or_else(|| {
+                entry
+                    .item
+                    .android_key
+                    .as_ref()
+                    .and_then(|ak| android_search_map.get(ak.get_ref().as_str()).cloned())
+            });
         if let Some(words) = words {
-            desktop_search_seen.insert(req_str(s, "key"));
-            desktop_search_order.push((req_str(s, "key"), words));
+            let key = entry.item.key.get_ref().as_str();
+            desktop_search_seen.insert(key);
+            desktop_search_order.push((key, words));
         }
     }
-    for (k, v) in req_table(search, "desktop_rows") {
-        let words: Vec<&str> = v
-            .as_array()
-            .unwrap_or_else(|| panic!("expected array in search.desktop_rows.{k}"))
-            .iter()
-            .map(|item| {
-                item.as_str()
-                    .unwrap_or_else(|| panic!("expected string in search.desktop_rows.{k}"))
-            })
-            .collect();
+    for (k, v) in &cat.search.desktop_rows.0 {
+        let words: Vec<&str> = v.iter().map(String::as_str).collect();
         if let Some(existing) = desktop_search_order
             .iter_mut()
             .find(|(ek, _)| ek == &k.as_str())
@@ -600,16 +735,13 @@ fn generate_settings_catalog(out_dir: &Path) {
         "};".to_owned(),
         "pub const DESKTOP_SETTING_KEYS: &[&str] = &[".to_owned(),
     ];
-    for s in &desktop_settings {
-        def_lines.push(format!("    {},", rs_str(req_str(s, "key"))));
+    for entry in &desktop_settings {
+        def_lines.push(format!("    {},", rs_str(entry.item.key.get_ref())));
     }
     def_lines.push("];".to_owned());
     def_lines.push("pub const DESKTOP_OVERRIDE_KEYS: &[&str] = &[".to_owned());
-    for s in desktop_settings
-        .iter()
-        .filter(|s| bool_or(s, "override_allowed", false))
-    {
-        def_lines.push(format!("    {},", rs_str(req_str(s, "key"))));
+    for entry in desktop_settings.iter().filter(|e| e.item.override_allowed) {
+        def_lines.push(format!("    {},", rs_str(entry.item.key.get_ref())));
     }
     def_lines.push("];".to_owned());
     def_lines.extend([
@@ -617,11 +749,11 @@ fn generate_settings_catalog(out_dir: &Path) {
         "    Settings {".to_owned(),
         "        assistant_safety: Default::default(),".to_owned(),
     ]);
-    for s in &desktop_settings {
+    for entry in &desktop_settings {
         def_lines.push(format!(
             "        {}: {},",
-            req_str(s, "key"),
-            req_str(s, "default_expr")
+            entry.item.key.get_ref(),
+            entry.item.default_expr
         ));
     }
     def_lines.extend(["    }".to_owned(), "}".to_owned(), String::new()]);

@@ -1365,12 +1365,14 @@ mod design_tokens_tests {
 
     #[test]
     fn generated_tokens_cover_colors_scalars_and_mark() {
+        // Values match client/design/tokens.json ("color.moon": "#CE1E49", "motion.fade.ms": 120,
+        // "radius.panel": 18) and client/site/assets/nightjar.svg.
         assert_eq!(
             design_tokens::COLOR_MOON,
-            egui::Color32::from_rgb(245, 176, 65)
+            egui::Color32::from_rgb(206, 30, 73)
         );
         assert_eq!(design_tokens::MOTION_FADE_MS, 120u32);
-        assert_eq!(design_tokens::RADIUS_PANEL, 28.0f32);
+        assert_eq!(design_tokens::RADIUS_PANEL, 18.0f32);
         assert!(!design_tokens::NIGHTJAR.is_empty());
     }
 }

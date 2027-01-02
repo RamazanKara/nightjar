@@ -23,6 +23,7 @@ sha2 = "0.10"
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [build-dependencies]
+serde = { version = "1", features = ["derive"] }
 toml = { version = "1", default-features = false, features = ["parse", "preserve_order", "serde"] }
 
 [lints]
