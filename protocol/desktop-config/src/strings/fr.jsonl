@@ -4084,3 +4084,7 @@
 ["From the next stream, use the layout you chose for the game in Steam on this device, not the one on the PC. Turn on Steam Input for Nightjar and choose a gamepad layout for the game.", "À partir du prochain stream, utilise la disposition choisie pour le jeu dans Steam sur cet appareil plutôt que celle du PC. Activez Steam Input pour Nightjar et choisissez une configuration de manette pour le jeu."]
 ["Keeps a processor core awake while you play, so each picture is shown on time. Needs the charger, uses a little more power, and Activity Monitor shows one busy core. Off on battery and when the Mac gets hot.", "Maintient un cœur de processeur actif pendant que vous jouez pour afficher chaque image à temps. Nécessite le chargeur, consomme un peu plus et le Moniteur d’activité affiche un cœur occupé. Désactivé sur batterie et quand le Mac chauffe."]
 ["Steadier frames on a variable refresh display", "Images plus régulières sur un écran à rafraîchissement variable"]
+["DualSense over USB: triggers and light", "DualSense par USB : gâchettes et lumière"]
+["DualSense over Bluetooth (TV service): triggers and light", "DualSense par Bluetooth (service TV) : gâchettes et lumière"]
+["DualSense over Bluetooth: triggers and light", "DualSense par Bluetooth : gâchettes et lumière"]
+["Standard controller path: ordinary vibration and light", "Voie standard de la manette : vibration normale et lumière"]

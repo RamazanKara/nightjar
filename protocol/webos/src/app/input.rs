@@ -336,6 +336,8 @@ impl<'a> App<'a> {
                 self.dirty = true;
                 // It may have changed in the TV's settings.
                 crate::locale::ask(&self.tx);
+                // Re-probe any DualSense that slept while paired in SDL.
+                self.pads.reprobe_inactive_dualsense();
             }
             sdl::WINDOWEVENT => match e.window_event() {
                 sdl::WINDOWEVENT_HIDDEN | sdl::WINDOWEVENT_MINIMIZED => self.went_to_background(),

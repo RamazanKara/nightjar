@@ -87,6 +87,19 @@ impl<'a> App<'a> {
             self.rooted.no_stream_follows();
         }
         self.repeat_navigation();
+        let changed_pads = self.pads.poll_dualsense_routes();
+        if !changed_pads.is_empty() {
+            self.pads_view = self.pads.view();
+            self.dirty = true;
+            if let Some(running) = &self.running {
+                let pads = &self.pads;
+                running.session.input(|q| {
+                    for id in changed_pads {
+                        pads.announce(q, id);
+                    }
+                });
+            }
+        }
         if self.running.is_some() {
             let still = self.overlay.open || self.background;
             self.pads.keep_rumbling(self.sdl, Instant::now(), still);
@@ -959,6 +972,26 @@ impl<'a> App<'a> {
             } => {
                 if self.is_running_session(session_id) {
                     self.pads.set_led(self.sdl, controller, rgb);
+                }
+            }
+            Event::AdaptiveTriggers {
+                session_id,
+                controller,
+                event_flags,
+                type_left,
+                type_right,
+                left,
+                right,
+            } => {
+                if self.is_running_session(session_id) {
+                    self.pads.adaptive_triggers(
+                        controller,
+                        event_flags,
+                        type_left,
+                        type_right,
+                        &left,
+                        &right,
+                    );
                 }
             }
             Event::Motion {

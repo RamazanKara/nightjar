@@ -23,9 +23,7 @@ use nightjar_core::route::{
     RouteChecks, RouteWaitOutcome, WaitWords, WaitingFor, stream_started, wait_for_route,
 };
 use nightjar_core::sdp::*;
-use nightjar_core::session::{
-    Interrupt, Listener, Location, Session, SessionConfig, Stage,
-};
+use nightjar_core::session::{Interrupt, Listener, Location, Session, SessionConfig, Stage};
 use nightjar_desktop_config::failure_text;
 use nightjar_desktop_config::strings::{en, tr, trf};
 use nightjar_policy::connect_text::{LaunchFailureKind, StageKey};
@@ -182,7 +180,10 @@ pub struct LaunchIntent {
 
 impl LaunchIntent {
     fn fresh_game(self) -> bool {
-        !self.join_running && !self.resume_only && !self.confirm_replace && !self.continue_here
+        !self.join_running
+            && !self.resume_only
+            && !self.confirm_replace
+            && !self.continue_here
             && !self.control_tile
     }
 }
@@ -637,6 +638,27 @@ impl Listener for EventListener {
                     },
                 );
             }
+            ControlEvent::AdaptiveTriggers {
+                controller,
+                event_flags,
+                type_left,
+                type_right,
+                left,
+                right,
+            } => {
+                send_event(
+                    &self.events,
+                    Event::AdaptiveTriggers {
+                        session_id: self.session_id,
+                        controller,
+                        event_flags,
+                        type_left,
+                        type_right,
+                        left,
+                        right,
+                    },
+                );
+            }
             ControlEvent::SetMotionEventState {
                 controller,
                 motion_type,
@@ -668,7 +690,12 @@ impl Listener for EventListener {
                 send_event(&self.events, event);
             }
             ControlEvent::GuestsChanged => {
-                send_event(&self.events, Event::GuestsChanged { session_id: self.session_id });
+                send_event(
+                    &self.events,
+                    Event::GuestsChanged {
+                        session_id: self.session_id,
+                    },
+                );
             }
             ControlEvent::LaunchCurtain(state) => {
                 send_event(
@@ -747,7 +774,9 @@ impl Listener for EventListener {
             ControlEvent::CaptureClock { reply, received } if self.media.telemetry.enabled() => {
                 let receive_us = nightjar_core::session::now_us()
                     .saturating_sub(received.elapsed().as_micros() as u64);
-                self.media.telemetry.accept_capture_clock(&reply, receive_us);
+                self.media
+                    .telemetry
+                    .accept_capture_clock(&reply, receive_us);
             }
             ControlEvent::ConnectionStatus(status) => {
                 send_event(
@@ -1778,15 +1807,33 @@ mod tests {
 
     #[test]
     fn only_a_fresh_game_can_ask_for_an_auto_rate_check() {
-        let game = LaunchIntent { ask_first: true, ..Default::default() };
+        let game = LaunchIntent {
+            ask_first: true,
+            ..Default::default()
+        };
         assert!(game.fresh_game());
         assert!(LaunchIntent::default().fresh_game());
         for excluded in [
-            LaunchIntent { join_running: true, ..game },
-            LaunchIntent { resume_only: true, ..game },
-            LaunchIntent { continue_here: true, ..game },
-            LaunchIntent { confirm_replace: true, ..game },
-            LaunchIntent { control_tile: true, ..game },
+            LaunchIntent {
+                join_running: true,
+                ..game
+            },
+            LaunchIntent {
+                resume_only: true,
+                ..game
+            },
+            LaunchIntent {
+                continue_here: true,
+                ..game
+            },
+            LaunchIntent {
+                confirm_replace: true,
+                ..game
+            },
+            LaunchIntent {
+                control_tile: true,
+                ..game
+            },
         ] {
             assert!(!excluded.fresh_game());
         }
@@ -2557,7 +2604,8 @@ mod tests {
                 rooted.idle();
 
                 assert_eq!(
-                    tv.now().modes[range], original,
+                    tv.now().modes[range],
+                    original,
                     "Leave must restore {range} before NDL unloads"
                 );
                 assert_eq!(tv.all(), before, "Leave {range}");
@@ -2603,7 +2651,8 @@ mod tests {
                 rooted.idle();
 
                 assert_eq!(
-                    tv.now().modes[range], original,
+                    tv.now().modes[range],
+                    original,
                     "PC end must restore {range} without Skipped"
                 );
                 assert_eq!(tv.all(), before, "PC end {range}");
@@ -2682,7 +2731,8 @@ mod tests {
             rooted.idle();
 
             assert_eq!(
-                tv.now().modes["hdrALLM"], "hdrCinema",
+                tv.now().modes["hdrALLM"],
+                "hdrCinema",
                 "the player's newer choice counts more than an older leftover"
             );
             assert!(!folder.file().exists());
