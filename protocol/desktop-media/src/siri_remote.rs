@@ -1,6 +1,7 @@
 //! UIKit trackpad input and physical Siri Remote availability on tvOS.
 
 use sdl3_sys::everything::*;
+use std::time::{Duration, Instant};
 
 #[cfg(target_os = "tvos")]
 const GATE_HINT: &std::ffi::CStr = c"NIGHTJAR_TVOS_REMOTE_POINTER";
@@ -86,6 +87,117 @@ impl Contact {
             _ => {}
         }
         None
+    }
+}
+
+/// How long a press lasts that is a click: the finger rolls a little as it pushes the clickpad down.
+const CLICK: Duration = Duration::from_millis(350);
+
+/// How long the finger rolls back once it lets go.
+const LET_GO: Duration = Duration::from_millis(350);
+
+/// The finger rolls already as it starts to push, this long before the press counts.
+const PUSHES: Duration = Duration::from_millis(120);
+
+/// How far a finger goes, in pixels of a 1080p picture, before it means to move the pointer: with
+/// the button down longer than a click or just let go, and during the click itself.
+const MEANT: f32 = 24.0;
+const MEANT_IN_CLICK: f32 = 120.0;
+/// The same where the finger rolls: down as it pushes, up as it lets go. In a log of an Apple TV,
+/// clicks moved the pointer up to 32 that way.
+const ROLLS: f32 = 40.0;
+
+/// Whether the finger only rolled by `x` and `y`, which is down for `down`, or up.
+fn rolled(x: f32, y: f32, down: bool) -> bool {
+    let this_way = if down { y } else { -y };
+    let most = if this_way >= 2.0 * x.abs() {
+        ROLLS
+    } else {
+        MEANT
+    };
+    x.hypot(y) <= most
+}
+
+/// Keeps the pointer where it is while the finger clicks.
+#[derive(Default)]
+pub(crate) struct Steady {
+    /// The button that went down or up last, and when; `None` once the finger moves the pointer.
+    edge: Option<(bool, Instant)>,
+    /// How far the finger went since then without moving the pointer.
+    x: f32,
+    y: f32,
+    /// The click is over, and only what the finger does from then on counts.
+    held: bool,
+    /// What moved the pointer in the last [`PUSHES`].
+    recent: Vec<(Instant, f32, f32)>,
+}
+
+impl Steady {
+    /// What takes the pointer back to where it was before the finger pushed, as the button goes
+    /// down. Nothing for a finger that was on its way: it went too far for a push.
+    pub(crate) fn back(&self, now: Instant) -> Option<RemoteEvent> {
+        let (dx, dy) = self
+            .recent
+            .iter()
+            .filter(|(at, ..)| now.duration_since(*at) < PUSHES)
+            .fold((0.0, 0.0), |(x, y), (_, dx, dy)| (x + dx, y + dy));
+        let pushed = (dx, dy) != (0.0, 0.0) && rolled(dx, dy, true);
+        pushed.then_some(RemoteEvent::Move { dx: -dx, dy: -dy })
+    }
+
+    /// Whether `event` goes on to the pointer. What the finger did before it meant to move is left
+    /// out, so that the pointer doesn't jump.
+    pub(crate) fn passes(&mut self, event: RemoteEvent, now: Instant) -> bool {
+        let passes = self.follow(event, now);
+        if let RemoteEvent::Move { dx, dy } = event
+            && passes
+        {
+            self.recent
+                .retain(|(at, ..)| now.duration_since(*at) < PUSHES);
+            self.recent.push((now, dx, dy));
+        }
+        passes
+    }
+
+    fn follow(&mut self, event: RemoteEvent, now: Instant) -> bool {
+        let (dx, dy) = match event {
+            RemoteEvent::Move { dx, dy } => (dx, dy),
+            RemoteEvent::Button { down } => {
+                *self = Self {
+                    edge: Some((down, now)),
+                    ..Self::default()
+                };
+                return true;
+            }
+            RemoteEvent::Lost => {
+                *self = Self::default();
+                return true;
+            }
+        };
+        let Some((down, since)) = self.edge else {
+            return true;
+        };
+        let age = now.duration_since(since);
+        if !down && age >= LET_GO {
+            self.edge = None;
+            return true;
+        }
+        if down && age >= CLICK && !self.held {
+            (self.x, self.y, self.held) = (0.0, 0.0, true);
+        }
+        self.x += dx;
+        self.y += dy;
+        let meant = if !down {
+            !rolled(self.x, self.y, false)
+        } else if self.held {
+            self.x.hypot(self.y) > MEANT
+        } else {
+            self.x.hypot(self.y) > MEANT_IN_CLICK
+        };
+        if meant {
+            self.edge = None;
+        }
+        self.edge.is_none()
     }
 }
 

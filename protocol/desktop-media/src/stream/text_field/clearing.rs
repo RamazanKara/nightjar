@@ -26,6 +26,8 @@ const PORTION: usize = 32;
 pub enum Out {
     /// A Windows key, down and up.
     Key(u16),
+    /// A cursor-positioning key for a clicked field; dropped on focus change or dismissal.
+    Cursor(u16),
     Text(String),
     /// Keys of something else than tvOS's keyboard, as [`super::super::Streaming::send_pc_keys`]
     /// takes them.
@@ -35,7 +37,7 @@ pub enum Out {
 impl Out {
     fn packets(&self) -> usize {
         match self {
-            Self::Key(_) => 2,
+            Self::Key(_) | Self::Cursor(_) => 2,
             Self::Text(_) => 1,
             Self::Keys(events) => events.len(),
         }
@@ -86,12 +88,18 @@ impl TextField {
     /// were not for the field: they still go.
     pub(super) fn drop_clearing(&mut self) {
         self.clearing = None;
-        self.out.retain(|out| matches!(out, Out::Keys(_)));
+        self.out.retain(|out| matches!(out, Out::Keys(_) | Out::Cursor(_)));
+    }
+
+    /// Stops moving the cursor for a clicked field once focus leaves, changes, or reaches the end.
+    pub(super) fn drop_cursor(&mut self) {
+        self.out.retain(|out| !matches!(out, Out::Cursor(_)));
     }
 
     /// All keys were let go of: a press that still waits would be held for good.
     pub fn forget_keys(&mut self) {
-        self.out.retain(|out| !matches!(out, Out::Keys(_)));
+        self.out
+            .retain(|out| !matches!(out, Out::Keys(_) | Out::Cursor(_)));
     }
 
     /// Drops the rest, and a Done to come, unless the host still speaks of the same field.

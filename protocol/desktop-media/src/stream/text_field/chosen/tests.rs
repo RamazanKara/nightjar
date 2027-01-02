@@ -1,6 +1,6 @@
 use rubylight_protocol::text_input::InputType;
 
-use super::super::tests::notice;
+use super::super::{ARRIVES, SETTLES, tests::notice};
 use super::*;
 
 const INSIDE: Option<(u16, u16)> = Some((200, 150));
@@ -233,4 +233,108 @@ fn a_keyboard_opened_by_hand_does_not_open_again_for_its_own_field() {
     hears(&mut field, NoticeKind::Update, 5);
     down(&mut field);
     assert!(!field.is_focused());
+}
+
+/// A click on the focused field, of which the PC told `text` with the cursor at `cursor`.
+fn clicked_with(text: &str, cursor: (u16, u16)) -> (TextField, TextInputNotice, Instant) {
+    let mut update = tells(NoticeKind::Update, 5);
+    update.text = text.to_owned();
+    (update.selection_start, update.selection_end) = cursor;
+    let mut field = mouse_mode();
+    field.notice_from_host(&update, false, true);
+    click(&mut field, INSIDE);
+    assert!(field.is_focused());
+    let at = field.clicked.as_ref().unwrap().at;
+    (field, update, at)
+}
+
+#[test]
+fn a_clicked_keyboard_waits_until_the_cursor_is_at_the_end() {
+    let (mut field, mut update, at) = clicked_with("abc", (1, 1));
+    assert!(!field.settled(at));
+    assert!(field.out.is_empty(), "the click may have selected it");
+    assert!(!field.settled(at + SETTLES));
+    assert!(!field.settled(at + SETTLES));
+    assert_eq!(field.out.len(), 3, "once past all of it");
+    (update.selection_start, update.selection_end) = (3, 3);
+    field.notice_from_host(&update, false, true);
+    assert!(field.settled(at + SETTLES));
+    assert_eq!(field.text, "abc");
+
+    // The cursor is where it was, of which the PC says nothing.
+    let (mut field, _, at) = clicked_with("abc", (3, 3));
+    assert!(field.settled(at + SETTLES));
+    assert_eq!(field.text, "abc");
+}
+
+#[test]
+fn words_no_cursor_passes_are_not_the_fields_text() {
+    let (mut field, _, at) = clicked_with("Search", (0, 0));
+    assert!(!field.settled(at + SETTLES));
+    assert!(field.settled(at + SETTLES + ARRIVES));
+    assert!(field.text.is_empty());
+}
+
+#[test]
+fn a_click_that_selects_opens_an_empty_keyboard() {
+    let (mut field, mut update, at) = clicked_with("abc", (0, 0));
+    update.selection_end = 3;
+    field.notice_from_host(&update, false, true);
+    assert!(field.settled(at));
+    assert!(field.text.is_empty() && field.out.is_empty());
+    // A field that is not clicked opens as the PC tells of it.
+    let mut field = TextField::default();
+    field.notice(&update, false);
+    assert!(field.settled(at));
+}
+
+#[test]
+fn stored_text_never_keeps_sensitive_or_multiline_and_clears_on_focus_or_stream_end() {
+    for (input_type, sensitive) in [
+        (InputType::Password, false),
+        (InputType::Text, true),
+        (InputType::Multiline, false),
+    ] {
+        let mut update = tells(NoticeKind::Update, 5);
+        update.input_type = input_type;
+        update.sensitive = sensitive;
+        update.text = "secret".to_owned();
+        (update.selection_start, update.selection_end) = (6, 6);
+        let mut field = mouse_mode();
+        field.notice_from_host(&update, false, true);
+        assert!(field.before.is_empty(), "{input_type:?} sensitive={sensitive}");
+        assert_eq!(field.line, (0, 0));
+    }
+
+    let (mut field, _, at) = clicked_with("abc", (1, 1));
+    assert!(!field.settled(at + SETTLES));
+    assert_eq!(field.out.len(), 3);
+    // Focus leaving or switching drops queued cursor-Right keys and stored text.
+    field.notice_from_host(&tells(NoticeKind::Lower, 5), false, true);
+    assert!(field.before.is_empty() && field.text.is_empty() && field.out.is_empty());
+
+    let (mut field, _, at) = clicked_with("abc", (1, 1));
+    assert!(!field.settled(at + SETTLES));
+    assert_eq!(field.out.len(), 3);
+    field.notice_from_host(&tells(NoticeKind::Raise, 9), false, true);
+    assert!(field.out.is_empty(), "field changed mid-drain");
+
+    let (mut field, _, at) = clicked_with("abc", (1, 1));
+    assert!(!field.settled(at + SETTLES));
+    field.stop(std::ptr::null_mut());
+    assert!(field.before.is_empty() && field.text.is_empty() && field.out.is_empty());
+    assert!(field.host.is_none() && field.clicked.is_none());
+}
+
+#[test]
+fn cursor_right_skips_unknown_selection_and_long_fields() {
+    use rubylight_protocol::text_input::SELECTION_UNKNOWN;
+    let (mut field, _, at) = clicked_with("abc", (SELECTION_UNKNOWN, SELECTION_UNKNOWN));
+    assert!(field.settled(at));
+    assert!(field.out.is_empty());
+
+    let long = "x".repeat(200);
+    let (mut field, _, at) = clicked_with(&long, (50, 50));
+    assert!(field.settled(at));
+    assert!(field.out.is_empty());
 }
