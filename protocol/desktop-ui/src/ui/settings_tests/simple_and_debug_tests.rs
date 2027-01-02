@@ -1113,16 +1113,17 @@ fn click_live_switch(f: &mut Frames, label: &str) {
     );
 }
 
-/// How many rows the main settings show at their defaults with every fold open, per section listed
-/// ("More settings" chosen): the number the settings-simplification work counts, 108 before rows
-/// that can do nothing were left out. `--nocapture` prints them by section.
+/// Which rows the main settings show at their defaults with every fold open, per section listed
+/// ("More settings" chosen): compared against the exact sorted list of `(section, id)` entries so
+/// any accidental extra or dropped row fails immediately while an intentional row adds one line
+/// in `DEFAULT_ROWS` without integer-counter merge conflicts. `--nocapture` prints them by section.
 #[test]
 fn row_counts_at_defaults() {
     let mut f = settings_with(Settings::default());
     f.size = vec2(1280.0, 20000.0);
     open_folds(&mut f);
     let listed: Vec<String> = rail_entries(&f).into_iter().map(str::to_owned).collect();
-    let mut total = 0;
+    let mut actual: Vec<(&str, &str)> = Vec::new();
     for section in SETTINGS_SECTIONS {
         if !listed.iter().any(|l| l == section) {
             println!("{section:18} not listed");
@@ -1137,7 +1138,9 @@ fn row_counts_at_defaults() {
             )),
             "a first visit should not request developer credentials"
         );
-        total += rows;
+        for (id, _) in &f.l.settings_view.drawn {
+            actual.push((section, *id));
+        }
         println!(
             "{section:18} {rows:3} {:?}",
             f.l.settings_view
@@ -1147,20 +1150,186 @@ fn row_counts_at_defaults() {
                 .collect::<Vec<_>>()
         );
     }
-    println!("total {total}");
-    assert_eq!(total, ROWS_AT_DEFAULTS, "rows shown at the defaults");
+    println!("total {}", actual.len());
+    actual.sort_unstable();
+    let mut expected = expected_default_rows();
+    expected.sort_unstable();
+    assert_eq!(
+        actual,
+        expected,
+        "rows shown at the defaults changed (actual {}, expected {})",
+        actual.len(),
+        expected.len()
+    );
 }
 
-/// At defaults, including Quick settings' borrowed rows with every fold open.
-/// SteamGridDB setup and the IGDB client ID are now shown only on request or for saved accounts.
-/// Each platform lists only the rows its build can use, so the number is its own: Linux has the
-/// renderer, display output and the Steam buttons (two more with AMD graphics), Windows the updates, and macOS rows for
-/// its keyboard, wheel, mouse and Steam Controller access, but no Fractional V-Sync or Native decoders. Three came with
-/// "Sound buffer" and the commands on this computer; "Wait until finished" shows once a Start
-/// command is set. "Sound output delay" is for Windows and Linux. "Edit Control Center", "Plugins" and
-/// "Screen during a stream" show on all of them, and so does "Ask about USB devices". Windows and Linux come to the same number.
-/// The two former assistant switches now share one row in AI assistant.
-const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") { 139 } else { 141 };
+/// Exact `(section, row_id)` list shown at defaults across Linux, Windows, and macOS (including
+/// Quick settings' borrowed rows with every fold open). SteamGridDB and IGDB credentials stay
+/// hidden until requested or saved. Platform-specific rows are appended in `expected_default_rows`.
+const DEFAULT_ROWS: &[(&str, &str)] = &[
+    ("AI assistant", "mcp_allow_requests"),
+    ("App", "about_app"),
+    ("App", "backup_and_sync"),
+    ("App", "backup_restore"),
+    ("App", "help"),
+    ("App", "high_contrast"),
+    ("App", "home_artwork"),
+    ("App", "home_card_size"),
+    ("App", "language"),
+    ("App", "logs"),
+    ("App", "minimize_to_tray"),
+    ("App", "open_on_start"),
+    ("App", "pin_lock"),
+    ("App", "plugins"),
+    ("App", "quick_resume"),
+    ("App", "reduce_motion"),
+    ("App", "report_problem"),
+    ("App", "reset_all"),
+    ("App", "show_debug_settings"),
+    ("App", "theme"),
+    ("App", "ui_sounds"),
+    ("App", "ui_zoom"),
+    ("App", "windowed_launcher"),
+    ("Audio", "audio"),
+    ("Audio", "audio_output_device"),
+    ("Audio", "audio_passthrough"),
+    ("Audio", "microphone"),
+    ("Audio", "mute_on_focus_loss"),
+    ("Audio", "play_audio_on_host"),
+    ("Audio", "sound_buffer"),
+    ("Audio", "spatial_sound"),
+    ("Controller", "analog_scrolling"),
+    ("Controller", "back_opens_menu"),
+    ("Controller", "background_controllers"),
+    ("Controller", "control_center_favorites"),
+    ("Controller", "control_center_scale"),
+    ("Controller", "controller_audio"),
+    ("Controller", "controller_buttons"),
+    ("Controller", "controller_combos"),
+    ("Controller", "controller_motion"),
+    ("Controller", "controller_mouse"),
+    ("Controller", "controller_shortcuts_help"),
+    ("Controller", "controller_test"),
+    ("Controller", "controllers"),
+    ("Controller", "deadzone"),
+    ("Controller", "disable_ui_gamepad"),
+    ("Controller", "emulated_controller"),
+    ("Controller", "gamepad_menu_combo"),
+    ("Controller", "gamepad_quit_combo"),
+    ("Controller", "gamepad_radial_wheel"),
+    ("Controller", "gamepad_touchpad_as_mouse"),
+    ("Controller", "guide_hold_ms"),
+    ("Controller", "gyro_button"),
+    ("Controller", "mouse_emulation_sensitivity"),
+    ("Controller", "mouse_fixed_step"),
+    ("Controller", "rumble_feel"),
+    ("Controller", "steam_controller_direct"),
+    ("Controller", "stick_outer_deadzone"),
+    ("Controller", "stream_menu_buttons"),
+    ("Controller", "stream_menu_buttons"),
+    ("Controller", "stream_menu_buttons"),
+    ("Controller", "stream_menu_buttons"),
+    ("Controller", "swap_face_buttons"),
+    ("Controller", "trigger_deadzone"),
+    ("Controller", "usb_ask"),
+    ("Controller", "usb_auto_forwarding"),
+    ("Display & image", "align_video_top"),
+    ("Display & image", "frame_pacing"),
+    ("Display & image", "full_range"),
+    ("Display & image", "host_display"),
+    ("Display & image", "phase_lock"),
+    ("Display & image", "screen_timeout_minutes"),
+    ("Display & image", "upscaling"),
+    ("Display & image", "video_scaling"),
+    ("Display & image", "virtual_display_dpi"),
+    ("Display & image", "vsync"),
+    ("Display & image", "window_mode"),
+    ("Expert", "codec"),
+    ("Expert", "prefer_yuv444"),
+    ("Expert", "sdr_10bit"),
+    ("Mouse & keyboard", "capture_system_keys"),
+    ("Mouse & keyboard", "clipboard_sync"),
+    ("Mouse & keyboard", "keyboard_follows_text_fields"),
+    ("Mouse & keyboard", "keyboard_shortcuts"),
+    ("Mouse & keyboard", "mouse_mode"),
+    ("Mouse & keyboard", "mouse_nav_buttons"),
+    ("Mouse & keyboard", "mouse_speed"),
+    ("Mouse & keyboard", "native_touchpad"),
+    ("Mouse & keyboard", "pc_keyboard_function_keys"),
+    ("Mouse & keyboard", "pc_keyboard_navigation_keys"),
+    ("Mouse & keyboard", "pc_keyboard_number_row"),
+    ("Mouse & keyboard", "pointer_region_lock"),
+    ("Mouse & keyboard", "right_alt_as_meta"),
+    ("Mouse & keyboard", "right_drag_camera"),
+    ("Mouse & keyboard", "scroll_speed"),
+    ("Mouse & keyboard", "stream_hotkeys"),
+    ("Mouse & keyboard", "work_shortcut_mode"),
+    ("Quick settings", "audio"),
+    ("Quick settings", "bitrate_kbps"),
+    ("Quick settings", "controllers"),
+    ("Quick settings", "microphone"),
+    ("Quick settings", "simple_back"),
+    ("Quick settings", "simple_hdr"),
+    ("Quick settings", "simple_picture"),
+    ("Quick settings", "simple_screen"),
+    ("Quick settings", "simple_smoothness"),
+    ("Streaming", "auto_reconnect"),
+    ("Streaming", "client_command_end"),
+    ("Streaming", "client_command_start"),
+    ("Streaming", "client_roaming"),
+    ("Streaming", "connection_test"),
+    ("Streaming", "dual_screen"),
+    ("Streaming", "floating_stream_button"),
+    ("Streaming", "hide_connection_warnings"),
+    ("Streaming", "input_only_any_host"),
+    ("Streaming", "internet_play"),
+    ("Streaming", "network_grace_ms"),
+    ("Streaming", "overlay"),
+    ("Streaming", "stream_tips"),
+    ("Streaming", "wake_on_lan"),
+    ("Streaming", "wake_relay"),
+    ("Streaming", "wifi_keepawake"),
+    ("Video", "adaptive_quality"),
+    ("Video", "bitrate_kbps"),
+    ("Video", "color_lut"),
+    ("Video", "fps"),
+    ("Video", "frame_generation"),
+    ("Video", "frame_warp"),
+    ("Video", "hdr"),
+    ("Video", "hdr_calibration"),
+    ("Video", "motion_cover"),
+    ("Video", "quality_min_fps"),
+    ("Video", "quality_min_short_edge"),
+    ("Video", "width"),
+];
+
+fn expected_default_rows() -> Vec<(&'static str, &'static str)> {
+    let mut rows = DEFAULT_ROWS.to_vec();
+    if cfg!(not(target_os = "macos")) {
+        rows.push(("Display & image", "fractional_vsync"));
+        rows.push(("Expert", "native_decoding"));
+    }
+    if cfg!(any(windows, target_os = "linux")) {
+        rows.push(("Audio", "sound_period"));
+    }
+    if cfg!(target_os = "linux") {
+        rows.push(("Controller", "local_steam_buttons"));
+        rows.push(("Expert", "display_output"));
+        rows.push(("Expert", "renderer"));
+    }
+    if cfg!(windows) {
+        rows.push(("App", "beta_releases"));
+        rows.push(("App", "check_updates"));
+        rows.push(("App", "check_updates_now"));
+    }
+    if cfg!(target_os = "macos") {
+        rows.push(("Controller", "steam_controller_access"));
+        rows.push(("Mouse & keyboard", "raw_mouse"));
+        rows.push(("Mouse & keyboard", "shift_wheel_vertical"));
+        rows.push(("Mouse & keyboard", "swap_macos_modifiers"));
+    }
+    rows
+}
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it
 /// is open or while a search runs; its rows keep their values and search finds them.

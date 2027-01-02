@@ -106,10 +106,12 @@ fn the_language_setting_follows_the_system_only_on_auto() {
 // ---- The table against the sources. ----
 
 mod sources;
-use sources::{MARKED_ONLY, SOURCES};
+use sources::{marked_only, sources as ui_sources};
 
 /// Names the strings only iOS shows, such as what Siri listens for.
 const IOS_PACKAGE: &str = include_str!("../../../desktop/package-ios.py");
+/// Samsung Tizen TV UI strings translated through the shared tables.
+const TIZEN_APP: &str = include_str!("../../../../tizen/app/tv-app.js");
 
 /// The source before its test module: a `#[cfg(test)]` on a single item (a test-only helper)
 /// does not end it, or the production code after the helper would go unscanned.
@@ -366,7 +368,9 @@ fn marked() -> &'static [Marked] {
     static MARKED: std::sync::OnceLock<Vec<Marked>> = std::sync::OnceLock::new();
     MARKED.get_or_init(|| {
         let mut found = Vec::new();
-        for (file, source) in SOURCES.into_iter().chain(MARKED_ONLY) {
+        for (file, source) in ui_sources().iter().chain(marked_only().iter()) {
+            let file = file.as_str();
+            let source = source.as_str();
             let lexed = lex(source);
             let code = lexed.code.as_str();
             for call in ["tr(", "trf(", "en("] {
@@ -453,9 +457,19 @@ fn the_lexer_blanks_comments_and_keeps_strings() {
     );
 }
 
+/// Completeness and stale-key checks are enforced at beta/release cut (`RUBYLIGHT_I18N_CUT=1`)
+/// so feature branches carry English only and never conflict in the 14 locale tables.
+fn i18n_cut_strict() -> bool {
+    std::env::var("RUBYLIGHT_I18N_CUT").as_deref() == Ok("1")
+}
+
 #[test]
 fn every_marked_text_has_an_entry_in_every_language() {
     let marked = marked();
+    if !i18n_cut_strict() {
+        assert!(!marked.is_empty(), "UI source scan must find marked texts");
+        return;
+    }
     for (lang, ..) in &LANGS[1..] {
         let table = lookup(*lang);
         let missing: Vec<String> = marked
@@ -664,10 +678,27 @@ fn every_table_is_clean() {
             line.starts_with("SHORTCUT_TITLES = ") || line.starts_with("SHORTCUT_PHRASES = ")
         })
         .flat_map(|line| line.split('"').skip(1).step_by(2));
+    let mut tizen_keys = Vec::new();
+    let mut scan = TIZEN_APP;
+    while let Some(idx) = scan.find("t(") {
+        let before = scan[..idx].chars().next_back();
+        scan = &scan[idx + 2..];
+        if before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+            continue;
+        }
+        let rest = scan.trim_start();
+        if let Some(after_quote) = rest.strip_prefix('\'')
+            && let Some(end) = after_quote.find('\'')
+        {
+            tizen_keys.push(&after_quote[..end]);
+            scan = &after_quote[end + 1..];
+        }
+    }
     let used: std::collections::HashSet<&str> = marked()
         .iter()
         .map(|m| m.text.as_str())
         .chain(ios)
+        .chain(tizen_keys)
         .collect();
     for (lang, ..) in &LANGS[1..] {
         let mut seen = std::collections::HashSet::new();
@@ -715,16 +746,18 @@ fn every_table_is_clean() {
                 "line breaks differ in {lang:?} {english:?}"
             );
         }
-        let unused: Vec<&str> = lang
-            .entries()
-            .map(|(e, _)| e)
-            .filter(|e| !used.contains(*e))
-            .collect();
-        assert!(
-            unused.is_empty(),
-            "{lang:?} entries no source uses (renamed English text?):\n{}",
-            unused.join("\n")
-        );
+        if i18n_cut_strict() {
+            let unused: Vec<&str> = lang
+                .entries()
+                .map(|(e, _)| e)
+                .filter(|e| !used.contains(*e))
+                .collect();
+            assert!(
+                unused.is_empty(),
+                "{lang:?} entries no source uses (renamed English text?):\n{}",
+                unused.join("\n")
+            );
+        }
     }
 }
 
@@ -1014,7 +1047,7 @@ fn bare_texts(file: &str, source: &str, calls: &[(&str, usize)]) -> Vec<String> 
 #[test]
 fn no_text_is_left_in_the_ui_code() {
     let mut found = Vec::new();
-    for (file, source) in SOURCES {
+    for (file, source) in ui_sources() {
         let lexed = lex(source);
         found.extend(bare_texts_in(file, &lexed.code, &TEXT_CALLS));
         // A formatted text passed to a helper is looked up as a whole and never found.
@@ -1043,7 +1076,7 @@ fn no_text_is_left_in_the_ui_code() {
             }
         }
     }
-    for (file, source) in MARKED_ONLY {
+    for (file, source) in marked_only() {
         found.extend(bare_texts(file, source, &STREAM_CALLS));
     }
     found.sort();
@@ -1095,8 +1128,8 @@ fn untranslated_sentences(source: &str) -> Vec<(usize, String)> {
 #[test]
 fn the_webos_app_says_nothing_in_english_only() {
     let mut found = Vec::new();
-    for (file, source) in MARKED_ONLY
-        .into_iter()
+    for (file, source) in marked_only()
+        .iter()
         .filter(|(file, _)| file.starts_with("webos/"))
     {
         for (line, text) in untranslated_sentences(source) {
@@ -1160,7 +1193,7 @@ fn windows_and_headers_keep_their_ids_across_languages() {
     // egui derives a window's or header's id from its title, so a translated title would give
     // each language its own saved state (and shift the focus when the language changes).
     let mut found = Vec::new();
-    for (file, source) in SOURCES.into_iter().chain(MARKED_ONLY) {
+    for (file, source) in ui_sources().iter().chain(marked_only().iter()) {
         let lexed = lex(source);
         for pattern in ["Window::new(", "CollapsingHeader::new("] {
             for (at, _) in lexed.code.match_indices(pattern) {
@@ -1196,7 +1229,7 @@ fn windows_and_headers_keep_their_ids_across_languages() {
 #[test]
 fn match_arm_texts_in_radeon_go_through_en() {
     let mut found = Vec::new();
-    for (file, source) in SOURCES.into_iter().filter(|(file, _)| *file == "radeon.rs") {
+    for (file, source) in ui_sources().iter().filter(|(file, _)| file == "radeon.rs") {
         let lexed = lex(source);
         for (at, _) in lexed.code.match_indices("=> ") {
             let tail = lexed.code[at + 3..].trim_start();
@@ -1223,7 +1256,7 @@ fn a_translated_text_is_not_used_bare() {
     // includes the live Debug overlay. Only the copy for reports stays English.
     for file in ["stream/stats.rs", "stream/overlay.rs", "performance.rs"] {
         assert!(
-            SOURCES.iter().any(|(name, _)| *name == file),
+            ui_sources().iter().any(|(name, _)| name == file),
             "{file} must be checked for bare labels"
         );
     }
@@ -1231,7 +1264,8 @@ fn a_translated_text_is_not_used_bare() {
     let at: std::collections::HashSet<(&str, usize)> =
         marked().iter().map(|m| (m.file, m.at)).collect();
     let mut found = Vec::new();
-    for (file, source) in SOURCES {
+    for (file, source) in ui_sources() {
+        let file = file.as_str();
         let lexed = lex(source);
         for (start, text) in &lexed.literals {
             // `name == "App"` compares; it does not show anything.

@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="touch_presets_send_pc">Wyślij szablony dotykowe na komputer</string>
-    <string name="touch_presets_from_pc">Importuj szablony dotykowe z komputera</string>
-    <string name="touch_presets_none_pc">W folderze transferu na komputerze nie ma plików .njpresets.</string>
-</resources>

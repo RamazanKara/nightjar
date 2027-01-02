@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="stream_clipboard_image_send">Отправить изображение из буфера обмена на ПК</string>
     <string name="stream_clipboard_image_receive">Скопировать изображение из буфера обмена ПК</string>
     <string name="stream_clipboard_image_empty">В буфере обмена нет изображения</string>
     <string name="stream_clipboard_image_sent">Изображение из буфера обмена отправлено на ПК</string>

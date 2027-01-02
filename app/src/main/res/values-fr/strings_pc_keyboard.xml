@@ -17,4 +17,10 @@
     <string name="pc_keyboard_navigation_title">Afficher les touches de navigation et les flèches</string>
     <string name="pc_keyboard_navigation_summary">Flèches, Origine, Fin, Page préc., Page suiv. et Suppr sur le clavier PC à l’écran. Si désactivé, les autres touches sont plus grandes.</string>
     <string name="pc_keyboard_keys">Touches</string>
+
+<string name="keyboard_task_manager">Gestionnaire des tâches</string>
+    <string name="keyboard_switch_window">Changer de fenêtre</string>
+    <string name="keyboard_close_window">Fermer la fenêtre</string>
+    <string name="keyboard_record_that">Enregistrer ça</string>
+    <string name="keyboard_security_screen">Écran de sécurité</string>
 </resources>

@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="keyboard_task_manager">Gestione attività</string>
-    <string name="keyboard_switch_window">Cambia finestra</string>
-    <string name="keyboard_close_window">Chiudi finestra</string>
-    <string name="keyboard_record_that">Registra gli ultimi istanti</string>
-    <string name="keyboard_security_screen">Schermata di sicurezza</string>
-</resources>

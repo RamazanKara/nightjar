@@ -14,9 +14,11 @@ mod covers;
 pub mod demo;
 #[allow(
     dead_code,
-    reason = "generated: every token is listed, the pages use them as they are redesigned"
+    reason = "generated from client/design/tokens.json in build.rs: every token is listed"
 )]
-pub(crate) mod design_tokens;
+pub(crate) mod design_tokens {
+    include!(concat!(env!("OUT_DIR"), "/design_tokens.rs"));
+}
 mod destinations;
 mod dialogs;
 pub mod doctor_card;
@@ -57,7 +59,9 @@ pub mod radial_wheel;
 pub mod safe_area;
 mod search;
 mod settings;
+pub mod shortcut_panel;
 pub use settings::ios::touch_mode_name;
+pub use settings::shortcut_panel::Editor as ShortcutEditor;
 pub use settings::{sound_destination_name, sound_destination_segments};
 mod settings_previews;
 pub mod split_screen;
@@ -1355,6 +1359,23 @@ pub fn inherited_from(
     pc.into_iter().chain(profile).collect()
 }
 
+#[cfg(test)]
+mod design_tokens_tests {
+    use super::design_tokens;
+
+    #[test]
+    fn generated_tokens_cover_colors_scalars_and_mark() {
+        // Values match client/design/tokens.json ("color.moon": "#CE1E49", "motion.fade.ms": 120,
+        // "radius.panel": 18) and client/site/assets/nightjar.svg.
+        assert_eq!(
+            design_tokens::COLOR_MOON,
+            egui::Color32::from_rgb(206, 30, 73)
+        );
+        assert_eq!(design_tokens::MOTION_FADE_MS, 120u32);
+        assert_eq!(design_tokens::RADIUS_PANEL, 18.0f32);
+        assert!(!design_tokens::NIGHTJAR.is_empty());
+    }
+}
 #[cfg(test)]
 mod glass_shots;
 #[cfg(test)]

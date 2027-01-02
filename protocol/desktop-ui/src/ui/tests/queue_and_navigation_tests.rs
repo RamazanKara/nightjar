@@ -838,7 +838,11 @@ fn settings_main_rows_are_androids_tiers() {
         .collect();
     let ours: Vec<(&str, Vec<&str>)> = MAIN_KEYS
         .iter()
-        .map(|(name, keys)| (*name, keys.to_vec()))
+        .map(|(name, keys)| {
+            // Android has no shortcut buttons beside the picture.
+            let keys = keys.iter().copied().filter(|key| *key != "shortcut_panel");
+            (*name, keys.collect())
+        })
         .collect();
     assert_eq!(ours, parsed, "MAIN_KEYS follows settings_tiers.xml");
     let preferences = include_str!("../../../../../app/src/main/res/xml/preferences.xml");

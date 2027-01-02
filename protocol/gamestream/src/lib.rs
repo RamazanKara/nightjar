@@ -12,7 +12,8 @@ pub mod fec;
 pub mod input;
 pub(crate) mod launch;
 pub mod launch_warning;
-pub(crate) mod pairing;
+#[doc(hidden)]
+pub mod pairing;
 pub mod roaming;
 pub mod rtsp;
 pub mod sdp;

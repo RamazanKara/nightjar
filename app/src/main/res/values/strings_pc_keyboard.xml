@@ -17,4 +17,11 @@
     <string name="pc_keyboard_navigation_title">Show navigation keys and arrows</string>
     <string name="pc_keyboard_navigation_summary">Arrows, Home, End, Page Up, Page Down and Delete on the on-screen PC keyboard. When off, the other keys are larger.</string>
     <string name="pc_keyboard_keys">Keys</string>
+
+<string name="keyboard_task_manager">Task Manager</string>
+    <string name="keyboard_switch_window">Switch window</string>
+    <string name="keyboard_close_window">Close window</string>
+    <string name="keyboard_game_bar" translatable="false">Game Bar</string>
+    <string name="keyboard_record_that">Record that</string>
+    <string name="keyboard_security_screen">Security screen</string>
 </resources>

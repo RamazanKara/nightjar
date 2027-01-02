@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="help_profiles_title">Profiles and game settings</string>
-    <string name="help_profiles_body">Profiles are named sets of stream settings (such as Home 4K120 or Hotel). Create them in Settings › Profiles and pick one manually or automatically by network. Priority order: game › PC › profile › main settings. Mobile data bitrate cap limits bitrate on mobile data.</string>
-    <string name="help_profiles_link">Profiles guide</string>
-</resources>

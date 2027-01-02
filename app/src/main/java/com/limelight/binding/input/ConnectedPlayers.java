@@ -104,7 +104,8 @@ public final class ConnectedPlayers implements PlayerSource {
         if (id < 0) return; // A USB driver-only controller has no Android vibrator before the stream.
         PreferenceConfiguration prefs = PreferenceConfiguration.readPreferences(context);
         InputDevice pad = InputDevice.getDevice(id);
-        if (pad == null || !RumblePolicy.allows(prefs.disableRumble)) return;
+        if (pad == null || !RumblePolicy.allows(prefs.disableRumble)
+                || PadRumbleRoute.of(context, pad) == PadRumbleRoute.Way.BLUETOOTH) return;
         RumblePolicy.Feel feel = RumblePolicy.Feel.fromKey(prefs.rumbleFeel);
         int duration = NightjarInputJni.playersHello()[2];
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

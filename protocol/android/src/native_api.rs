@@ -872,6 +872,7 @@ mod privacy_curtain;
 mod quick_suspend;
 mod stream_doctor;
 mod workstation_agent;
+mod workstation_session;
 
 #[cfg(test)]
 mod tests;

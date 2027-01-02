@@ -182,4 +182,57 @@
     <string name="stream_programs_keep_running">你開啟的程式仍在電腦上執行。</string>
     <string name="stream_end_session_desktop_confirm">離開並還原電腦？\n電腦會恢復原本的螢幕和聲音，你開啟的程式仍在電腦上執行。</string>
     <string name="stream_menu_hint_first">如要開啟選單或離開，請%1$s。</string>
+
+<string name="control_center_quick">快速</string>
+    <string name="control_center_picture">畫面</string>
+    <string name="control_center_audio">音訊</string>
+    <string name="control_center_clips">片段</string>
+    <string name="control_center_pc">電腦</string>
+    <string name="control_center_controller">控制器</string>
+    <string name="control_center_guests">訪客</string>
+    <string name="control_center_power">電源</string>
+    <string name="control_center_auto_bitrate">使用自動位元速率</string>
+    <string name="control_center_battery">電量 %1$d%%</string>
+
+<string name="stream_touch_mode">觸控模式</string>
+    <string name="stream_controls_show">顯示螢幕控制按鈕</string>
+    <string name="stream_controls_hide">隱藏螢幕控制按鈕</string>
+    <string name="stream_controls_layout">編輯虛擬手把版面配置</string>
+    <string name="stream_reconnect">重新連線串流</string>
+    <string name="stream_reconnecting">正在重新連線到執行中的應用程式…</string>
+    <string name="stream_native_touch_help">觸控會直接操作電腦。\n開啟控制中心即可使用鍵盤。</string>
+    <string name="stream_native_touch_fallback">這部電腦不支援多點觸控，因此觸控會移動滑鼠。</string>
+    <string-array name="stream_touch_modes">
+        <item>觸控板</item>
+        <item>直接滑鼠</item>
+        <item>多點觸控</item>
+        <item>本機游標</item>
+        <item>關閉觸控</item>
+        <item>觸控板（觸控板手勢）</item>
+    </string-array>
+    <string name="cover_controls">外螢幕按鍵</string>
+    <string name="cover_hint">在內螢幕玩遊戲時，將外螢幕當作四個按鍵。關閉可節省電量。</string>
+    <string name="cover_unavailable">外螢幕按鍵無法使用。請完全展開手機後再試一次。</string>
+
+<string name="title_stream_orientation">螢幕方向</string>
+    <string name="summary_stream_orientation">控制串流期間的螢幕旋轉。自動會將手機鎖定為橫向，並允許平板旋轉。</string>
+    <string-array name="stream_orientation_names">
+        <item>自動</item>
+        <item>橫向</item>
+        <item>直向</item>
+        <item>隨裝置旋轉</item>
+        <item>反向橫向</item>
+        <item>橫向（雙向）</item>
+    </string-array>
+    <string name="stream_orientation_scaled">這部電腦在串流期間保持串流形狀，因此畫面會縮放以符合旋轉後的螢幕。</string>
+    <string name="stream_orientation_decoder_limit">此裝置的解碼器不支援旋轉後的尺寸，因此串流維持原本的比例並縮放以符合螢幕。</string>
+    <string name="stream_flip_screen">螢幕翻轉 180°</string>
+    <string name="stream_flip_unavailable">視窗模式或外接顯示器模式下無法翻轉螢幕。</string>
+    <string name="title_screen_timeout">串流時的螢幕</string>
+    <string name="summary_screen_timeout">「一律開啟」會在整個串流期間保持螢幕開啟。選擇時間後，如果這麼久沒有按鍵、觸控、滑鼠或控制器操作，裝置本身的螢幕逾時或螢幕保護程式就會生效，有任何操作時又會保持螢幕開啟。控制器陀螺儀的移動不算操作。</string>
+    <string name="screen_timeout_never">一律開啟</string>
+    <string name="screen_timeout_5">5 分鐘無操作後關閉</string>
+    <string name="screen_timeout_10">10 分鐘無操作後關閉</string>
+    <string name="screen_timeout_20">20 分鐘無操作後關閉</string>
+    <string name="screen_timeout_30">30 分鐘無操作後關閉</string>
 </resources>

@@ -182,4 +182,57 @@
     <string name="stream_programs_keep_running">Otwarte programy nadal będą działać na komputerze.</string>
     <string name="stream_end_session_desktop_confirm">Opuścić i przywrócić komputer?\nKomputer odzyska swój ekran i dźwięk. Otwarte programy nadal będą na nim działać.</string>
     <string name="stream_menu_hint_first">Aby otworzyć menu lub wyjść, %1$s.</string>
+
+<string name="control_center_quick">Szybkie</string>
+    <string name="control_center_picture">Obraz</string>
+    <string name="control_center_audio">Dźwięk</string>
+    <string name="control_center_clips">Klipy</string>
+    <string name="control_center_pc">Komputer</string>
+    <string name="control_center_controller">Kontroler</string>
+    <string name="control_center_guests">Goście</string>
+    <string name="control_center_power">Zasilanie</string>
+    <string name="control_center_auto_bitrate">Użyj automatycznej szybkości transmisji</string>
+    <string name="control_center_battery">Bateria: %1$d%%</string>
+
+<string name="stream_touch_mode">Tryb dotyku</string>
+    <string name="stream_controls_show">Pokaż sterowanie ekranowe</string>
+    <string name="stream_controls_hide">Ukryj sterowanie ekranowe</string>
+    <string name="stream_controls_layout">Edytuj układ kontrolera</string>
+    <string name="stream_reconnect">Połącz ponownie strumień</string>
+    <string name="stream_reconnecting">Ponowne łączenie z uruchomioną aplikacją…</string>
+    <string name="stream_native_touch_help">Dotyk steruje komputerem bezpośrednio.\nKlawiaturę otworzysz w Centrum sterowania.</string>
+    <string name="stream_native_touch_fallback">Komputer nie obsługuje wielodotyku, więc dotyk porusza myszą.</string>
+    <string-array name="stream_touch_modes">
+        <item>Touchpad</item>
+        <item>Mysz bezpośrednia</item>
+        <item>Wielodotyk</item>
+        <item>Lokalny kursor</item>
+        <item>Dotyk wyłączony</item>
+        <item>Touchpad (gesty jak w touchpadzie)</item>
+    </string-array>
+    <string name="cover_controls">Przyciski na ekranie zewnętrznym</string>
+    <string name="cover_hint">Używaj ekranu zewnętrznego jako czterech przycisków podczas gry na ekranie wewnętrznym. Wyłącz go, aby oszczędzać baterię.</string>
+    <string name="cover_unavailable">Przyciski zewnętrzne są niedostępne. Rozłóż telefon do końca i spróbuj ponownie.</string>
+
+<string name="title_stream_orientation">Orientacja</string>
+    <string name="summary_stream_orientation">Steruje obrotem ekranu podczas strumienia. Automatycznie blokuje telefony w poziomie i pozwala na obrót na tabletach.</string>
+    <string-array name="stream_orientation_names">
+        <item>Automatyczna</item>
+        <item>Poziomo</item>
+        <item>Pionowo</item>
+        <item>Obracaj z urządzeniem</item>
+        <item>Poziomo (odwrócone)</item>
+        <item>Poziomo (obie strony)</item>
+    </string-array>
+    <string name="stream_orientation_scaled">Ten komputer zachowuje kształt streamu w trakcie jego trwania, więc obraz jest dopasowywany do obróconego ekranu.</string>
+    <string name="stream_orientation_decoder_limit">Dekoder tego urządzenia nie obsługuje obróconego rozmiaru, więc strumień zachowuje swój kształt i jest dopasowywany.</string>
+    <string name="stream_flip_screen">Obróć ekran o 180°</string>
+    <string name="stream_flip_unavailable">Obracanie ekranu nie działa w oknie ani na zewnętrznym ekranie.</string>
+    <string name="title_screen_timeout">Ekran podczas transmisji</string>
+    <string name="summary_screen_timeout">„Zawsze włączony” nie pozwala ekranowi zgasnąć przez całą transmisję. Po wybraniu czasu, gdy tak długo nie użyjesz klawisza, dotyku, myszy ani kontrolera, zadziała wygaszanie ekranu lub wygaszacz Twojego urządzenia, a każda akcja znów utrzyma ekran włączony. Ruchy żyroskopu kontrolera się nie liczą.</string>
+    <string name="screen_timeout_never">Zawsze włączony</string>
+    <string name="screen_timeout_5">Wyłącz po 5 minutach bez aktywności</string>
+    <string name="screen_timeout_10">Wyłącz po 10 minutach bez aktywności</string>
+    <string name="screen_timeout_20">Wyłącz po 20 minutach bez aktywności</string>
+    <string name="screen_timeout_30">Wyłącz po 30 minutach bez aktywności</string>
 </resources>

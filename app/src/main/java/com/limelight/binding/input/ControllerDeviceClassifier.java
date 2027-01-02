@@ -690,6 +690,38 @@ final class ControllerDeviceClassifier {
     }
 
     private void configureVibrators(ControllerHandler.InputDeviceContext context, InputDevice dev) {
+        boolean canCheckBt = !handler.stopped
+                && handler.rumbleAllowed
+                && handler.prefConfig.sendControllers;
+        PadRumbleRoute.Way btWay = canCheckBt
+                ? PadRumbleRoute.of(handler.activityContext, dev)
+                : PadRumbleRoute.Way.NONE;
+        if (btWay == PadRumbleRoute.Way.BLUETOOTH) {
+            // On Android 14 TVs with permission, bypass Android's vibrator completely (including
+            // cancel()) so nothing hits the InputReader queued-listener race.
+            context.vibratorManager = null;
+            context.vibrator = null;
+            context.quadVibrators = false;
+            context.btNeedsPermission = false;
+            context.btDirectPreferred = true;
+            reportRumbleRoute(context, dev, "bt-hid-waiting");
+            return;
+        }
+        String route = attachAndroidVibrators(context, dev);
+        if (btWay == PadRumbleRoute.Way.BLUETOOTH_NEEDS_PERMISSION) {
+            context.btNeedsPermission = true;
+            route = "none".equals(route) ? "bt-hid-no-permission" : route + ",bt-hid-no-permission";
+            handler.mainThreadHandler.post(() -> {
+                if (!handler.stopped && handler.activityContext instanceof com.limelight.Game) {
+                    ((com.limelight.Game) handler.activityContext).askForBluetoothRumble();
+                }
+            });
+        }
+        reportRumbleRoute(context, dev, route);
+    }
+
+    /** Attaches Android's own vibrators (InputDevice or internal handheld fallback) and returns the route name. */
+    String attachAndroidVibrators(ControllerHandler.InputDeviceContext context, InputDevice dev) {
         String route = "none";
         // Try to use the InputDevice's associated vibrators first (nightjar#277: accept 1/2/3/4+ motors
         // and non-amplitude-controlled vibrators instead of dropping to NullVibrator).
@@ -724,11 +756,29 @@ final class ControllerDeviceClassifier {
                 route = "device-vibrator";
             }
         }
-        String summary = formatVibratorDiagnostics(context.vendorId, context.productId, context.external, dev, route);
+        return route;
+    }
+
+    /** For the log and the problem report; a later call for the same controller replaces the entry. */
+    static void reportRumbleRoute(ControllerHandler.InputDeviceContext context, InputDevice dev, String route) {
+        recordRumbleRoute(context.vendorId, context.productId, context.external, dev, route);
+    }
+
+    /** Records privacy-safe controller vibrator diagnostics and rumble route from outside a stream (e.g. Controller test). */
+    public static void recordRumbleRoute(InputDevice dev, String route) {
+        if (dev == null) {
+            return;
+        }
+        boolean external = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || dev.isExternal();
+        recordRumbleRoute(dev.getVendorId(), dev.getProductId(), external, dev, route);
+    }
+
+    private static void recordRumbleRoute(int vendorId, int productId, boolean external, InputDevice dev, String route) {
+        String summary = formatVibratorDiagnostics(vendorId, productId, external, dev, route);
         LimeLog.info("Controller rumble: " + summary);
         com.limelight.utils.ProblemReport.recordControllerRumble(
                 String.format(java.util.Locale.ROOT, "%04x:%04x:%s",
-                        context.vendorId & 0xFFFF, context.productId & 0xFFFF, context.external ? "ext" : "int"),
+                        vendorId & 0xFFFF, productId & 0xFFFF, external ? "ext" : "int"),
                 summary);
     }
 

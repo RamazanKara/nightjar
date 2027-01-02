@@ -17,4 +17,10 @@
     <string name="pc_keyboard_navigation_title">Показывать клавиши навигации и стрелки</string>
     <string name="pc_keyboard_navigation_summary">Стрелки, Home, End, Page Up, Page Down и Delete на экранной клавиатуре ПК. Если выключить, остальные клавиши станут крупнее.</string>
     <string name="pc_keyboard_keys">Клавиши</string>
+
+<string name="keyboard_task_manager">Диспетчер задач</string>
+    <string name="keyboard_switch_window">Переключить окно</string>
+    <string name="keyboard_close_window">Закрыть окно</string>
+    <string name="keyboard_record_that">Записать это</string>
+    <string name="keyboard_security_screen">Экран безопасности</string>
 </resources>

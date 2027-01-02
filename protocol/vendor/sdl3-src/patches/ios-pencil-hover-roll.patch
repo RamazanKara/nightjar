@@ -1,0 +1,271 @@
+--- a/src/video/uikit/SDL_uikitpen.h
++++ b/src/video/uikit/SDL_uikitpen.h
+@@ -32,6 +32,7 @@
+ 
+ #if !defined(SDL_PLATFORM_TVOS)
+ extern void UIKit_HandlePenHover(SDL_uikitview *view, UIHoverGestureRecognizer *recognizer) API_AVAILABLE(ios(13.0));
++extern void UIKit_HandlePenHoverEnd(SDL_uikitview *view) API_AVAILABLE(ios(13.0));
+ #endif
+ 
+ extern void UIKit_QuitPen(SDL_VideoDevice *_this);
+--- a/src/video/uikit/SDL_uikitpen.m
++++ b/src/video/uikit/SDL_uikitpen.m
+@@ -28,6 +28,8 @@
+ 
+ #include "../../events/SDL_pen_c.h"
+ 
++#include <math.h>
++
+ // Fix build errors when using an older SDK by defining these selectors
+ #if !defined(SDL_PLATFORM_TVOS)
+ 
+@@ -54,6 +56,70 @@
+ #endif // !SDL_PLATFORM_TVOS
+ 
+ static SDL_PenID apple_pencil_id = 0;
++static bool apple_pencil_has_roll = false;
++static bool apple_pencil_has_tilt = false;
++
++// Begin pencil geometry policy
++// Nightjar: Apple Pencil azimuth (0 = tail east, +pi/2 = tail south) and altitude
++// (0 = parallel to screen, pi/2 = upright) in radians -> SDL xtilt/ytilt in degrees [-90, 90].
++static void UIKit_PencilTiltDegrees(double azimuth_rad, double altitude_rad, float *xtilt, float *ytilt)
++{
++    const double half_pi = 1.57079632679489661923;
++    const double rad_to_deg = 57.2957795130823208768;
++    double h = altitude_rad;
++    if (h < 0.0) {
++        h = 0.0;
++    } else if (h > half_pi) {
++        h = half_pi;
++    }
++    double ch = cos(h);
++    double sh = sin(h);
++    if (ch < 1e-6) {
++        ch = 0.0;
++    }
++    double vx = ch * cos(azimuth_rad);
++    double vy = ch * sin(azimuth_rad);
++    if (fabs(vx) < 1e-6) {
++        vx = 0.0;
++    }
++    if (fabs(vy) < 1e-6) {
++        vy = 0.0;
++    }
++    *xtilt = (float)(atan2(vx, sh) * rad_to_deg);
++    *ytilt = (float)(atan2(vy, sh) * rad_to_deg);
++}
++
++// Nightjar: Apple's UITouch/UIHoverGestureRecognizer rollAngle increases counter-clockwise
++// in radians relative to wake-up orientation; SDL_PEN_AXIS_ROTATION is clockwise in [-180, 180).
++static float UIKit_PencilRollDegrees(double roll_rad)
++{
++    const double rad_to_deg = 57.2957795130823208768;
++    double deg = fmod(-roll_rad * rad_to_deg, 360.0);
++    if (deg >= 180.0) {
++        deg -= 360.0;
++    } else if (deg < -180.0) {
++        deg += 360.0;
++    }
++    if (deg == 0.0) {
++        deg = 0.0;
++    }
++    return (float)deg;
++}
++
++// Nightjar: Pencils without barrel roll (Pencil 2, USB-C) and iPadOS < 17.5 always report 0.
++// Emit rotation only once a non-zero roll has been observed on iPadOS 17.5+.
++static bool UIKit_PencilShouldSendRoll(bool roll_available, float roll_rad, bool *seen_nonzero_roll)
++{
++    if (!roll_available) {
++        return false;
++    }
++    if (*seen_nonzero_roll || roll_rad != 0.0f) {
++        *seen_nonzero_roll = true;
++        return true;
++    }
++    return false;
++}
++// End pencil geometry policy
+ 
+ bool UIKit_InitPen(SDL_VideoDevice *_this)
+ {
+@@ -92,48 +158,42 @@
+     return apple_pencil_id;
+ }
+ 
+-static void UIKit_HandlePenAxes(SDL_Window *window, NSTimeInterval nstimestamp, float zOffset, const CGPoint *point, float force,
+-                                float maximumPossibleForce, float azimuthAngleInView, float altitudeAngle, float rollAngle)
++static void UIKit_HandlePenAxes(SDL_Window *window, NSTimeInterval nstimestamp, bool hovering,
++                                float zOffset, const CGPoint *point, float force,
++                                float maximumPossibleForce, bool hasTilt,
++                                float azimuthAngleInView, float altitudeAngle,
++                                bool rollAvailable, float rollAngle)
+ {
+     const SDL_PenID penId = UIKit_AddPenIfNecesary(window);
+     if (penId) {
+-        const Uint64 timestamp = UIKit_GetEventTimestamp(nstimestamp);
+-        const float radians_to_degrees = 180.0f / SDL_PI_F;
+-
+-        // Normalize force to 0.0f ... 1.0f range.
+-        const float pressure = force / maximumPossibleForce;
+-
+-        // azimuthAngleInView is in radians, with 0 being the pen's back end pointing due east on the screen when the
+-        // tip is touching the screen, and negative when heading north from there, positive to the south.
+-        // So convert to degrees, 0 being due east, etc.
+-        const float azimuth_angle = azimuthAngleInView * radians_to_degrees;
+-
+-        // altitudeAngle is in radians, with 0 being the pen laying flat on (parallel to) the device
+-        //  screen and PI/2 being it pointing straight up from (perpendicular to) the device screen.
+-        // So convert to degrees, 0 being flat and 90 being straight up.
+-        const float altitude_angle = altitudeAngle * radians_to_degrees;
+-
+-        // the azimuth_angle goes from -180 to 180 (with abs(angle) moving from 180 to 0, left to right), but SDL wants
+-        // it from -90 (back facing west) to 90 (back facing east).
+-        const float xtilt = (180.0f - SDL_fabsf(azimuth_angle)) - 90.0f;
+-
+-        // the altitude_angle goes from 0 to 90 regardless of which direction the pen is lifting off the device, but SDL wants
+-        // it from -90 (flat facing north) to 90 (flat facing south).
+-        const float ytilt = (azimuth_angle < 0.0f) ? -(90.0f - altitude_angle) : (90.0f - altitude_angle);
+-
+-        // rotation is in radians, and only available on a later iOS.
+-        const float rotation = rollAngle * radians_to_degrees;  // !!! FIXME: this might need adjustment, I don't have a pencil that supports it.
+-
+-        if (force == 0.0f && (SDL_GetPenStatus(penId, NULL, 0) & SDL_PEN_INPUT_DOWN)) {
+-            // The first hover as the pen is being released has a stale position, so ignore it
++        if (hovering && (SDL_GetPenStatus(penId, NULL, 0) & SDL_PEN_INPUT_DOWN)) {
++            // Ignore hover updates while the tip is down (including stale hover as the tip lifts).
+             return;
+         }
+ 
++        const Uint64 timestamp = (nstimestamp > 0.0) ? UIKit_GetEventTimestamp(nstimestamp) : SDL_GetTicksNS();
++
++        // Normalize force to 0.0f ... 1.0f range.
++        const float pressure = (maximumPossibleForce > 0.0f) ? (force / maximumPossibleForce) : 0.0f;
++
+         SDL_SendPenMotion(timestamp, penId, window, point->x, point->y);
+         SDL_SendPenAxis(timestamp, penId, window, SDL_PEN_AXIS_PRESSURE, pressure);
+-        SDL_SendPenAxis(timestamp, penId, window, SDL_PEN_AXIS_XTILT, xtilt);
+-        SDL_SendPenAxis(timestamp, penId, window, SDL_PEN_AXIS_YTILT, ytilt);
+-        SDL_SendPenAxis(timestamp, penId, window, SDL_PEN_AXIS_ROTATION, rotation);
++        if (hasTilt) {
++            float xtilt = 0.0f;
++            float ytilt = 0.0f;
++            UIKit_PencilTiltDegrees(azimuthAngleInView, altitudeAngle, &xtilt, &ytilt);
++            SDL_SendPenAxis(timestamp, penId, window, SDL_PEN_AXIS_XTILT, xtilt);
++            SDL_SendPenAxis(timestamp, penId, window, SDL_PEN_AXIS_YTILT, ytilt);
++            apple_pencil_has_tilt = true;
++        } else if (apple_pencil_has_tilt) {
++            // Hover before iPadOS 16.4 has no altitude/azimuth; clear prior touch tilt once.
++            SDL_SendPenAxis(timestamp, penId, window, SDL_PEN_AXIS_XTILT, NAN);
++            SDL_SendPenAxis(timestamp, penId, window, SDL_PEN_AXIS_YTILT, NAN);
++            apple_pencil_has_tilt = false;
++        }
++        if (UIKit_PencilShouldSendRoll(rollAvailable, rollAngle, &apple_pencil_has_roll)) {
++            SDL_SendPenAxis(timestamp, penId, window, SDL_PEN_AXIS_ROTATION, UIKit_PencilRollDegrees(rollAngle));
++        }
+         SDL_SendPenAxis(timestamp, penId, window, SDL_PEN_AXIS_DISTANCE, zOffset);
+     }
+ }
+@@ -146,36 +206,50 @@
+         zOffset = (float) [recognizer zOffset];
+     }
+ 
++    bool hasTilt = false;
+     float azimuthAngleInView = 0.0f;
+-    if (@available(iOS 16.4, *)) {
+-        azimuthAngleInView = (float) [recognizer azimuthAngleInView:view];
+-    }
+-
+     float altitudeAngle = 0.0f;
+     if (@available(iOS 16.4, *)) {
++        azimuthAngleInView = (float) [recognizer azimuthAngleInView:view];
+         altitudeAngle = (float) [recognizer altitudeAngle];
++        hasTilt = true;
+     }
+ 
++    bool rollAvailable = false;
+     float rollAngle = 0.0f;
+     if (@available(iOS 17.5, *)) {
+         rollAngle = (float) [recognizer rollAngle];
++        rollAvailable = true;
+     }
+ 
+     SDL_Window *window = [view getSDLWindow];
+     const CGPoint point = [recognizer locationInView:view];
+ 
+     // force is zero here; if you're here, you're not touching.
+-    // !!! FIXME: no timestamp on these...?
+-    UIKit_HandlePenAxes(window, 0, zOffset, &point, 0.0f, 1.0f, azimuthAngleInView, altitudeAngle, rollAngle);
++    UIKit_HandlePenAxes(window, 0.0, true, zOffset, &point, 0.0f, 1.0f, hasTilt, azimuthAngleInView, altitudeAngle, rollAvailable, rollAngle);
++}
++
++extern void UIKit_HandlePenHoverEnd(SDL_uikitview *view)
++{
++    if (!apple_pencil_id) {
++        return;
++    }
++    if (SDL_GetPenStatus(apple_pencil_id, NULL, 0) & SDL_PEN_INPUT_DOWN) {
++        return;
++    }
++    // Defer PROXIMITY_OUT so a touchesBegan in the same event turn cancels it via EnsurePenProximity.
++    SDL_SendPenProximity(0, apple_pencil_id, [view getSDLWindow], false, false);
+ }
+ #endif
+ 
+ static void UIKit_HandlePenAxesFromUITouch(SDL_uikitview *view, UITouch *pencil)
+ {
++    bool rollAvailable = false;
+     float rollAngle = 0.0f;
+ #if !defined(SDL_PLATFORM_TVOS)
+     if (@available(iOS 17.5, *)) {
+         rollAngle = (float) [pencil rollAngle];
++        rollAvailable = true;
+     }
+ #endif
+ 
+@@ -183,7 +257,7 @@
+     const CGPoint point = [pencil locationInView:view];
+ 
+     // zOffset is zero here; if you're here, you're touching.
+-    UIKit_HandlePenAxes(window, [pencil timestamp], 0.0f, &point, [pencil force], [pencil maximumPossibleForce], [pencil azimuthAngleInView:view], [pencil altitudeAngle], rollAngle);
++    UIKit_HandlePenAxes(window, [pencil timestamp], false, 0.0f, &point, [pencil force], [pencil maximumPossibleForce], true, [pencil azimuthAngleInView:view], [pencil altitudeAngle], rollAvailable, rollAngle);
+ }
+ 
+ void UIKit_HandlePenMotion(SDL_uikitview *view, UITouch *pencil)
+@@ -206,8 +280,13 @@
+     SDL_Window *window = [view getSDLWindow];
+     const SDL_PenID penId = UIKit_AddPenIfNecesary(window);
+     if (penId) {
+-        SDL_SendPenTouch(UIKit_GetEventTimestamp([pencil timestamp]), penId, window, false, false);
+-        UIKit_HandlePenAxesFromUITouch(view, pencil);
++        const Uint64 timestamp = UIKit_GetEventTimestamp([pencil timestamp]);
++        const CGPoint point = [pencil locationInView:view];
++        SDL_SendPenMotion(timestamp, penId, window, point.x, point.y);
++        SDL_SendPenTouch(timestamp, penId, window, false, false);
++        // Defer PROXIMITY_OUT so continuing hover cancels it while lifting out of range
++        // (or using an iPad without hover) cleanly leaves proximity without a bogus hover.
++        SDL_SendPenProximity(timestamp, penId, window, false, false);
+     }
+ }
+ 
+@@ -216,6 +295,8 @@
+     if (apple_pencil_id) {
+         SDL_RemovePenDevice(0, NULL, apple_pencil_id);
+         apple_pencil_id = 0;
++        apple_pencil_has_roll = false;
++        apple_pencil_has_tilt = false;
+     }
+ }
+ 
+--- a/src/video/uikit/SDL_uikitview.m
++++ b/src/video/uikit/SDL_uikitview.m
+@@ -267,7 +267,7 @@
+ 
+         case UIGestureRecognizerStateEnded:
+         case UIGestureRecognizerStateCancelled:
+-            // we track touches elsewhere, so if a hover "ends" we'll deal with that there.
++            UIKit_HandlePenHoverEnd(self);
+             break;
+ 
+         default:

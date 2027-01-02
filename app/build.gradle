@@ -636,6 +636,9 @@ android {
         // Store builds strip KeyboardAccessibilityService: Google Play restricts AccessibilityService
         // declarations, so hardware keyboard interception via AccessibilityService is GitHub-only.
         buildConfigField "boolean", "KEYBOARD_ACCESSIBILITY", storeBuild ? 'false' : 'true'
+        // Store builds omit HiddenApiBypass and direct BluetoothHidHost output: Google Play
+        // restricts non-SDK bypass libraries, so this fallback is GitHub-only.
+        buildConfigField "boolean", "BLUETOOTH_HID_RUMBLE", storeBuild ? 'false' : 'true'
 
         externalNativeBuild {
             ndkBuild {
@@ -670,7 +673,13 @@ android {
     }
 
     lint {
-        enable 'MissingTranslation'
+        if (System.getenv('RUBYLIGHT_I18N_CUT') == '1' || project.findProperty('rubylightI18nCut') == 'true') {
+            enable 'MissingTranslation'
+            // Fatal, not error: lintVitalRelease only stops a release build for fatal findings.
+            fatal 'MissingTranslation'
+        } else {
+            disable 'MissingTranslation'
+        }
         lintConfig file('lint.xml')
     }
 
@@ -867,6 +876,7 @@ android {
     sourceSets {
         // Reuse the committed Rust static TLS fixtures instead of generating RSA-2048 keys per JVM fork.
         test.resources.srcDir rootProject.file('protocol/client/tests/fixtures/tls')
+        main.java.srcDir(storeBuild ? 'src/store/java' : 'src/github/java')
         // Play forbids self-updates, so a store release also drops the updater's install permission.
         if (storeBuild) {
             release.manifest.srcFile 'src/store/AndroidManifest.xml'
@@ -1352,7 +1362,8 @@ def rustcVersionProvider = providers.provider { CargoAndroidBuild.resolveRustcVe
 def androidRustSources = fileTree(protocolRoot) {
     include 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', '*/Cargo.toml', 'vendor/rusty_enet/Cargo.toml'
     include 'android/**/*.rs', 'client/**/*.rs', 'core/**/*.rs', 'engine/**/*.rs', 'gamestream/**/*.rs',
-            'native-api/**/*.rs', 'policy/**/*.rs', 'traverse/**/*.rs', 'wire/**/*.rs', 'vendor/rusty_enet/**/*.rs',
+            'native-api/**/*.rs', 'policy/**/*.rs', 'policy/settings.toml', 'policy/settings.d/*.toml',
+            'traverse/**/*.rs', 'wire/**/*.rs', 'vendor/rusty_enet/**/*.rs',
             'vendor/rusty_enet/**/*.c', 'vendor/rusty_enet/**/*.h'
     exclude '**/target/**'
 }
@@ -1568,9 +1579,27 @@ abstract class VerifyInstallPermission extends DefaultTask {
                         'KeyboardAccessibilityService must require android.permission.BIND_ACCESSIBILITY_SERVICE.')
             }
         }
+        // Store builds omit Bluetooth HID rumble fallback, so legacy BLUETOOTH must stay capped at API 30.
+        def btPerms = permissions.findAll {
+            it.'@android:name'.text() == 'android.permission.BLUETOOTH'
+        }
+        if (btPerms.size() != 1) {
+            throw new GradleException(
+                    "Expected exactly one android.permission.BLUETOOTH declaration (found ${btPerms.size()}).")
+        }
+        def btMaxSdk = btPerms[0].'@android:maxSdkVersion'.text()
+        if (storeRelease.get() && btMaxSdk != '30') {
+            throw new GradleException(
+                    "The store build (-PgithubUpdates=false) must cap android.permission.BLUETOOTH at maxSdkVersion=30 (found '${btMaxSdk}').")
+        }
+        if (!storeRelease.get() && btMaxSdk) {
+            throw new GradleException(
+                    "The GitHub build needs android.permission.BLUETOOTH without maxSdkVersion for Android 14 BT MAC matching (found '${btMaxSdk}').")
+        }
         stampFile.get().asFile.text = "REQUEST_INSTALL_PACKAGES ${present ? 'declared' : 'absent'}\n" +
                 "WAKE_RELAY_SERVICE ${entries.service ? 'declared' : 'absent'}\n" +
-                "KEYBOARD_ACCESSIBILITY_SERVICE ${kbServices.isEmpty() ? 'absent' : 'declared'}\n"
+                "KEYBOARD_ACCESSIBILITY_SERVICE ${kbServices.isEmpty() ? 'absent' : 'declared'}\n" +
+                "BLUETOOTH_MAX_SDK ${btMaxSdk ?: 'none'}\n"
     }
 }
 
@@ -1714,6 +1743,9 @@ dependencies {
     implementation 'org.jcodec:jcodec:0.2.5'
     implementation 'org.jmdns:jmdns:3.6.3'
     implementation 'com.github.cgutman:ShieldControllerExtensions:1.0.1'
+    if (!storeBuild) {
+        implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:6.2'
+    }
     // Scan QR code in Add PC (Experimental). ZXing core decodes; CameraX 1.4.2 stays (the 1.5 line needs minSdk 23,
     // which minSdk 25 meets, but moving it is a separate change).
     implementation 'com.google.zxing:core:3.5.4'

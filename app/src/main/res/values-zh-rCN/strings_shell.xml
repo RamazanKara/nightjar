@@ -89,4 +89,16 @@
     <string name="title_home_artwork">主页背景图</string>
     <string name="summary_home_artwork">在主页背景中显示精选游戏的艺术图。关闭后改为纯色背景，磁贴封面和游戏详情页保持不变。</string>
     <string name="host_menu_manage">管理电脑</string>
+
+<string name="console_filter_all_platforms">所有平台</string>
+    <string name="game_info_members">玩家评分</string>
+    <string name="game_info_critics">媒体评分</string>
+    <string name="game_info_released">发行年份</string>
+    <string name="game_info_publisher">发行商</string>
+    <string name="game_info_ratings_count">%1$s 条评分</string>
+    <string name="detail_stream_controls">串流与控制</string>
+    <string name="detail_quit_on_leave">离开时退出游戏</string>
+    <string name="detail_active_profile">当前配置</string>
+    <string name="detail_about">关于</string>
+    <string name="game_info_reviews_count">%1$s 篇评测</string>
 </resources>

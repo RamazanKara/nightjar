@@ -256,6 +256,7 @@ pub(super) fn draw_controls_sections(
                     .response
             },
         );
+        super::shortcut_panel::draw(ui, s, rows, ctx.saved_shortcuts, commands);
     }
     super::finger_tap_rows::draw(ui, s, rows, ctx.taps_kept);
     if rows.ios {

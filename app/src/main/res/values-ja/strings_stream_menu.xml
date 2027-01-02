@@ -182,4 +182,57 @@
     <string name="stream_programs_keep_running">開いているプログラムは PC で実行されたままです。</string>
     <string name="stream_end_session_desktop_confirm">離れて PC を元に戻しますか？\nPCの画面と音声は元に戻ります。開いているプログラムはPCで実行されたままです。</string>
     <string name="stream_menu_hint_first">メニューを開く、またはゲームから離れるには: %1$s。</string>
+
+<string name="control_center_quick">クイック</string>
+    <string name="control_center_picture">映像</string>
+    <string name="control_center_audio">音声</string>
+    <string name="control_center_clips">クリップ</string>
+    <string name="control_center_pc">PC</string>
+    <string name="control_center_controller">コントローラー</string>
+    <string name="control_center_guests">ゲスト</string>
+    <string name="control_center_power">電源</string>
+    <string name="control_center_auto_bitrate">ビットレートを自動にする</string>
+    <string name="control_center_battery">バッテリー %1$d%%</string>
+
+<string name="stream_touch_mode">タッチモード</string>
+    <string name="stream_controls_show">オンスクリーンコントロールを表示</string>
+    <string name="stream_controls_hide">オンスクリーンコントロールを非表示</string>
+    <string name="stream_controls_layout">コントローラーのレイアウトを編集</string>
+    <string name="stream_reconnect">ストリームに再接続</string>
+    <string name="stream_reconnecting">実行中のアプリに再接続しています…</string>
+    <string name="stream_native_touch_help">タッチで PC を直接操作します。\nキーボードはコントロールセンターから開けます。</string>
+    <string name="stream_native_touch_fallback">PC がマルチタッチに対応していないため、タッチでマウスを操作します。</string>
+    <string-array name="stream_touch_modes">
+        <item>トラックパッド</item>
+        <item>ダイレクトマウス</item>
+        <item>マルチタッチ</item>
+        <item>ローカルカーソル</item>
+        <item>タッチオフ</item>
+        <item>トラックパッド（タッチパッド操作）</item>
+    </string-array>
+    <string name="cover_controls">カバー画面の操作ボタン</string>
+    <string name="cover_hint">内側の画面でプレイ中にカバー画面を4つのボタンとして使えます。電池を節約するにはオフにしてください。</string>
+    <string name="cover_unavailable">カバー画面の操作ボタンを使えません。端末を完全に開いてからもう一度お試しください。</string>
+
+<string name="title_stream_orientation">画面の向き</string>
+    <string name="summary_stream_orientation">ストリーミング中の画面の回転を制御します。「自動」はスマートフォンを横向きに固定し、タブレットの回転を許可します。</string>
+    <string-array name="stream_orientation_names">
+        <item>自動</item>
+        <item>横向き</item>
+        <item>縦向き</item>
+        <item>デバイスに合わせて回転</item>
+        <item>横向き（逆）</item>
+        <item>横向き（両方向）</item>
+    </string-array>
+    <string name="stream_orientation_scaled">この PC はストリーミング中にストリームの形を変更できないため、回転した画面に合わせて映像を表示します。</string>
+    <string name="stream_orientation_decoder_limit">このデバイスのデコーダーは回転後のサイズに対応していないため、ストリームの形は変わらず、画面に合わせて表示します。</string>
+    <string name="stream_flip_screen">画面を 180° 回転</string>
+    <string name="stream_flip_unavailable">ウィンドウ表示中や外部ディスプレイでは画面を回転できません。</string>
+    <string name="title_screen_timeout">ストリーミング中の画面</string>
+    <string name="summary_screen_timeout">「常にオン」では、ストリーミング中ずっと画面がオンのままになります。時間を選ぶと、キー、タッチ、マウス、コントローラーの操作がその時間ないときに、デバイス自体の画面消灯やスクリーンセーバーが働き、何か操作すると再び画面をオンに保ちます。コントローラーのジャイロの動きは操作に数えません。</string>
+    <string name="screen_timeout_never">常にオン</string>
+    <string name="screen_timeout_5">5分間操作がなければオフ</string>
+    <string name="screen_timeout_10">10分間操作がなければオフ</string>
+    <string name="screen_timeout_20">20分間操作がなければオフ</string>
+    <string name="screen_timeout_30">30分間操作がなければオフ</string>
 </resources>

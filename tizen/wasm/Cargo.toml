@@ -1,0 +1,59 @@
+[workspace]
+members = ["."]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+rust-version = "1.94"
+
+[package]
+name = "nightjar-tizen-wasm"
+description = "Nightjar's Rust streaming engine compiled to WebAssembly for Samsung Tizen TVs (tizentvwasm EMSS + Sockets)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# Enables benchmark-only Opus encoder helpers (`nj_bench_make_opus_packet`); never
+# enabled in packaged TV `.wgt` release builds.
+bench = []
+
+[dependencies]
+nightjar-core = { path = "../../protocol/client" }
+nightjar-engine = { path = "../../protocol/engine" }
+nightjar-gamestream = { path = "../../protocol/gamestream" }
+nightjar-policy = { path = "../../protocol/policy" }
+rubylight-protocol = { path = "../../protocol/core" }
+rubylight-wire = { path = "../../protocol/wire", features = ["video-fec"] }
+rusty_enet = { version = "0.4", path = "../../protocol/vendor/rusty_enet" }
+rusty-opus = "1.2.4"
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.dev]
+panic = "abort"
+debug = "line-tables-only"
+
+[profile.dev.package.num-bigint-dig]
+opt-level = 3
+[profile.dev.package.rsa]
+opt-level = 3
+[profile.dev.package.ring]
+opt-level = 3

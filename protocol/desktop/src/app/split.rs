@@ -562,7 +562,7 @@ impl App {
         };
         let bitrate_kbps = s.settings.bitrate_kbps;
         let window_mode = s.settings.window_mode;
-        let display = stream_display_of(window);
+        let display = stream_display_of(window, s.settings.stream_orientation);
         let full = (display.width, display.height);
         let mut whole = s.settings.clone();
         (whole.width, whole.height) = full;
@@ -658,7 +658,7 @@ impl App {
         }
         setup.share = policy::normalize_share(setup.share);
         let full = setup.resolution.unwrap_or_else(|| {
-            let display = stream_display_of(self.window);
+            let display = stream_display_of(self.window, self.launcher.settings.stream_orientation);
             (display.width, display.height)
         });
         eprintln!(
@@ -1041,7 +1041,10 @@ impl App {
         (whole.width, whole.height) = split.full;
         whole.native_scale = 100;
         whole.bitrate_kbps = split.setup.bitrate_kbps;
-        let (_, _, fps, total) = stream::stream_mode(&whole, stream_display_of(self.window));
+        let (_, _, fps, total) = stream::stream_mode(
+            &whole,
+            stream_display_of(self.window, settings.stream_orientation),
+        );
         let mut totals = split.totals.get();
         totals[side.index()] = total;
         split.totals.set(totals);

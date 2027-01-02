@@ -1,1189 +1,246 @@
-//! Source inventories for the desktop localization table tests (`SOURCES` and `MARKED_ONLY`).
+//! Auto-discovered source inventories for desktop localization tests (`sources` and `marked_only`).
+//!
+//! Walks `client/protocol/{desktop-ui,desktop,desktop-media,desktop-config,webos,policy,traverse}/src`
+//! at test runtime so adding a new UI or stream file never requires editing a hand-kept file list.
 
-/// The UI sources, up to their test modules.
-pub(super) const SOURCES: [(&str, &str); 220] = [
-    (
-        "ui/settings/private_networks.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/private_networks.rs"),
-    ),
-    (
-        "ui/settings/bitrate.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/bitrate.rs"),
-    ),
-    (
-        "ui/game_clips.rs",
-        include_str!("../../../../desktop-ui/src/ui/game_clips.rs"),
-    ),
-    (
-        "ui/dialogs/error_details.rs",
-        include_str!("../../../../desktop-ui/src/ui/dialogs/error_details.rs"),
-    ),
-    (
-        "ui/launch_curtain.rs",
-        include_str!("../../../../desktop-ui/src/ui/launch_curtain.rs"),
-    ),
-    ("strings.rs", include_str!("../../strings.rs")),
-    ("app_types.rs", include_str!("../../app_types.rs")),
-    ("clips.rs", include_str!("../../clips.rs")),
-    ("failure_text.rs", include_str!("../../failure_text.rs")),
-    ("gamepad_types.rs", include_str!("../../gamepad_types.rs")),
-    (
-        "open_play.rs",
-        include_str!("../../../../desktop/src/open_play.rs"),
-    ),
-    (
-        "desktop-ui/open_play.rs",
-        include_str!("../../../../desktop-ui/src/open_play.rs"),
-    ),
-    (
-        "pictures.rs",
-        include_str!("../../../../desktop/src/pictures.rs"),
-    ),
-    (
-        "full_chroma.rs",
-        include_str!("../../../../desktop-media/src/full_chroma.rs"),
-    ),
-    (
-        "client_commands.rs",
-        include_str!("../../../../desktop-media/src/client_commands.rs"),
-    ),
-    (
-        "autostart.rs",
-        include_str!("../../../../desktop/src/autostart.rs"),
-    ),
-    (
-        "app/backup.rs",
-        include_str!("../../../../desktop/src/app/backup.rs"),
-    ),
-    (
-        "ui/dialogs/backup_dialogs.rs",
-        include_str!("../../../../desktop-ui/src/ui/dialogs/backup_dialogs.rs"),
-    ),
-    (
-        "play_link.rs",
-        include_str!("../../../../desktop/src/play_link.rs"),
-    ),
-    (
-        "game_shortcut.rs",
-        include_str!("../../../../desktop/src/game_shortcut.rs"),
-    ),
-    ("ui.rs", include_str!("../../../../desktop-ui/src/ui.rs")),
-    (
-        "ui/split_screen.rs",
-        include_str!("../../../../desktop-ui/src/ui/split_screen.rs"),
-    ),
-    (
-        "ui/split_screen/setup.rs",
-        include_str!("../../../../desktop-ui/src/ui/split_screen/setup.rs"),
-    ),
-    (
-        "app/split.rs",
-        include_str!("../../../../desktop/src/app/split.rs"),
-    ),
-    (
-        "app/usb_plugged.rs",
-        include_str!("../../../../desktop/src/app/usb_plugged.rs"),
-    ),
-    (
-        "ui/files.rs",
-        include_str!("../../../../desktop-ui/src/ui/files.rs"),
-    ),
-    (
-        "ui/files/drops.rs",
-        include_str!("../../../../desktop-ui/src/ui/files/drops.rs"),
-    ),
-    (
-        "ui/widgets.rs",
-        include_str!("../../../../desktop-ui/src/ui/widgets.rs"),
-    ),
-    (
-        "ui/cards.rs",
-        include_str!("../../../../desktop-ui/src/ui/cards.rs"),
-    ),
-    (
-        "ui/covers.rs",
-        include_str!("../../../../desktop-ui/src/ui/covers.rs"),
-    ),
-    (
-        "ui/chrome.rs",
-        include_str!("../../../../desktop-ui/src/ui/chrome.rs"),
-    ),
-    (
-        "ui/chrome/back.rs",
-        include_str!("../../../../desktop-ui/src/ui/chrome/back.rs"),
-    ),
-    (
-        "ui/usb_devices.rs",
-        include_str!("../../../../desktop-ui/src/ui/usb_devices.rs"),
-    ),
-    (
-        "ui/chrome/head.rs",
-        include_str!("../../../../desktop-ui/src/ui/chrome/head.rs"),
-    ),
-    (
-        "ui/chrome/hints.rs",
-        include_str!("../../../../desktop-ui/src/ui/chrome/hints.rs"),
-    ),
-    (
-        "ui/chrome/tools.rs",
-        include_str!("../../../../desktop-ui/src/ui/chrome/tools.rs"),
-    ),
-    (
-        "ui/home.rs",
-        include_str!("../../../../desktop-ui/src/ui/home.rs"),
-    ),
-    (
-        "ui/home/actions.rs",
-        include_str!("../../../../desktop-ui/src/ui/home/actions.rs"),
-    ),
-    (
-        "ui/home/tip.rs",
-        include_str!("../../../../desktop-ui/src/ui/home/tip.rs"),
-    ),
-    (
-        "ui/home/hero.rs",
-        include_str!("../../../../desktop-ui/src/ui/home/hero.rs"),
-    ),
-    (
-        "ui/home/shelves.rs",
-        include_str!("../../../../desktop-ui/src/ui/home/shelves.rs"),
-    ),
-    (
-        "ui/search.rs",
-        include_str!("../../../../desktop-ui/src/ui/search.rs"),
-    ),
-    (
-        "ui/stage.rs",
-        include_str!("../../../../desktop-ui/src/ui/stage.rs"),
-    ),
-    (
-        "ui/demo.rs",
-        include_str!("../../../../desktop-ui/src/ui/demo.rs"),
-    ),
-    (
-        "ui/library.rs",
-        include_str!("../../../../desktop-ui/src/ui/library.rs"),
-    ),
-    (
-        "ui/library/all_games.rs",
-        include_str!("../../../../desktop-ui/src/ui/library/all_games.rs"),
-    ),
-    (
-        "ui/library/availability.rs",
-        include_str!("../../../../desktop-ui/src/ui/library/availability.rs"),
-    ),
-    (
-        "ui/library/helpers.rs",
-        include_str!("../../../../desktop-ui/src/ui/library/helpers.rs"),
-    ),
-    (
-        "ui/library/nothing.rs",
-        include_str!("../../../../desktop-ui/src/ui/library/nothing.rs"),
-    ),
-    (
-        "ui/library/pc.rs",
-        include_str!("../../../../desktop-ui/src/ui/library/pc.rs"),
-    ),
-    (
-        "ui/library/play.rs",
-        include_str!("../../../../desktop-ui/src/ui/library/play.rs"),
-    ),
-    (
-        "ui/pages.rs",
-        include_str!("../../../../desktop-ui/src/ui/pages.rs"),
-    ),
-    (
-        "ui/host_details_limiter.rs",
-        include_str!("../../../../desktop-ui/src/ui/host_details_limiter.rs"),
-    ),
-    (
-        "ui/pcs.rs",
-        include_str!("../../../../desktop-ui/src/ui/pcs.rs"),
-    ),
-    (
-        "ui/game.rs",
-        include_str!("../../../../desktop-ui/src/ui/game.rs"),
-    ),
-    (
-        "ui/game/about.rs",
-        include_str!("../../../../desktop-ui/src/ui/game/about.rs"),
-    ),
-    (
-        "ui/game/monitor.rs",
-        include_str!("../../../../desktop-ui/src/ui/game/monitor.rs"),
-    ),
-    (
-        "ui/game/rows.rs",
-        include_str!("../../../../desktop-ui/src/ui/game/rows.rs"),
-    ),
-    (
-        "from_moonlight.rs",
-        include_str!("../../../../desktop/src/from_moonlight.rs"),
-    ),
-    (
-        "ui/from_moonlight.rs",
-        include_str!("../../../../desktop-ui/src/ui/from_moonlight.rs"),
-    ),
-    (
-        "ui/first_run.rs",
-        include_str!("../../../../desktop-ui/src/ui/first_run.rs"),
-    ),
-    (
-        "ui/settings.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings.rs"),
-    ),
-    (
-        "ui/settings/advanced_sections.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/advanced_sections.rs"),
-    ),
-    (
-        "ui/settings/assist_card.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/assist_card.rs"),
-    ),
-    (
-        "ui/types.rs",
-        include_str!("../../../../desktop-ui/src/ui/types.rs"),
-    ),
-    (
-        "ui/settings/choices.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/choices.rs"),
-    ),
-    (
-        "ui/settings/controller_card.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/controller_card.rs"),
-    ),
-    (
-        "ui/settings/pacing_stops.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/pacing_stops.rs"),
-    ),
-    (
-        "ui/settings/pointer_pad.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/pointer_pad.rs"),
-    ),
-    (
-        "ui/settings/preset_cards.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/preset_cards.rs"),
-    ),
-    (
-        "ui/settings/wheel_places.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/wheel_places.rs"),
-    ),
-    (
-        "ui/settings/controller_section.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/controller_section.rs"),
-    ),
-    (
-        "ui/settings/controls_sections.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/controls_sections.rs"),
-    ),
-    (
-        "ui/settings/finger_tap_rows.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/finger_tap_rows.rs"),
-    ),
-    (
-        "ui/settings/essentials.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/essentials.rs"),
-    ),
-    (
-        "ui/controller_remaps.rs",
-        include_str!("../../../../desktop-ui/src/ui/controller_remaps.rs"),
-    ),
-    (
-        "ui/controller_studio.rs",
-        include_str!("../../../../desktop-ui/src/ui/controller_studio.rs"),
-    ),
-    (
-        "ui/controller_studio/card.rs",
-        include_str!("../../../../desktop-ui/src/ui/controller_studio/card.rs"),
-    ),
-    (
-        "ui/controller_studio/dial.rs",
-        include_str!("../../../../desktop-ui/src/ui/controller_studio/dial.rs"),
-    ),
-    (
-        "ui/controller_studio/feel.rs",
-        include_str!("../../../../desktop-ui/src/ui/controller_studio/feel.rs"),
-    ),
-    (
-        "ui/controller_studio/holds.rs",
-        include_str!("../../../../desktop-ui/src/ui/controller_studio/holds.rs"),
-    ),
-    (
-        "ui/controller_studio/parts.rs",
-        include_str!("../../../../desktop-ui/src/ui/controller_studio/parts.rs"),
-    ),
-    (
-        "ui/controller_studio/input.rs",
-        include_str!("../../../../desktop-ui/src/ui/controller_studio/input.rs"),
-    ),
-    (
-        "ui/controller_studio/test_mode.rs",
-        include_str!("../../../../desktop-ui/src/ui/controller_studio/test_mode.rs"),
-    ),
-    (
-        "ui/settings_previews/strip.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings_previews/strip.rs"),
-    ),
-    (
-        "ui/settings/narrow.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/narrow.rs"),
-    ),
-    (
-        "ui/settings/profiles.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/profiles.rs"),
-    ),
-    (
-        "ui/settings/row.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/row.rs"),
-    ),
-    (
-        "ui/settings/rows.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/rows.rs"),
-    ),
-    (
-        "ui/settings/scope.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/scope.rs"),
-    ),
-    (
-        "ui/macro_editor.rs",
-        include_str!("../../../../desktop-ui/src/ui/macro_editor.rs"),
-    ),
-    (
-        "ui/settings/shortcut_pages.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/shortcut_pages.rs"),
-    ),
-    (
-        "ui/settings/ios.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/ios.rs"),
-    ),
-    (
-        "ui/settings/tv.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/tv.rs"),
-    ),
-    (
-        "ui/settings/video_sections.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/video_sections.rs"),
-    ),
-    (
-        "ui/settings/view.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/view.rs"),
-    ),
-    (
-        "ui/settings/widgets.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/widgets.rs"),
-    ),
-    (
-        "ui/dialogs.rs",
-        include_str!("../../../../desktop-ui/src/ui/dialogs.rs"),
-    ),
-    (
-        "ui/dialogs/host_dialogs.rs",
-        include_str!("../../../../desktop-ui/src/ui/dialogs/host_dialogs.rs"),
-    ),
-    (
-        "ui/dialogs/menus.rs",
-        include_str!("../../../../desktop-ui/src/ui/dialogs/menus.rs"),
-    ),
-    (
-        "ui/dialogs/monitor_menu.rs",
-        include_str!("../../../../desktop-ui/src/ui/dialogs/monitor_menu.rs"),
-    ),
-    (
-        "ui/dialogs/pair_dialogs.rs",
-        include_str!("../../../../desktop-ui/src/ui/dialogs/pair_dialogs.rs"),
-    ),
-    (
-        "ui/dialogs/pairing_panel.rs",
-        include_str!("../../../../desktop-ui/src/ui/dialogs/pairing_panel.rs"),
-    ),
-    (
-        "ui/dialogs/picture_dialog.rs",
-        include_str!("../../../../desktop-ui/src/ui/dialogs/picture_dialog.rs"),
-    ),
-    (
-        "ui/dialogs/session_dialogs.rs",
-        include_str!("../../../../desktop-ui/src/ui/dialogs/session_dialogs.rs"),
-    ),
-    (
-        "ui/dialogs/shortcut_combo.rs",
-        include_str!("../../../../desktop-ui/src/ui/dialogs/shortcut_combo.rs"),
-    ),
-    (
-        "ui/launch_scene.rs",
-        include_str!("../../../../desktop-ui/src/ui/launch_scene.rs"),
-    ),
-    (
-        "host_page.rs",
-        include_str!("../../../../desktop-ui/src/host_page.rs"),
-    ),
-    (
-        "folders_page.rs",
-        include_str!("../../../../desktop-ui/src/folders_page.rs"),
-    ),
-    (
-        "coop_page.rs",
-        include_str!("../../../../desktop-ui/src/coop_page.rs"),
-    ),
-    (
-        "session_ui.rs",
-        include_str!("../../../../desktop-ui/src/session_ui.rs"),
-    ),
-    (
-        "session_page.rs",
-        include_str!("../../../../desktop-ui/src/session_page.rs"),
-    ),
-    (
-        "page_hosts.rs",
-        include_str!("../../../../desktop/src/page_hosts.rs"),
-    ),
-    ("main.rs", include_str!("../../../../desktop/src/main.rs")),
-    ("app.rs", include_str!("../../../../desktop/src/app.rs")),
-    (
-        "app/launcher.rs",
-        include_str!("../../../../desktop/src/app/launcher.rs"),
-    ),
-    (
-        "app/magnifier.rs",
-        include_str!("../../../../desktop/src/app/magnifier.rs"),
-    ),
-    (
-        "metered_notice.rs",
-        include_str!("../../../../desktop/src/metered_notice.rs"),
-    ),
-    (
-        "app/command.rs",
-        include_str!("../../../../desktop/src/app/command.rs"),
-    ),
-    (
-        "app/renderer.rs",
-        include_str!("../../../../desktop/src/app/renderer.rs"),
-    ),
-    (
-        "app/launch.rs",
-        include_str!("../../../../desktop/src/app/launch.rs"),
-    ),
-    (
-        "app/launch/wake.rs",
-        include_str!("../../../../desktop/src/app/launch/wake.rs"),
-    ),
-    (
-        "app/win_renderer.rs",
-        include_str!("../../../../desktop/src/app/win_renderer.rs"),
-    ),
-    (
-        "app/session.rs",
-        include_str!("../../../../desktop/src/app/session.rs"),
-    ),
-    (
-        "app/overlay.rs",
-        include_str!("../../../../desktop/src/app/overlay.rs"),
-    ),
-    (
-        "app/control_center.rs",
-        include_str!("../../../../desktop/src/app/control_center.rs"),
-    ),
-    (
-        "app/control_center/pages.rs",
-        include_str!("../../../../desktop/src/app/control_center/pages.rs"),
-    ),
-    (
-        "app/control_center/tuning.rs",
-        include_str!("../../../../desktop/src/app/control_center/tuning.rs"),
-    ),
-    (
-        "stream_overlay_widgets.rs",
-        include_str!("../../../../desktop-ui/src/stream_overlay_widgets.rs"),
-    ),
-    (
-        "stream_overlay_widgets/live_bitrate.rs",
-        include_str!("../../../../desktop-ui/src/stream_overlay_widgets/live_bitrate.rs"),
-    ),
-    (
-        "console.rs",
-        include_str!("../../../../desktop-ui/src/console.rs"),
-    ),
-    (
-        "unreachable.rs",
-        include_str!("../../../../desktop-ui/src/unreachable.rs"),
-    ),
-    (
-        "hosts_model.rs",
-        include_str!("../../../../desktop-ui/src/hosts_model.rs"),
-    ),
-    ("hosts.rs", include_str!("../../../../desktop/src/hosts.rs")),
-    (
-        "hosts/covers.rs",
-        include_str!("../../../../desktop/src/hosts/covers.rs"),
-    ),
-    (
-        "hosts/events.rs",
-        include_str!("../../../../desktop/src/hosts/events.rs"),
-    ),
-    (
-        "hosts/native.rs",
-        include_str!("../../../../desktop/src/hosts/native.rs"),
-    ),
-    (
-        "hosts/pairing.rs",
-        include_str!("../../../../desktop/src/hosts/pairing.rs"),
-    ),
-    (
-        "hosts/power.rs",
-        include_str!("../../../../desktop/src/hosts/power.rs"),
-    ),
-    (
-        "hosts/wake_relay.rs",
-        include_str!("../../../../desktop/src/hosts/wake_relay.rs"),
-    ),
-    (
-        "hosts/wake_relay_worker.rs",
-        include_str!("../../../../desktop/src/hosts/wake_relay_worker.rs"),
-    ),
-    ("config.rs", include_str!("../../config.rs")),
-    ("shortcuts.rs", include_str!("../../shortcuts.rs")),
-    (
-        "radeon.rs",
-        include_str!("../../../../desktop-ui/src/radeon.rs"),
-    ),
-    (
-        "gamepad.rs",
-        include_str!("../../../../desktop-media/src/gamepad.rs"),
-    ),
-    (
-        "usb.rs",
-        include_str!("../../../../desktop-media/src/usb.rs"),
-    ),
-    (
-        "usb/auto.rs",
-        include_str!("../../../../desktop-media/src/usb/auto.rs"),
-    ),
-    (
-        "usb/ahead.rs",
-        include_str!("../../../../desktop-media/src/usb/ahead.rs"),
-    ),
-    (
-        "usb/plugged.rs",
-        include_str!("../../../../desktop-media/src/usb/plugged.rs"),
-    ),
-    (
-        "usb_linux.rs",
-        include_str!("../../../../desktop-media/src/usb_linux.rs"),
-    ),
-    (
-        "usb_macos_root.rs",
-        include_str!("../../../../desktop-media/src/usb_macos_root.rs"),
-    ),
-    (
-        "usb_windows.rs",
-        include_str!("../../../../desktop-media/src/usb_windows.rs"),
-    ),
-    (
-        "usb_windows/cli.rs",
-        include_str!("../../../../desktop-media/src/usb_windows/cli.rs"),
-    ),
-    (
-        "stream/doctor.rs",
-        include_str!("../../../../desktop-media/src/stream/doctor.rs"),
-    ),
-    (
-        "stream/doctor_v2.rs",
-        include_str!("../../../../desktop-media/src/stream/doctor_v2.rs"),
-    ),
-    (
-        "update_banner.rs",
-        include_str!("../../../../desktop-ui/src/update_banner.rs"),
-    ),
-    (
-        "ui/destinations.rs",
-        include_str!("../../../../desktop-ui/src/ui/destinations.rs"),
-    ),
-    (
-        "ui/navigation.rs",
-        include_str!("../../../../desktop-ui/src/ui/navigation.rs"),
-    ),
-    (
-        "workspaces.rs",
-        include_str!("../../../../desktop-ui/src/workspaces.rs"),
-    ),
-    (
-        "update_check.rs",
-        include_str!("../../../../desktop/src/update_check.rs"),
-    ),
-    (
-        "pin_ui.rs",
-        include_str!("../../../../desktop-ui/src/pin_ui.rs"),
-    ),
-    (
-        "ui/help.rs",
-        include_str!("../../../../desktop-ui/src/ui/help.rs"),
-    ),
-    (
-        "menu_style.rs",
-        include_str!("../../../../desktop-ui/src/menu_style.rs"),
-    ),
-    (
-        "stream_menu.rs",
-        include_str!("../../../../desktop-ui/src/stream_menu.rs"),
-    ),
-    (
-        "stream_menu/dvr.rs",
-        include_str!("../../../../desktop-ui/src/stream_menu/dvr.rs"),
-    ),
-    (
-        "ui/about.rs",
-        include_str!("../../../../desktop-ui/src/ui/about.rs"),
-    ),
-    (
-        "ui/latency_bench.rs",
-        include_str!("../../../../desktop-ui/src/ui/latency_bench.rs"),
-    ),
-    (
-        "ui/hdr_calibration.rs",
-        include_str!("../../../../desktop-ui/src/ui/hdr_calibration.rs"),
-    ),
-    (
-        "ui/color_lut.rs",
-        include_str!("../../../../desktop-ui/src/ui/color_lut.rs"),
-    ),
-    (
-        "ui/control_center.rs",
-        include_str!("../../../../desktop-ui/src/ui/control_center.rs"),
-    ),
-    (
-        "ui/control_center/line.rs",
-        include_str!("../../../../desktop-ui/src/ui/control_center/line.rs"),
-    ),
-    (
-        "ui/control_center/modules.rs",
-        include_str!("../../../../desktop-ui/src/ui/control_center/modules.rs"),
-    ),
-    (
-        "ui/control_center/pill.rs",
-        include_str!("../../../../desktop-ui/src/ui/control_center/pill.rs"),
-    ),
-    (
-        "ui/control_center/row.rs",
-        include_str!("../../../../desktop-ui/src/ui/control_center/row.rs"),
-    ),
-    (
-        "ui/control_center/tile.rs",
-        include_str!("../../../../desktop-ui/src/ui/control_center/tile.rs"),
-    ),
-    (
-        "ui/stream_hud.rs",
-        include_str!("../../../../desktop-ui/src/ui/stream_hud.rs"),
-    ),
-    (
-        "ui/radial_wheel.rs",
-        include_str!("../../../../desktop-ui/src/ui/radial_wheel.rs"),
-    ),
-    (
-        "ui/wheel_page.rs",
-        include_str!("../../../../desktop-ui/src/ui/wheel_page.rs"),
-    ),
-    (
-        "ui/doctor_card.rs",
-        include_str!("../../../../desktop-ui/src/ui/doctor_card.rs"),
-    ),
-    (
-        "ui/doctor_card/copy.rs",
-        include_str!("../../../../desktop-ui/src/ui/doctor_card/copy.rs"),
-    ),
-    (
-        "ui/hub_conflict.rs",
-        include_str!("../../../../desktop-ui/src/ui/hub_conflict.rs"),
-    ),
-    (
-        "ui/frame_generation.rs",
-        include_str!("../../../../desktop-ui/src/ui/frame_generation.rs"),
-    ),
-    (
-        "ui/party_audio.rs",
-        include_str!("../../../../desktop-ui/src/ui/party_audio.rs"),
-    ),
-    (
-        "ui/numpad.rs",
-        include_str!("../../../../desktop-ui/src/ui/numpad.rs"),
-    ),
-    (
-        "ui/onscreen_pad.rs",
-        include_str!("../../../../desktop-ui/src/ui/onscreen_pad.rs"),
-    ),
-    (
-        "ui/pc_keyboard.rs",
-        include_str!("../../../../desktop-ui/src/ui/pc_keyboard.rs"),
-    ),
-    (
-        "steam_layout.rs",
-        include_str!("../../../../desktop/src/steam_layout.rs"),
-    ),
-    (
-        "stream_menu/favorites.rs",
-        include_str!("../../../../desktop-ui/src/stream_menu/favorites.rs"),
-    ),
-    (
-        "ui/game/blocks.rs",
-        include_str!("../../../../desktop-ui/src/ui/game/blocks.rs"),
-    ),
-    (
-        "ui/plugins.rs",
-        include_str!("../../../../desktop-ui/src/ui/plugins.rs"),
-    ),
-    (
-        "ui/plugins/catalog.rs",
-        include_str!("../../../../desktop-ui/src/ui/plugins/catalog.rs"),
-    ),
-    (
-        "ui/popover.rs",
-        include_str!("../../../../desktop-ui/src/ui/popover.rs"),
-    ),
-    (
-        "ui/settings/profile_values.rs",
-        include_str!("../../../../desktop-ui/src/ui/settings/profile_values.rs"),
-    ),
-    (
-        "app/session/runtime.rs",
-        include_str!("../../../../desktop/src/app/session/runtime.rs"),
-    ),
-    (
-        "iphone.rs",
-        include_str!("../../../../desktop/src/iphone.rs"),
-    ),
-    (
-        "stream/split.rs",
-        include_str!("../../../../desktop-media/src/stream/split.rs"),
-    ),
-    ("tray.rs", include_str!("../../../../desktop/src/tray.rs")),
-    (
-        "hosts/hub_sync.rs",
-        include_str!("../../../../desktop/src/hosts/hub_sync.rs"),
-    ),
-    (
-        "ui/work.rs",
-        include_str!("../../../../desktop-ui/src/ui/work.rs"),
-    ),
-    (
-        "ui/work/apps.rs",
-        include_str!("../../../../desktop-ui/src/ui/work/apps.rs"),
-    ),
-    (
-        "ui/work/devices.rs",
-        include_str!("../../../../desktop-ui/src/ui/work/devices.rs"),
-    ),
-    (
-        "ui/work/dialogs.rs",
-        include_str!("../../../../desktop-ui/src/ui/work/dialogs.rs"),
-    ),
-    (
-        "ui/work/displays.rs",
-        include_str!("../../../../desktop-ui/src/ui/work/displays.rs"),
-    ),
-    (
-        "ui/work/browser.rs",
-        include_str!("../../../../desktop-ui/src/ui/work/browser.rs"),
-    ),
-    (
-        "ui/work/files.rs",
-        include_str!("../../../../desktop-ui/src/ui/work/files.rs"),
-    ),
-    (
-        "ui/work/model.rs",
-        include_str!("../../../../desktop-ui/src/ui/work/model.rs"),
-    ),
-    (
-        "ui/work/overview.rs",
-        include_str!("../../../../desktop-ui/src/ui/work/overview.rs"),
-    ),
-    (
-        "ui/work/page.rs",
-        include_str!("../../../../desktop-ui/src/ui/work/page.rs"),
-    ),
-    (
-        "ui/work/performance.rs",
-        include_str!("../../../../desktop-ui/src/ui/work/performance.rs"),
-    ),
-    (
-        "ui/work/toolbar.rs",
-        include_str!("../../../../desktop-ui/src/ui/work/toolbar.rs"),
-    ),
-    (
-        "ui/work/webauthn.rs",
-        include_str!("../../../../desktop-ui/src/ui/work/webauthn.rs"),
-    ),
-    (
-        "glyphs.rs",
-        include_str!("../../../../desktop-ui/src/glyphs.rs"),
-    ),
-    (
-        "input_source.rs",
-        include_str!("../../../../desktop-ui/src/input_source.rs"),
-    ),
-    (
-        "network_test.rs",
-        include_str!("../../../../desktop-ui/src/network_test.rs"),
-    ),
-    (
-        "ui/dialogs/parts.rs",
-        include_str!("../../../../desktop-ui/src/ui/dialogs/parts.rs"),
-    ),
-    (
-        "ui/pcs/clips.rs",
-        include_str!("../../../../desktop-ui/src/ui/pcs/clips.rs"),
-    ),
-    (
-        "ui/work/head.rs",
-        include_str!("../../../../desktop-ui/src/ui/work/head.rs"),
-    ),
-    (
-        "stream/overlay.rs",
-        include_str!("../../../../desktop-media/src/stream/overlay.rs"),
-    ),
-    (
-        "stream/stats.rs",
-        include_str!("../../../../desktop-media/src/stream/stats.rs"),
-    ),
-    ("performance.rs", include_str!("../../performance.rs")),
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// Non-UI files inside UI/app trees that are scanned for `tr()`/`trf()`/`en()` and `show_toast()`
+/// rather than every bare egui widget literal.
+const MARKED_ONLY_OVERRIDES: &[&str] = &[
+    "desktop-ui/src/ui/demo/driver.rs",
+    "desktop-ui/src/ui/stream_hud/shots.rs",
+    "desktop/src/app/launch_probe.rs",
+    "desktop/src/app/launcher/helpers.rs",
+    "desktop/src/assist.rs",
+    "desktop/src/autostream.rs",
+    "desktop/src/network_test.rs",
+    "desktop/src/power.rs",
+    "desktop/src/update_net.rs",
 ];
 
-/// Read for its marked texts and its toasts only. The desktop HUD belongs in SOURCES.
-pub(super) const MARKED_ONLY: [(&str, &str); 90] = [
-    (
-        "stream/text_field.rs",
-        include_str!("../../../../desktop-media/src/stream/text_field.rs"),
-    ),
-    (
-        "gui/ime.rs",
-        include_str!("../../../../desktop/src/gui/ime.rs"),
-    ),
-    (
-        "stream/remote_keys.rs",
-        include_str!("../../../../desktop-media/src/stream/remote_keys.rs"),
-    ),
-    ("plugin_text.rs", include_str!("../../plugin_text.rs")),
-    ("pads_view.rs", include_str!("../../pads_view.rs")),
-    (
-        "sdl.rs",
-        include_str!("../../../../desktop-media/src/sdl.rs"),
-    ),
-    (
-        "traverse/overlay/messages.rs",
-        include_str!("../../../../traverse/src/overlay/messages.rs"),
-    ),
-    (
-        "stream/enhance.rs",
-        include_str!("../../../../desktop-media/src/stream/enhance.rs"),
-    ),
-    (
-        "stream/metalfx.rs",
-        include_str!("../../../../desktop-media/src/stream/metalfx.rs"),
-    ),
-    (
-        "stream/adaptation.rs",
-        include_str!("../../../../desktop-media/src/stream/adaptation.rs"),
-    ),
-    (
-        "app/launcher/helpers.rs",
-        include_str!("../../../../desktop/src/app/launcher/helpers.rs"),
-    ),
-    (
-        "stream/pause.rs",
-        include_str!("../../../../webos/src/stream/pause.rs"),
-    ),
-    (
-        "ui/demo/driver.rs",
-        include_str!("../../../../desktop-ui/src/ui/demo/driver.rs"),
-    ),
-    (
-        "ui/stream_hud/shots.rs",
-        include_str!("../../../../desktop-ui/src/ui/stream_hud/shots.rs"),
-    ),
-    (
-        "stream/mouse_mode.rs",
-        include_str!("../../../../desktop-media/src/stream/mouse_mode.rs"),
-    ),
-    (
-        "stream/frame_warp_v2.rs",
-        include_str!("../../../../desktop-media/src/stream/frame_warp_v2.rs"),
-    ),
-    (
-        "stream/packed444/tone.rs",
-        include_str!("../../../../desktop-media/src/stream/packed444/tone.rs"),
-    ),
-    ("assist.rs", include_str!("../../assist.rs")),
-    (
-        "desktop/assist.rs",
-        include_str!("../../../../desktop/src/assist.rs"),
-    ),
-    (
-        "app/launch_probe.rs",
-        include_str!("../../../../desktop/src/app/launch_probe.rs"),
-    ),
-    (
-        "stream/steamos_vrr/overlay_warning.rs",
-        include_str!("../../../../desktop-media/src/stream/steamos_vrr/overlay_warning.rs"),
-    ),
-    (
-        "glyphs.rs",
-        include_str!("../../../../desktop-ui/src/glyphs.rs"),
-    ),
-    ("host_error.rs", include_str!("../../host_error.rs")),
-    ("stream_types.rs", include_str!("../../stream_types.rs")),
-    (
-        "latency_bench_state.rs",
-        include_str!("../../latency_bench_state.rs"),
-    ),
-    ("power_types.rs", include_str!("../../power_types.rs")),
-    (
-        "network_test_ui.rs",
-        include_str!("../../../../desktop-ui/src/network_test.rs"),
-    ),
-    (
-        "network_test.rs",
-        include_str!("../../../../desktop/src/network_test.rs"),
-    ),
-    (
-        "latency_bench.rs",
-        include_str!("../../../../desktop-media/src/latency_bench.rs"),
-    ),
-    (
-        "gpu_adapters.rs",
-        include_str!("../../../../desktop-media/src/gpu_adapters.rs"),
-    ),
-    (
-        "linux_diagnosis.rs",
-        include_str!("../../../../desktop-media/src/linux_diagnosis.rs"),
-    ),
-    ("power.rs", include_str!("../../../../desktop/src/power.rs")),
-    (
-        "stream/mod.rs",
-        include_str!("../../../../desktop-media/src/stream/mod.rs"),
-    ),
-    (
-        "stream/negotiate.rs",
-        include_str!("../../../../desktop-media/src/stream/negotiate.rs"),
-    ),
-    (
-        "stream/connect.rs",
-        include_str!("../../../../desktop-media/src/stream/connect.rs"),
-    ),
-    (
-        "stream/connect/failure_text.rs",
-        include_str!("../../../../desktop-media/src/stream/connect/failure_text.rs"),
-    ),
-    (
-        "stream/input.rs",
-        include_str!("../../../../desktop-media/src/stream/input.rs"),
-    ),
-    (
-        "stream/controls.rs",
-        include_str!("../../../../desktop-media/src/stream/controls.rs"),
-    ),
-    (
-        "stream/render.rs",
-        include_str!("../../../../desktop-media/src/stream/render.rs"),
-    ),
-    (
-        "stream/render/flip.rs",
-        include_str!("../../../../desktop-media/src/stream/render/flip.rs"),
-    ),
-    (
-        "stream/render/monitor.rs",
-        include_str!("../../../../desktop-media/src/stream/render/monitor.rs"),
-    ),
-    (
-        "stream/render/pacing.rs",
-        include_str!("../../../../desktop-media/src/stream/render/pacing.rs"),
-    ),
-    (
-        "stream/render/pump.rs",
-        include_str!("../../../../desktop-media/src/stream/render/pump.rs"),
-    ),
-    (
-        "stream/frame_gen_apple.rs",
-        include_str!("../../../../desktop-media/src/stream/frame_gen_apple.rs"),
-    ),
-    (
-        "stream/notices.rs",
-        include_str!("../../../../desktop-media/src/stream/notices.rs"),
-    ),
-    (
-        "stream/spatial_sound.rs",
-        include_str!("../../../../desktop-media/src/stream/spatial_sound.rs"),
-    ),
-    (
-        "stream/menu_extras.rs",
-        include_str!("../../../../desktop-media/src/stream/menu_extras.rs"),
-    ),
-    (
-        "stream/guests.rs",
-        include_str!("../../../../desktop-media/src/stream/guests.rs"),
-    ),
-    (
-        "stream/quick_suspend.rs",
-        include_str!("../../../../desktop-media/src/stream/quick_suspend.rs"),
-    ),
-    (
-        "stream/microphone.rs",
-        include_str!("../../../../desktop-media/src/stream/microphone.rs"),
-    ),
-    (
-        "stream/rate_change.rs",
-        include_str!("../../../../desktop-media/src/stream/rate_change.rs"),
-    ),
-    (
-        "stream/dvr.rs",
-        include_str!("../../../../desktop-media/src/stream/dvr.rs"),
-    ),
-    (
-        "stream/clipboard_sync.rs",
-        include_str!("../../../../desktop-media/src/stream/clipboard_sync.rs"),
-    ),
-    (
-        "stream/frame_warp.rs",
-        include_str!("../../../../desktop-media/src/stream/frame_warp.rs"),
-    ),
-    (
-        "stream/frame_warp/mesh.rs",
-        include_str!("../../../../desktop-media/src/stream/frame_warp/mesh.rs"),
-    ),
-    (
-        "stream/frame_gen.rs",
-        include_str!("../../../../desktop-media/src/stream/frame_gen.rs"),
-    ),
-    (
-        "stream/lut.rs",
-        include_str!("../../../../desktop-media/src/stream/lut.rs"),
-    ),
-    (
-        "stream/touchpad.rs",
-        include_str!("../../../../desktop-media/src/stream/touchpad.rs"),
-    ),
-    (
-        "stream/pipeline.rs",
-        include_str!("../../../../desktop-media/src/stream/pipeline.rs"),
-    ),
-    (
-        "stream/pipeline/audio.rs",
-        include_str!("../../../../desktop-media/src/stream/pipeline/audio.rs"),
-    ),
-    (
-        "stream/pipeline/ffmpeg.rs",
-        include_str!("../../../../desktop-media/src/stream/pipeline/ffmpeg.rs"),
-    ),
-    (
-        "stream/pipeline/shared.rs",
-        include_str!("../../../../desktop-media/src/stream/pipeline/shared.rs"),
-    ),
-    (
-        "stream/wlan.rs",
-        include_str!("../../../../desktop-media/src/stream/wlan.rs"),
-    ),
-    (
-        "steam_controller_2026.rs",
-        include_str!("../../../../desktop-media/src/steam_controller_2026.rs"),
-    ),
-    (
-        "workstation.rs",
-        include_str!("../../../../desktop/src/workstation.rs"),
-    ),
-    (
-        "workstation/browser.rs",
-        include_str!("../../../../desktop/src/workstation/browser.rs"),
-    ),
-    (
-        "workstation/dispatch.rs",
-        include_str!("../../../../desktop/src/workstation/dispatch.rs"),
-    ),
-    (
-        "workstation/files.rs",
-        include_str!("../../../../desktop/src/workstation/files.rs"),
-    ),
-    (
-        "workstation/picture_note.rs",
-        include_str!("../../../../desktop/src/workstation/picture_note.rs"),
-    ),
-    (
-        "workstation/projection.rs",
-        include_str!("../../../../desktop/src/workstation/projection.rs"),
-    ),
-    (
-        "workstation/refusal_words.rs",
-        include_str!("../../../../desktop/src/workstation/refusal_words.rs"),
-    ),
-    (
-        "workstation/runtime.rs",
-        include_str!("../../../../desktop/src/workstation/runtime.rs"),
-    ),
-    (
-        "steam_controller_2026/hid.rs",
-        include_str!("../../../../desktop-media/src/steam_controller_2026/hid.rs"),
-    ),
-    (
-        "webos/app/command.rs",
-        include_str!("../../../../webos/src/app/command.rs"),
-    ),
-    (
-        "webos/app/events.rs",
-        include_str!("../../../../webos/src/app/events.rs"),
-    ),
-    (
-        "webos/app/input.rs",
-        include_str!("../../../../webos/src/app/input.rs"),
-    ),
-    (
-        "webos/app/overlay.rs",
-        include_str!("../../../../webos/src/app/overlay.rs"),
-    ),
-    (
-        "webos/app/session.rs",
-        include_str!("../../../../webos/src/app/session.rs"),
-    ),
-    (
-        "webos/doctor.rs",
-        include_str!("../../../../webos/src/doctor.rs"),
-    ),
-    (
-        "webos/extras.rs",
-        include_str!("../../../../webos/src/extras.rs"),
-    ),
-    (
-        "webos/guests.rs",
-        include_str!("../../../../webos/src/guests.rs"),
-    ),
-    (
-        "webos/hosts.rs",
-        include_str!("../../../../webos/src/hosts.rs"),
-    ),
-    (
-        "webos/main.rs",
-        include_str!("../../../../webos/src/main.rs"),
-    ),
-    (
-        "webos/media.rs",
-        include_str!("../../../../webos/src/media.rs"),
-    ),
-    (
-        "webos/pads.rs",
-        include_str!("../../../../webos/src/pads.rs"),
-    ),
-    (
-        "webos/power.rs",
-        include_str!("../../../../webos/src/power.rs"),
-    ),
-    (
-        "webos/quit.rs",
-        include_str!("../../../../webos/src/quit.rs"),
-    ),
-    (
-        "webos/stream.rs",
-        include_str!("../../../../webos/src/stream.rs"),
-    ),
-    (
-        "webos/telemetry.rs",
-        include_str!("../../../../webos/src/telemetry.rs"),
-    ),
-    (
-        "webos/trouble.rs",
-        include_str!("../../../../webos/src/trouble.rs"),
-    ),
+/// Top-level `desktop-config` modules whose user-visible strings receive full bare-literal checks.
+const CONFIG_FULL_UI: &[&str] = &[
+    "desktop-config/src/app_types.rs",
+    "desktop-config/src/clips.rs",
+    "desktop-config/src/config.rs",
+    "desktop-config/src/failure_text.rs",
+    "desktop-config/src/gamepad_types.rs",
+    "desktop-config/src/performance.rs",
+    "desktop-config/src/shortcuts.rs",
+    "desktop-config/src/strings.rs",
 ];
+
+/// Media files that draw overlays, diagnostics, or USB prompts directly and receive full UI checks.
+const MEDIA_FULL_UI: &[&str] = &[
+    "desktop-media/src/client_commands.rs",
+    "desktop-media/src/full_chroma.rs",
+    "desktop-media/src/gamepad.rs",
+    "desktop-media/src/stream/doctor.rs",
+    "desktop-media/src/stream/doctor_v2.rs",
+    "desktop-media/src/stream/overlay.rs",
+    "desktop-media/src/stream/split.rs",
+    "desktop-media/src/stream/stats.rs",
+    "desktop-media/src/usb.rs",
+    "desktop-media/src/usb/ahead.rs",
+    "desktop-media/src/usb/auto.rs",
+    "desktop-media/src/usb/plugged.rs",
+    "desktop-media/src/usb_linux.rs",
+    "desktop-media/src/usb_macos_root.rs",
+    "desktop-media/src/usb_windows.rs",
+    "desktop-media/src/usb_windows/cli.rs",
+];
+
+/// Low-level webOS driver/logging modules that emit diagnostic strings rather than UI prose.
+const WEBOS_SKIP_PROSE: &[&str] = &[
+    "webos/src/decoder_limit.rs",
+    "webos/src/gfx.rs",
+    "webos/src/hdr_calibration.rs",
+    "webos/src/homebrew.rs",
+    "webos/src/input.rs",
+    "webos/src/load_watch.rs",
+    "webos/src/locale.rs",
+    "webos/src/log.rs",
+    "webos/src/ndl.rs",
+    "webos/src/network.rs",
+    "webos/src/phase.rs",
+    "webos/src/root_hdr.rs",
+    "webos/src/sdl.rs",
+    "webos/src/service.rs",
+    "webos/src/starfish.rs",
+    "webos/src/storage.rs",
+    "webos/src/tv_queue.rs",
+    "webos/src/video_pipeline.rs",
+];
+
+fn is_test_path(rel: &str) -> bool {
+    if rel.ends_with("/network_test.rs") {
+        return false;
+    }
+    rel.ends_with("/tests.rs")
+        || rel.ends_with("_tests.rs")
+        || rel.ends_with("_test.rs")
+        || rel.contains("/tests/")
+        || rel.contains("_tests/")
+        || rel.contains("/strings/")
+        || rel == "desktop/src/app/control_center/journey.rs"
+        || rel.ends_with("/defaults_gen.rs")
+        || rel.ends_with("/settings_catalog_gen.rs")
+}
+
+fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    paths.sort();
+    for path in paths {
+        if path.is_dir() {
+            collect_rs(&path, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+            out.push(path);
+        }
+    }
+}
+
+fn short_label(crate_name: &str, inside_src: &str) -> String {
+    match crate_name {
+        "webos" => format!("webos/{inside_src}"),
+        "policy" => format!("policy/{inside_src}"),
+        "traverse" => format!("traverse/{inside_src}"),
+        _ => inside_src.to_owned(),
+    }
+}
+
+fn has_call_token(source: &str, token: &str) -> bool {
+    let mut from = 0;
+    while let Some(at) = source[from..].find(token) {
+        let start = from + at;
+        from = start + token.len();
+        let before = source[..start].chars().next_back();
+        if !before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+            return true;
+        }
+    }
+    false
+}
+
+fn has_translation_call(source: &str) -> bool {
+    has_call_token(source, "tr(")
+        || has_call_token(source, "trf(")
+        || has_call_token(source, "en(")
+        || has_call_token(source, "show_toast(")
+}
+
+fn has_egui_widget_call(source: &str) -> bool {
+    source.contains("ui.label(")
+        || source.contains("ui.heading(")
+        || source.contains("ui.button(")
+        || source.contains("ui.checkbox(")
+        || source.contains("ui.selectable_label(")
+        || source.contains("ui.selectable_value(")
+        || source.contains("ui.small(")
+        || source.contains("ui.strong(")
+        || source.contains("ui.colored_label(")
+        || source.contains("egui::Window::new(")
+        || source.contains("Window::new(")
+}
+
+fn is_full_ui_source(rel: &str, source: &str) -> bool {
+    if MARKED_ONLY_OVERRIDES.contains(&rel) {
+        return false;
+    }
+    if MEDIA_FULL_UI.contains(&rel) || CONFIG_FULL_UI.contains(&rel) {
+        return true;
+    }
+    if rel.starts_with("desktop-ui/src/") {
+        return true;
+    }
+    if rel.starts_with("desktop/src/") {
+        if rel.starts_with("desktop/src/workstation")
+            || rel.starts_with("desktop/src/gui/")
+            || rel.starts_with("desktop/src/cli/")
+            || rel.starts_with("desktop/src/assist/")
+            || rel.starts_with("desktop/src/startup/")
+        {
+            return false;
+        }
+        return rel.starts_with("desktop/src/app/")
+            || rel.starts_with("desktop/src/hosts/")
+            || has_translation_call(source)
+            || has_egui_widget_call(source);
+    }
+    if rel.starts_with("desktop-media/src/") || rel.starts_with("desktop-config/src/") {
+        return has_egui_widget_call(source);
+    }
+    false
+}
+
+struct Discovered {
+    sources: Vec<(String, String)>,
+    marked_only: Vec<(String, String)>,
+}
+
+fn discover() -> &'static Discovered {
+    static CACHE: OnceLock<Discovered> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        let proto = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("client/protocol parent");
+        let mut sources = Vec::new();
+        let mut marked_only = Vec::new();
+        for crate_name in [
+            "desktop-ui",
+            "desktop",
+            "desktop-media",
+            "desktop-config",
+            "webos",
+            "policy",
+            "traverse",
+        ] {
+            let src_dir = proto.join(crate_name).join("src");
+            let mut files = Vec::new();
+            collect_rs(&src_dir, &mut files);
+            for path in files {
+                let rel = path
+                    .strip_prefix(proto)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                if is_test_path(&rel) {
+                    continue;
+                }
+                let Ok(content) = fs::read_to_string(&path) else {
+                    continue;
+                };
+                let inside = rel
+                    .strip_prefix(&format!("{crate_name}/src/"))
+                    .unwrap_or(&rel);
+                let label = short_label(crate_name, inside);
+                if is_full_ui_source(&rel, &content) {
+                    sources.push((label, content));
+                } else if crate_name == "webos" {
+                    if !WEBOS_SKIP_PROSE.contains(&rel.as_str()) {
+                        marked_only.push((label, content));
+                    }
+                } else if has_translation_call(&content) {
+                    marked_only.push((label, content));
+                }
+            }
+        }
+        Discovered {
+            sources,
+            marked_only,
+        }
+    })
+}
+
+pub(super) fn sources() -> &'static [(String, String)] {
+    &discover().sources
+}
+
+pub(super) fn marked_only() -> &'static [(String, String)] {
+    &discover().marked_only
+}

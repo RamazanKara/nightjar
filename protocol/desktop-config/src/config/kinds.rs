@@ -25,6 +25,7 @@ pub const SETTINGS_TOGETHER: &[&[&str]] = &[
     &["client_roaming", "roaming_metered"],
     &["second_screen_width", "second_screen_height"],
     &["open_on_start", "console_home"],
+    &["play_audio_on_host", "mute_audio"],
     &[
         "client_command_start",
         "client_command_end",

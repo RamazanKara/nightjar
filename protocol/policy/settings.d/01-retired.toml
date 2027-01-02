@@ -1,0 +1,655 @@
+# Retired and renamed Nightjar setting keys (never reused).
+# Part of the Nightjar settings catalog loaded alongside ../settings.toml.
+
+# ---------- Retired & renamed keys (never reused) ----------
+
+[[retired]]
+platform = "android"
+key = "checkbox_gl_render"
+replacement = "checkbox_vulkan_render"
+in_android_retired_set = true
+reason = "Render through OpenGL replaced by Render through Vulkan"
+
+[[retired]]
+platform = "android"
+key = "performance_overlay_opacity"
+replacement = "performance_overlay_panel_opacity"
+in_android_retired_set = true
+reason = "Was a share of the panel's own 80 %; the new key says what the panel is"
+
+[[retired]]
+platform = "android"
+key = "checkbox_auto_bitrate"
+replacement = "adaptive_bitrate"
+in_android_retired_set = true
+reason = "Renamed to adaptive_bitrate before folding into lower_bitrate"
+
+[[retired]]
+platform = "android"
+key = "adaptive_bitrate"
+replacement = "lower_bitrate"
+in_android_retired_set = true
+reason = "Folded into lower_bitrate choice"
+
+[[retired]]
+platform = "android"
+key = "checkbox_rate_change_bitrate"
+replacement = "lower_bitrate"
+in_android_retired_set = true
+reason = "Folded into lower_bitrate choice"
+
+[[retired]]
+platform = "android"
+key = "keep_bitrate"
+replacement = "lower_bitrate"
+in_android_retired_set = true
+reason = "Folded into lower_bitrate choice"
+
+[[retired]]
+platform = "android"
+key = "checkbox_trackpad_acceleration"
+replacement = "list_trackpad_acceleration_curve"
+in_android_retired_set = true
+reason = "Moved to _v2 then folded into list_trackpad_acceleration_curve"
+
+[[retired]]
+platform = "android"
+key = "checkbox_disable_rumble"
+replacement = "list_rumble_feel"
+in_android_retired_set = true
+reason = "Folded into list_rumble_feel"
+
+[[retired]]
+platform = "desktop"
+key = "disable_rumble"
+replacement = "rumble_feel"
+reason = "Folded into rumble_feel (Off)"
+
+[[retired]]
+platform = "desktop"
+key = "siri_remote_pointer"
+replacement = "siri_remote_use"
+reason = "Folded into siri_remote_use (Mouse)"
+
+[[retired]]
+platform = "desktop"
+key = "mcp_computer_use_enabled"
+replacement = "mcp_allow_requests"
+reason = "Replaced by per-session assistant consent and local safety limits"
+
+[[retired]]
+platform = "desktop"
+key = "mcp_troubleshooting_enabled"
+replacement = "mcp_allow_requests"
+reason = "Replaced by per-session assistant consent and local safety limits"
+
+[[retired]]
+platform = "desktop"
+key = "mcp_require_session_approval"
+replacement = ""
+reason = "Replaced by per-session assistant consent and local safety limits"
+
+[[retired]]
+platform = "desktop"
+key = "mcp_human_takeover_cooldown_ms"
+replacement = ""
+reason = "Replaced by per-session assistant consent and local safety limits"
+
+[[retired]]
+platform = "desktop"
+key = "mcp_max_actions_per_sec"
+replacement = ""
+reason = "Replaced by per-session assistant consent and local safety limits"
+
+[[retired]]
+platform = "desktop"
+key = "mcp_spectator_virtual_display"
+replacement = ""
+reason = "Spectator virtual display is a host setting, not client-side"
+
+[[retired]]
+platform = "desktop"
+key = "cursor_shapes"
+replacement = ""
+reason = "Local cursor shapes follow host capability automatically"
+
+[[retired]]
+platform = "android"
+key = "conntest_auto"
+replacement = ""
+in_android_retired_set = true
+reason = "Automatic connection test after failure runs by default"
+
+[[retired]]
+platform = "android"
+key = "checkbox_audio_passthrough"
+replacement = "list_audio_passthrough_format"
+in_android_retired_set = true
+reason = "Folded into list_audio_passthrough_format"
+
+[[retired]]
+platform = "android"
+key = "checkbox_trackpad_acceleration_v2"
+replacement = "list_trackpad_acceleration_curve"
+in_android_retired_set = true
+reason = "Folded into list_trackpad_acceleration_curve"
+
+[[retired]]
+platform = "android"
+key = "checkbox_trackpad_momentum"
+replacement = "list_trackpad_momentum_glide"
+in_android_retired_set = true
+reason = "Folded into list_trackpad_momentum_glide"
+
+[[retired]]
+platform = "android"
+key = "checkbox_always_dark"
+replacement = "theme"
+in_android_retired_set = true
+reason = "Folded into theme choice"
+
+[[retired]]
+platform = "android"
+key = "checkbox_oled_black"
+replacement = "theme"
+in_android_retired_set = true
+reason = "Folded into theme choice"
+
+[[retired]]
+platform = "android"
+key = "list_osc_style"
+replacement = ""
+in_android_retired_set = true
+reason = "Controller style removed with classic on-screen controller"
+
+[[retired]]
+platform = "android"
+key = "checkbox_rust_engine"
+replacement = ""
+in_android_retired_set = true
+reason = "New streaming engine switch removed with classic engine"
+
+[[retired]]
+platform = "android"
+key = "rust_engine_default_on"
+replacement = ""
+in_android_retired_set = true
+reason = "Marker for retired streaming engine default migration"
+
+[[retired]]
+platform = "android"
+key = "checkbox_experimental_chipset_tuning"
+replacement = "checkbox_vendor_low_latency"
+in_android_retired_set = true
+reason = "Graduated into automatic try-0 vendor low-latency probing guarded by VendorKeyHangs auto-quarantine"
+
+[[retired]]
+platform = "android"
+key = "checkbox_pyrowave_front_buffer"
+replacement = ""
+reason = "Front-buffer rendering removed"
+
+[[retired]]
+platform = "android"
+key = "list_auto_bitrate_min_kbps"
+replacement = ""
+reason = "Removed auto-bitrate limit preference"
+
+[[retired]]
+platform = "android"
+key = "list_auto_bitrate_max_kbps"
+replacement = ""
+reason = "Removed auto-bitrate limit preference"
+
+[[retired]]
+platform = "android"
+key = "checkbox_pyrowave_preacquire"
+replacement = ""
+in_android_retired_set = true
+reason = "PyroWave early screen image comparison toggle measured no faster and was removed"
+
+[[retired]]
+platform = "android"
+key = "checkbox_link_probe"
+replacement = ""
+in_android_retired_set = true
+reason = "Pre-stream automatic link probe measured worse and was removed"
+
+[[retired]]
+platform = "desktop"
+key = "adaptive_bitrate"
+replacement = "lower_bitrate"
+reason = "Folded into lower_bitrate choice"
+
+[[retired]]
+platform = "desktop"
+key = "client_hint_bitrate"
+replacement = "lower_bitrate"
+reason = "Folded into lower_bitrate choice"
+
+[[retired]]
+platform = "desktop"
+key = "keep_bitrate"
+replacement = "lower_bitrate"
+reason = "Folded into lower_bitrate choice"
+
+[[retired]]
+platform = "desktop"
+key = "native_decoders"
+replacement = "native_decoding"
+reason = "The switch became the choice native_decoding: Automatic, On or Off"
+
+[[retired]]
+platform = "desktop"
+key = "software_slices"
+replacement = ""
+reason = "Software decoding slices comparison toggle measured worse than off and was removed"
+
+[[retired]]
+platform = "desktop"
+key = "pyrowave_async_compute"
+replacement = ""
+reason = "PyroWave async compute queue comparison toggle showed no clear gain and was removed"
+
+[[retired]]
+platform = "desktop"
+key = "link_probe"
+replacement = ""
+reason = "Pre-stream automatic link probe measured worse and was removed"
+
+[[retired]]
+platform = "desktop"
+key = "beam_race"
+replacement = ""
+reason = "Experimental PyroWave beam-racing presenter missed its default-on gate and was removed"
+
+[[retired]]
+platform = "desktop"
+key = "beam_race_margin_ms"
+replacement = ""
+reason = "Experimental PyroWave beam-racing presenter missed its default-on gate and was removed"
+
+[[retired]]
+platform = "android"
+key = "experimental_packed_444"
+replacement = "checkbox_yuv444"
+in_android_retired_set = true
+reason = "Folded into checkbox_yuv444 (Sharper colored text); saved values migrate once"
+
+[[retired]]
+platform = "android"
+key = "checkbox_receive_coalescing"
+replacement = ""
+in_android_retired_set = true
+reason = "UDP receive coalescing is always on"
+
+[[retired]]
+platform = "android"
+key = "checkbox_tell_host_wireless"
+replacement = ""
+in_android_retired_set = true
+reason = "Wireless network hints to Rubylight hosts are always on"
+
+[[retired]]
+platform = "android"
+key = "checkbox_tell_host_link_speed"
+replacement = ""
+in_android_retired_set = true
+reason = "Wired link speed hints to hosts are always on"
+
+[[retired]]
+platform = "android"
+key = "checkbox_unbatched_input"
+replacement = ""
+in_android_retired_set = true
+reason = "Unbatched mouse and pen input is always on"
+
+[[retired]]
+platform = "android"
+key = "checkbox_network_priority"
+replacement = ""
+in_android_retired_set = true
+reason = "Streaming thread and socket priority is always on"
+
+[[retired]]
+platform = "android"
+key = "list_decode_queue_frames"
+replacement = ""
+in_android_retired_set = true
+reason = "Decode queue bound uses the fixed 15-frame engine default"
+
+[[retired]]
+platform = "android"
+key = "checkbox_enable_sops"
+replacement = ""
+in_android_retired_set = true
+reason = "Legacy GeForce Experience game optimization (SOPS) switch removed"
+
+[[retired]]
+platform = "android"
+key = "checkbox_enable_post_stream_toast"
+replacement = ""
+in_android_retired_set = true
+reason = "Post-stream decode time toast superseded by the live performance overlay"
+
+[[retired]]
+platform = "android"
+key = "checkbox_drop_late_frames"
+replacement = ""
+in_android_retired_set = true
+reason = "Balanced pacing always keeps the newest frame; Smoothest video keeps every frame"
+
+[[retired]]
+platform = "android"
+key = "checkbox_host_frame_times"
+replacement = ""
+in_android_retired_set = true
+reason = "Fixed-refresh host-frame-times grid toggle removed"
+
+[[retired]]
+platform = "android"
+key = "checkbox_vulkan_front_buffer"
+replacement = "list_direct_to_screen"
+in_android_retired_set = true
+reason = "Fastest, may tear in list_direct_to_screen"
+
+[[retired]]
+platform = "android"
+key = "checkbox_immediate_release"
+replacement = "list_low_latency_release_mode"
+in_android_retired_set = true
+reason = "Unified into list_low_latency_release_mode"
+
+[[retired]]
+platform = "android"
+key = "checkbox_fast_vsync"
+replacement = "list_low_latency_release_mode"
+in_android_retired_set = true
+reason = "Unified into list_low_latency_release_mode"
+
+[[retired]]
+platform = "android"
+key = "checkbox_real_vrr"
+replacement = "checkbox_vrr"
+in_android_retired_set = true
+reason = "Real VRR is always enabled when Variable refresh rate is on"
+
+[[retired]]
+platform = "android"
+key = "checkbox_codec_low_latency"
+replacement = ""
+in_android_retired_set = true
+reason = "Android low-latency decoder flags are automatic with corruption guard"
+
+[[retired]]
+platform = "android"
+key = "checkbox_vendor_low_latency"
+replacement = ""
+in_android_retired_set = true
+reason = "Vendor low-latency decoder keys are automatic with hang quarantine"
+
+[[retired]]
+platform = "android"
+key = "checkbox_codec_performance"
+replacement = ""
+in_android_retired_set = true
+reason = "Decoder priority and operating-rate hints are always on"
+
+[[retired]]
+platform = "android"
+key = "checkbox_submit_hint"
+replacement = ""
+in_android_retired_set = true
+reason = "Receive and input thread performance hints follow phone performance hints automatically"
+
+[[retired]]
+platform = "android"
+key = "checkbox_codec_direct"
+replacement = ""
+in_android_retired_set = true
+reason = "Direct decoder input buffer submission is always on"
+
+[[retired]]
+platform = "android"
+key = "checkbox_receive_decode_priority"
+replacement = ""
+in_android_retired_set = true
+reason = "Receive thread decoder priority is always on"
+
+[[retired]]
+platform = "android"
+key = "checkbox_display_queue_recovery"
+replacement = ""
+in_android_retired_set = true
+reason = "Display queue recovery watch is always on"
+
+[[retired]]
+platform = "android"
+key = "checkbox_covering_decoder_size"
+replacement = ""
+in_android_retired_set = true
+reason = "Foldable covering decoder pre-sizing switch removed"
+
+[[retired]]
+platform = "android"
+key = "checkbox_arr_fixed_timing"
+replacement = ""
+in_android_retired_set = true
+reason = "Android 16 ARR fixed-timing diagnostic switch removed"
+
+[[retired]]
+platform = "android"
+key = "checkbox_texture_view"
+replacement = ""
+in_android_retired_set = true
+reason = "Legacy TextureView video surface fallback removed; SurfaceView is always used"
+
+[[retired]]
+platform = "android"
+key = "checkbox_gpu_max_clocks"
+replacement = ""
+in_android_retired_set = true
+reason = "Adreno max-clocks PyroWave override removed"
+
+[[retired]]
+platform = "android"
+key = "checkbox_tv_display_compatibility"
+replacement = ""
+in_android_retired_set = true
+reason = "TV compositor keepalive is handled automatically by CompositorWatch"
+
+[[retired]]
+platform = "android"
+key = "receive_decode_priority_default_on"
+replacement = ""
+in_android_retired_set = true
+reason = "Migration marker for retired checkbox_receive_decode_priority"
+
+[[retired]]
+platform = "android"
+key = "submit_hint_default_on"
+replacement = ""
+in_android_retired_set = true
+reason = "Migration marker for retired checkbox_submit_hint"
+
+[[retired]]
+platform = "android"
+key = "codec_low_latency_corruption_off"
+replacement = ""
+in_android_retired_set = true
+reason = "Migration marker for retired checkbox_codec_low_latency"
+
+[[retired]]
+platform = "desktop"
+key = "experimental_packed_444"
+replacement = "prefer_yuv444"
+reason = "Folded into prefer_yuv444 (Sharper colored text); saved values migrate once"
+
+[[retired]]
+platform = "desktop"
+key = "receive_coalescing"
+replacement = ""
+reason = "UDP receive coalescing is always on"
+
+[[retired]]
+platform = "desktop"
+key = "tell_host_wireless"
+replacement = ""
+reason = "Wireless network hints to Rubylight hosts are always on"
+
+[[retired]]
+platform = "desktop"
+key = "tell_host_link_speed"
+replacement = ""
+reason = "Wired link speed hints to hosts are always on"
+
+[[retired]]
+platform = "desktop"
+key = "unbatched_input"
+replacement = ""
+reason = "Unbatched mouse and pen input is always on"
+
+[[retired]]
+platform = "desktop"
+key = "network_priority"
+replacement = ""
+reason = "Streaming thread and socket priority is always on"
+
+[[retired]]
+platform = "desktop"
+key = "decode_queue_frames"
+replacement = ""
+reason = "Decode queue bound uses the fixed 15-frame engine default"
+
+[[retired]]
+platform = "desktop"
+key = "sops"
+replacement = ""
+reason = "Legacy GeForce Experience game optimization (SOPS) switch removed"
+
+[[retired]]
+platform = "desktop"
+key = "post_stream_decode_time"
+replacement = ""
+reason = "Post-stream decode time notice superseded by the live performance overlay"
+
+[[retired]]
+platform = "desktop"
+key = "drop_late_frames"
+replacement = ""
+reason = "Balanced pacing always keeps the newest frame; Smoothest video keeps every frame"
+
+[[retired]]
+platform = "desktop"
+key = "host_frame_times"
+replacement = ""
+reason = "Fixed-refresh host-frame-times grid toggle removed"
+
+[[retired]]
+platform = "desktop"
+key = "present_at_host_times"
+replacement = "vrr"
+reason = "Real VRR is always enabled when Variable refresh rate is on"
+
+[[retired]]
+platform = "desktop"
+key = "vrr_wait"
+replacement = ""
+reason = "Tear-free VRR wait strategy uses Automatic"
+
+[[retired]]
+platform = "desktop"
+key = "early_decode"
+replacement = ""
+reason = "PyroWave early-decode experiment switch removed; NIGHTJAR_EARLY_DECODE env override remains for benchmarking"
+
+[[retired]]
+platform = "desktop"
+key = "vulkan_video_first"
+replacement = ""
+reason = "Linux Vulkan Video order debug switch removed; NIGHTJAR_VULKAN_VIDEO_GPU_FIRST env override remains"
+
+[[retired]]
+platform = "desktop"
+key = "vulkan_rfi"
+replacement = ""
+reason = "Vulkan Video RFI debug switch removed; NIGHTJAR_VULKAN_RFI env override remains"
+
+[[retired]]
+platform = "desktop"
+key = "videotoolbox_rfi"
+replacement = ""
+reason = "VideoToolbox RFI debug switch removed; NIGHTJAR_VIDEOTOOLBOX_RFI env override remains"
+
+[[retired]]
+platform = "desktop"
+key = "video_planes"
+replacement = ""
+reason = "Linux KMS hardware video planes are always enabled under KMS output"
+
+[[retired]]
+platform = "desktop"
+key = "high_performance_gpu_power"
+replacement = ""
+reason = "Linux AMD GPU high-performance power hold debug toggle removed"
+
+[[retired]]
+platform = "desktop"
+key = "auto_reconnect_default_on"
+replacement = "settings_version"
+reason = "Replaced by single settings_version schema marker"
+
+[[retired]]
+platform = "desktop"
+key = "real_vrr_default_on"
+replacement = ""
+reason = "Obsolete after retiring present_at_host_times"
+
+[[retired]]
+platform = "desktop"
+key = "kept_settings_checked"
+replacement = ""
+reason = "Legacy pre-4.1.1 one-time dialog removed"
+
+[[retired]]
+platform = "desktop"
+key = "ui_zoom_auto_migrated"
+replacement = "settings_version"
+reason = "Replaced by single settings_version schema marker"
+
+[[retired]]
+platform = "desktop"
+key = "overlay_opacity"
+replacement = "overlay_panel_opacity"
+reason = "Was a share of the panel's own 80 %; folded into the panel's real opacity"
+
+[[retired]]
+platform = "android"
+key = "checkbox_usb_forwarding"
+replacement = "checkbox_usb_auto_forwarding"
+in_android_retired_set = true
+reason = "The PC's Set up replaced the switch here; a switch that was off keeps marked devices here"
+
+[[retired]]
+platform = "desktop"
+key = "usb_forwarding"
+replacement = "usb_auto_forwarding"
+reason = "The PC's Set up replaced the switch here; a switch that was off keeps marked devices here"
+
+[[retired]]
+platform = "desktop"
+key = "steamos_dock_vrr_recovery"
+replacement = ""
+reason = "Reset of one Steam Deck dock before a stream removed; plugging the dock in again does the same"
+
+[[renamed]]
+platform = "android"
+old = "performance_overlay_opacity"
+new = "performance_overlay_panel_opacity"
+reason = "Was a share of the panel's own 80 %; converted, not copied (PreferenceMigrations.migrateKeyNames)"
+
+[[renamed]]
+platform = "android"
+old = "checkbox_auto_bitrate"
+new = "adaptive_bitrate"
+reason = "Lower bitrate when the network is busy, before folding into lower_bitrate"

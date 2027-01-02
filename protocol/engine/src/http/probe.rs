@@ -5,6 +5,7 @@ use super::{
     transport, xml,
 };
 pub use nightjar_policy::bitrate::{PROBE_FLOOR_KBPS, PROBE_START_SHARE, probe_start_kbps};
+#[cfg(not(target_arch = "wasm32"))]
 use socket2::{Domain, Protocol, Socket, Type};
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -487,6 +488,7 @@ fn set_recv_buffer_with(
     Some(low)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn open_probe_udp_socket() -> std::io::Result<(UdpSocket, bool)> {
     let (socket, dual) = match Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP)) {
         Ok(socket) if socket.set_only_v6(false).is_ok() => (socket, true),
@@ -505,6 +507,14 @@ fn open_probe_udp_socket() -> std::io::Result<(UdpSocket, bool)> {
     let socket: UdpSocket = socket.into();
     socket.set_read_timeout(Some(Duration::from_millis(100)))?;
     Ok((socket, dual))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn open_probe_udp_socket() -> std::io::Result<(UdpSocket, bool)> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "OS sockets are unavailable on wasm32",
+    ))
 }
 
 /// What [`crate::http::Client::probe_link`] asks for: the host's largest probe, so a fast link is past TCP's

@@ -51,8 +51,6 @@
     <string name="error_404">Không tìm thấy PC (404).\nHãy khởi động hoặc cập nhật ứng dụng stream của PC rồi thử lại.</string>
     <string name="title_decoding_error">Bộ giải mã video bị lỗi</string>
     <string name="message_decoding_error">Thiết bị này đã ngừng hiển thị video.</string>
-    <string name="title_decoding_reset">Đã đặt lại cài đặt video</string>
-    <string name="message_decoding_reset">Nightjar đã đặt lại cài đặt phát trực tiếp sau nhiều lần video bị lỗi.</string>
     <string name="error_usb_prohibited">Quản trị viên thiết bị đã chặn quyền truy cập USB.</string>
     <string name="unable_to_pin_shortcut">Trình khởi chạy của bạn không thể thêm lối tắt.</string>
     <string name="video_decoder_init_failed">Không thể bắt đầu phát video trên thiết bị này.</string>
@@ -505,12 +503,9 @@
     <string name="simple_screen_value">%1$d × %2$d ở %3$d Hz</string>
     <string name="title_simple_hdr">HDR</string>
     <string name="simple_hdr_auto">Tự động (đề xuất)</string>
-    <string name="title_simple_console">Chế độ console</string>
-    <string name="summary_simple_console">Mở thẳng vào trình khởi chạy trò chơi toàn màn hình thiết kế cho tay cầm và điều khiển từ xa. Tắt để bắt đầu ở danh sách PC.</string>
     <string name="simple_back_to_recommended">Đặt lại cài đặt stream</string>
     <string name="summary_simple_back_to_recommended">Khôi phục cài đặt video đề xuất. Chế độ console không thay đổi.</string>
     <string name="simple_profile_failed">Không thể đọc cài đặt đề xuất trên thiết bị này</string>
-    <string name="settings_section_simple">Đề xuất</string>
     <string name="settings_section_simple_summary">Độ mượt, hình ảnh, âm thanh và điều khiển</string>
     <string name="summary_simple_hdr">Bật vùng sáng rực rỡ và màu sắc phong phú hơn trên màn hình HDR. Tự động chỉ bật HDR khi màn hình, bộ giải mã và PC đều hỗ trợ.</string>
     <string name="home_setup_title">Mọi thứ đã sẵn sàng</string>
@@ -1030,6 +1025,7 @@
     <string name="ws_msg_browser_grant_issued">Mã cho trình duyệt đã sẵn sàng.</string>
     <string name="ws_msg_browser_grant_revoked">Đã ngừng truy cập qua trình duyệt.</string>
     <string name="ws_err_action_failed">Màn hình nền thứ hai không thể hoàn tất yêu cầu này.</string>
+    <string name="ws_err_timeout">PC không phản hồi kịp lúc.</string>
     <string name="ws_err_download_aborted">Quá trình tải xuống đã bị hủy trước khi lưu.</string>
     <string name="ws_err_download_fd_unavailable">Không mở được tệp đích để tải xuống.</string>
     <string name="ws_err_download_destination_unauthorized">Chưa chọn vị trí đích được cấp quyền cho tệp tải xuống.</string>
@@ -1236,4 +1232,66 @@
     <string name="ws_browser_time_hours_minutes">Truy cập qua trình duyệt · còn %1$d giờ %2$d phút</string>
     <string name="ws_browser_time_days">Truy cập qua trình duyệt · còn %1$d ngày</string>
     <string name="ws_browser_time_days_hours">Truy cập qua trình duyệt · còn %1$d ngày %2$d giờ</string>
+
+<string name="controller_mapping_capture">Gán một nút</string>
+    <string name="controller_mapping_press">Nhấn nút trên tay cầm để gán. Nhấn Quay lại để hủy.</string>
+
+<string name="stream_auto_bitrate_help">Điều chỉnh tốc độ bit theo kết nối của bạn.\nĐược lưu cho PC này; thay đổi thủ công sẽ tắt tính năng này.</string>
+    <string name="stream_pyrowave_bitrate_help">Tự động điều chỉnh PyroWave cho PC này.\nĐặt tốc độ bit thủ công sẽ tắt tính năng này.</string>
+    <string name="stream_auto_bitrate_failed">Tạm thời không cập nhật được tốc độ bit. Đang tự động thử lại.</string>
+    <string name="stream_auto_bitrate_unavailable">Chế độ “Tự động” đã tắt cho phiên phát này vì PC không báo tốc độ bit.</string>
+    <string name="stream_auto_bitrate_status">Tốc độ bit hiện tại: %1$.1f Mbps</string>
+    <string name="stream_bitrate_busy">PC đang bận. Hãy thử lại sau giây lát.</string>
+    <string name="stream_host_abr_failed">PC không thể tự động điều chỉnh tốc độ bit. %1$s</string>
+    <string name="title_thermal_protection">Chống quá nhiệt</string>
+    <string name="dialog_thermal_protection">Khi thiết bị nóng lên, Nightjar có thể giảm tốc độ bit, độ phân giải hoặc tốc độ khung hình.</string>
+    <string name="title_automatic_bitrate">Tự động chọn tốc độ bit</string>
+
+<string name="host_menu_connection_address">Địa chỉ kết nối</string>
+    <string name="host_address_automatic">Tự động</string>
+    <string name="host_address_unavailable">Không thể dùng địa chỉ này cho PC này. Hãy chọn địa chỉ khác hoặc chọn Tự động.</string>
+
+<string name="help_connect_title">Kết nối PC</string>
+    <string name="help_connect_body">Trên PC có trò chơi của bạn, hãy mở rubylight.de và cài đặt Rubylight. Miễn phí. Apollo, Sunshine và Vibepollo cũng dùng được.\n\nKết nối PC và thiết bị này với cùng một router, bằng cáp hoặc Wi-Fi. PC sẽ tự xuất hiện trong danh sách.\n\n<b>Không thấy PC?</b> Đừng dùng Wi-Fi khách và hãy tạm dừng VPN. Hoặc nhấn “Thêm PC” rồi nhập địa chỉ của PC mà Rubylight hiển thị trên PC. Nếu vẫn không kết nối được, hãy cho phép ứng dụng stream đi qua tường lửa của PC.</string>
+    <string name="help_connect_link">Hướng dẫn thiết lập</string>
+    <string name="help_pairing_title">Ghép đôi</string>
+    <string name="help_pairing_body">Nhấn vào PC và giữ mã PIN trên màn hình. Trên PC, hãy nhấp vào thông báo về thiết bị này và nhập mã PIN.\n\nKhông thấy thông báo? Trong Rubylight, hãy chọn “Thiết bị”. Với ứng dụng stream khác, hãy mở trang web của ứng dụng đó rồi chọn “PIN”.\n\nNếu PC có phân quyền theo từng thiết bị, hãy cho phép thiết bị này liệt kê và mở ứng dụng.</string>
+    <string name="help_pairing_link">Hướng dẫn ghép đôi</string>
+    <string name="help_controls_title">Điều khiển và Trung tâm điều khiển</string>
+    <string name="help_controls_body">Trong khi phát, nhấn Quay lại để mở menu điều khiển, âm thanh, tốc độ bit và “Rời đi”. Trên tay cầm, nhấn đồng thời Start, Back, LB và RB. Khi bạn chọn “Rời đi”, trò chơi vẫn chạy trên PC để bạn chơi tiếp sau, trừ khi bạn đã bật “Thoát trò chơi khi tôi rời stream” trong menu thư viện của trò chơi đó.\n\nĐể kiểm tra nút, cần analog và rung của tay cầm, hãy mở Cài đặt, Tay cầm, Kiểm tra tay cầm.\n\nTrong Cài đặt, Cảm ứng &amp; bàn phím, Chế độ cảm ứng, tùy chọn “Con trỏ cục bộ” vẽ con trỏ ngay trên thiết bị này, còn “Tắt cảm ứng” bỏ qua màn hình khi bạn chơi bằng tay cầm. Trong Trung tâm điều khiển, Đầu vào, mục “Nút điều khiển cho trò chơi này” đặt nút bàn phím, chuột và tay cầm, cần analog, cò và D-pad cho trò chơi đó. Để mang bố cục từ Artemis sang, hãy nhấn giữ trò chơi trong thư viện và chọn “Nhập điều khiển trò chơi”.\n\nĐể chỉ dùng thiết bị này làm tay cầm trên một PC không có chế độ Chỉ đầu vào riêng, hãy bật Cài đặt, Stream, “Chỉ đầu vào trên mọi PC”; PC khi đó vẫn gửi một stream video nhỏ không được hiển thị.</string>
+    <string name="help_controls_link">Hướng dẫn điều khiển</string>
+    <string name="help_problems_title">Khắc phục sự cố thường gặp</string>
+    <string name="help_problems_body"><b>Màn hình đen hoặc không có video:</b> hãy cho phép ứng dụng phát trong tường lửa của PC rồi thử lại. Nếu vẫn không được, hãy thử H.264 ở 720p, tắt HDR và nâng độ phân giải, rồi tăng từng cài đặt một.\n\n<b>Giật hình:</b> giảm tốc độ bit, nối PC bằng cáp mạng hoặc lại gần router hơn. Dùng Wi-Fi 5 hoặc 6 GHz thay vì 2,4 GHz. Nếu cứ vài phút lại giật, hãy mở “Vì sao stream bị giật?” trong Trung tâm điều khiển: mục này nhận ra nhịp quét Wi-Fi chạy nền.\n\n<b>Hình ảnh bị mờ:</b> tăng tốc độ bit. Nếu sau đó stream bị giật thì mạng đã tới giới hạn: hãy nối PC bằng cáp hoặc dùng Wi-Fi 5 hay 6 GHz.\n\n<b>Điều khiển bị trễ:</b> bật lớp phủ hiệu năng để xem độ trễ đến từ đâu.\n\n<b>Điều khiển chậm trên TV:</b> bật chế độ chơi game của TV. Nếu không, TV sẽ hiển thị mỗi hình trễ hơn.\n\n<b>Không có tiếng:</b> trong khi stream, mở Trung tâm điều khiển: trang đầu tiên cho biết có gì không ổn nếu PC hoặc thiết bị này biết. Nếu không có gì, hãy chọn Stereo, kiểm tra đầu ra âm thanh của PC rồi kết nối lại.\n\n<b>Tay cầm, bàn phím hoặc chuột không phản hồi:</b> trong khi stream, mở Trung tâm điều khiển: trang đầu tiên cho biết nếu PC bỏ qua thiết bị này hoặc trình điều khiển tay cầm của PC không hoạt động. Hãy kiểm tra cả xem “Tay cầm” có đang Tắt trong Cài đặt không.</string>
+    <string name="help_problems_link">Hướng dẫn khắc phục sự cố</string>
+    <string name="help_report_body">Chia sẻ nhật ký đã loại bỏ thông tin cá nhân. Không có gì được gửi cho đến khi bạn chọn ứng dụng để chia sẻ.</string>
+    <string name="help_report_link">Cần gửi kèm những gì</string>
+    <string name="tv_game_picture_mode">Để giảm tối đa độ trễ đầu vào, hãy đặt chế độ hình ảnh của TV thành Trò chơi.</string>
+
+<string name="help_profiles_title">Hồ sơ và cài đặt theo trò chơi</string>
+    <string name="help_profiles_body">Hồ sơ là các bộ cài đặt luồng có đặt tên (như Nhà 4K120 hoặc Khách sạn). Tạo trong Cài đặt › Hồ sơ và chọn thủ công hoặc tự động theo mạng. Thứ tự ưu tiên: game › PC › hồ sơ › cài đặt chính. Giới hạn tốc độ bit dữ liệu di động giới hạn tốc độ bit trên mạng di động.</string>
+    <string name="help_profiles_link">Hướng dẫn hồ sơ</string>
+
+<string name="screen_change_scaled">PC không thể chuyển sang kích thước của màn hình này nên hình ảnh được thu phóng cho vừa. Hãy chọn độ phân giải cố định để giữ một kích thước.</string>
+    <string name="resolution_foldable_help">“Kích thước màn hình” đi theo thiết bị gập: khi bạn mở hoặc gập thiết bị trong lúc stream, hình ảnh chuyển sang kích thước của màn hình kia, và màn hình ảo của PC cũng vậy nếu PC hỗ trợ. Độ phân giải cố định giữ một kích thước, kể cả khi chỉ đặt cho PC này.</string>
+
+<string name="video_scaling_title">Tỷ lệ video</string>
+    <string-array name="video_scaling_modes">
+        <item>Vừa màn hình</item>
+        <item>Lấp đầy (cắt)</item>
+        <item>Kéo giãn</item>
+        <item>Điểm ảnh 1:1</item>
+        <item>Vừa vùng an toàn</item>
+    </string-array>
+    <string name="video_scaling_help">Vừa màn hình: hiển thị toàn bộ hình ảnh, có viền đen nếu khác tỷ lệ.\nLấp đầy (cắt): lấp đầy màn hình mà không méo hình, cắt phần thừa.\nKéo giãn: kéo giãn để lấp đầy màn hình.\nĐiểm ảnh 1:1: hiển thị đúng điểm ảnh gốc của stream (có viền nếu nhỏ hơn, bị cắt nếu lớn hơn).\nVừa vùng an toàn: như Vừa màn hình, nhưng tránh vùng khuyết camera và góc bo tròn.\n\nVị trí hình căn Vừa màn hình hoặc 1:1 lên trên cùng. Chụm hai ngón để thu phóng hoạt động ở mọi chế độ.</string>
+    <string name="title_video_alignment">Vị trí video</string>
+    <string name="summary_video_alignment">Đặt video “Vừa màn hình” hoặc 1:1 ở giữa hoặc sát cạnh trên màn hình.</string>
+    <string-array name="video_alignment_names">
+        <item>Giữa</item>
+        <item>Trên cùng</item>
+    </string-array>
+    <string name="picture_position_title">Vị trí hình</string>
+    <string name="picture_position_horizontal">Trái / phải</string>
+    <string name="picture_position_vertical">Lên / xuống</string>
+    <string name="picture_position_center">Giữa</string>
+    <string name="summary_picture_position">Dịch video để tránh vùng khuyết camera hoặc cạnh cong (lưu riêng cho từng màn hình). Để ở giữa trừ khi một phần hình bị che.</string>
 </resources>

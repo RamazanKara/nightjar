@@ -17,4 +17,10 @@
     <string name="pc_keyboard_navigation_title">Mostrar teclas de navegación y flechas</string>
     <string name="pc_keyboard_navigation_summary">Flechas, Inicio, Fin, Re Pág, Av Pág y Supr en el teclado de PC en pantalla. Al desactivarlo, las demás teclas son más grandes.</string>
     <string name="pc_keyboard_keys">Teclas</string>
+
+<string name="keyboard_task_manager">Administrador de tareas</string>
+    <string name="keyboard_switch_window">Cambiar de ventana</string>
+    <string name="keyboard_close_window">Cerrar ventana</string>
+    <string name="keyboard_record_that">Grabar eso</string>
+    <string name="keyboard_security_screen">Pantalla de seguridad</string>
 </resources>

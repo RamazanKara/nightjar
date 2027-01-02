@@ -44,4 +44,27 @@
     <string name="library_import_controls_title">Controls for %1$s</string>
     <string name="library_import_controls_replace">Replace this game’s on-screen controls on this PC?</string>
     <string name="library_import_controls_error">The file could not be read.</string>
+
+<string name="touch_gyro">Gyro aiming</string>
+    <string name="touch_gyro_off">Off</string>
+    <string name="touch_gyro_always">Always while playing</string>
+    <string name="touch_gyro_hold">While a selected button is held or toggled on</string>
+    <string name="touch_gyro_move">Move gyro aiming to this zone?</string>
+    <string name="touch_gyro_add">Add a custom button first.</string>
+    <string name="touch_gyro_sensitivity">Gyro sensitivity</string>
+    <string name="touch_gyro_accel">Gyro acceleration</string>
+    <string name="touch_gyro_forwarded">Gyro aiming paused. The device gyro is already in use for controller motion.</string>
+    <string name="touch_gyro_unavailable">This device doesn’t have a working gyroscope for aiming.</string>
+
+<string name="touch_presets_export">Export saved touch presets</string>
+    <string name="touch_presets_import">Import touch presets</string>
+    <string name="touch_presets_preview">Presets to add: %1$d. Matching names get a number. Existing layouts stay unchanged.</string>
+    <string name="touch_presets_added">Touch presets added</string>
+    <string name="touch_presets_invalid">The preset data is invalid, unsupported or too large.</string>
+    <string name="touch_presets_failed">Could not save the presets. Check your saved presets and free space before trying again.</string>
+    <string name="touch_presets_missing">A button switches to a missing preset (%1$s). Restore it or edit the button on the source device.</string>
+
+<string name="touch_presets_send_pc">Send touch presets to PC</string>
+    <string name="touch_presets_from_pc">Import touch presets from PC</string>
+    <string name="touch_presets_none_pc">No .njpresets files in the PC’s transfer folder.</string>
 </resources>

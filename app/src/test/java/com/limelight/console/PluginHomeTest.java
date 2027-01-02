@@ -197,19 +197,27 @@ public class PluginHomeTest extends PluginHomeCase {
                 String first = title(home);
                 int high = stage(home).getHeight();
                 java.util.Set<String> names = new java.util.HashSet<>();
+                String before = title(home);
+                long moved = android.os.SystemClock.uptimeMillis();
                 assertTrue(at, firstCard(home).requestFocus());
                 for (int n = 0; n < 5; n++) {
-                    String before = title(home), name = named(root(home).findFocus());
+                    String name = named(root(home).findFocus());
                     shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(60));
-                    assertEquals(at + " not at once", before, title(home));
+                    // A picture that arrives fades in, and its frames move this clock on: the rest may be over already, but never sooner.
+                    if (!before.equals(title(home)))
+                        assertTrue(at + " not at once", android.os.SystemClock.uptimeMillis() - moved >= HomeAmbience.REST_MS);
                     shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));
                     lay(home);
                     assertEquals(at + " game " + n, turns ? name : first, title(home));
                     assertEquals(at + " as high with " + name, high, stage(home).getHeight());
                     names.add(name);
+                    before = title(home);
+                    moved = android.os.SystemClock.uptimeMillis();
                     press(home, android.view.KeyEvent.KEYCODE_DPAD_RIGHT);
                 }
                 assertTrue(at + " " + names, names.size() >= 4);
+                // The last press still has its rest ahead: without it the next lines would see the game change.
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(2 * HomeAmbience.REST_MS));
                 // A new read of the PCs, or the page after a turn of the screen, keeps the game.
                 String now = title(home);
                 showHosts(home, 14, NativeApiFixtures.nativeHost("tower", "Tower", true));

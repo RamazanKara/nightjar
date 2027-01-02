@@ -6,7 +6,6 @@
     <string name="plugin_own">Звичайний вигляд Nightjar</string>
     <string name="plugin_own_summary">Так виглядає Nightjar під час першого запуску.</string>
     <string name="plugin_active">Увімкнено</string>
-    <string name="plugin_new">Новинка</string>
     <string name="plugin_needs">Потрібна новіша версія Nightjar</string>
     <string name="plugin_try">Спробувати</string>
     <string name="plugin_use">Увімкнути %1$s</string>
@@ -40,7 +39,6 @@
     <string name="plugin_dark">%1$s завжди використовує темні кольори.</string>
     <string name="plugin_android">Для плагінів потрібен Android 11 або новіший.</string>
     <string name="plugin_invalid">Nightjar не може прочитати цей плагін.</string>
-    <string name="plugin_too_large">Розмір плагіна не може перевищувати 16 КБ.</string>
     <string name="plugin_correction">Для кращого контрасту колір %1$s змінено з %2$s на %3$s.</string>
     <string name="plugin_alike">Схожі ігри у вашій бібліотеці</string>
     <string name="plugin_yours">Ваші ігри</string>

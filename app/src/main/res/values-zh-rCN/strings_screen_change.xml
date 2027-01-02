@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="screen_change_scaled">电脑无法切换到此屏幕的尺寸，因此画面已缩放以适应屏幕。如需保持同一尺寸，请选择固定分辨率。</string>
-    <string name="resolution_foldable_help">“屏幕尺寸”会跟随折叠设备：在串流中展开或合上设备时，画面会采用另一块屏幕的尺寸；如果电脑支持，电脑的虚拟显示器也会随之改变。固定分辨率会保持同一尺寸，仅为这台电脑设置时也是如此。</string>
-</resources>

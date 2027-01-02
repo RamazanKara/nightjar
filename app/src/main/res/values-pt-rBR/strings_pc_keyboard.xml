@@ -17,4 +17,10 @@
     <string name="pc_keyboard_navigation_title">Mostrar teclas de navegação e setas</string>
     <string name="pc_keyboard_navigation_summary">Setas, Home, End, Page Up, Page Down e Delete no teclado de PC na tela. Ao desativar, as outras teclas ficam maiores.</string>
     <string name="pc_keyboard_keys">Teclas</string>
+
+<string name="keyboard_task_manager">Gerenciador de Tarefas</string>
+    <string name="keyboard_switch_window">Alternar janela</string>
+    <string name="keyboard_close_window">Fechar janela</string>
+    <string name="keyboard_record_that">Gravar isso</string>
+    <string name="keyboard_security_screen">Tela de segurança</string>
 </resources>

@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="add_pc_address_error">Nhập địa chỉ IP hoặc tên PC, có thể kèm cổng (ví dụ: 192.168.1.10:47989).</string>
-    <string name="add_pc_connecting">Đang kết nối…</string>
-    <string name="add_pc_service_unavailable">Nightjar không thể bắt đầu tìm PC.</string>
-    <string name="sheet_close">Đóng menu</string>
-    <string name="add_pc_port_error">Dùng cổng từ 1 đến 65535 hoặc bỏ phần cổng để dùng cổng mặc định.</string>
-</resources>

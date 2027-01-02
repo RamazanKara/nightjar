@@ -48,4 +48,27 @@
     <string name="library_import_controls_title">Управление для %1$s</string>
     <string name="library_import_controls_replace">Заменить экранное управление этой игры на этом ПК?</string>
     <string name="library_import_controls_error">Не удалось прочитать файл.</string>
+
+<string name="touch_gyro">Прицеливание гироскопом</string>
+    <string name="touch_gyro_off">Выкл.</string>
+    <string name="touch_gyro_always">Всегда во время игры</string>
+    <string name="touch_gyro_hold">Пока любая выбранная кнопка удерживается или включена</string>
+    <string name="touch_gyro_move">Перенести прицеливание гироскопом в эту зону?</string>
+    <string name="touch_gyro_add">Сначала добавьте свою кнопку.</string>
+    <string name="touch_gyro_sensitivity">Чувствительность гироскопа</string>
+    <string name="touch_gyro_accel">Ускорение гироскопа</string>
+    <string name="touch_gyro_forwarded">Прицеливание приостановлено. Гироскоп устройства уже используется для отслеживания движений контроллера.</string>
+    <string name="touch_gyro_unavailable">На устройстве нет исправного гироскопа для прицеливания.</string>
+
+<string name="touch_presets_export">Экспорт сохранённых наборов сенсорного управления</string>
+    <string name="touch_presets_import">Импорт наборов сенсорного управления</string>
+    <string name="touch_presets_preview">Будет добавлено наборов: %1$d. К совпадающим именам добавится номер. Текущие раскладки не изменятся.</string>
+    <string name="touch_presets_added">Наборы сенсорного управления добавлены</string>
+    <string name="touch_presets_invalid">Данные наборов неверны, не поддерживаются или слишком велики.</string>
+    <string name="touch_presets_failed">Не удалось сохранить наборы. Перед повторной попыткой проверьте сохранённые наборы и свободное место.</string>
+    <string name="touch_presets_missing">Кнопка переключает на отсутствующий набор (%1$s). Восстановите его или измените кнопку на исходном устройстве.</string>
+
+<string name="touch_presets_send_pc">Отправить наборы сенсорного управления на ПК</string>
+    <string name="touch_presets_from_pc">Импортировать наборы сенсорного управления с ПК</string>
+    <string name="touch_presets_none_pc">В папке передачи на ПК нет файлов .njpresets.</string>
 </resources>

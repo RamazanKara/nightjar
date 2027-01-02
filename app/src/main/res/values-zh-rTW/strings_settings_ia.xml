@@ -24,4 +24,39 @@
     <string name="resolution_screen_cutout_portrait">螢幕大小，直向，避開相機挖孔 (%1$s)</string>
     <string name="fps_screen">螢幕更新率 (%1$d fps)</string>
     <string name="resolution_screen_percent">螢幕大小的 %1$s (%2$s)</string>
+
+<string name="settings_scope_all">所有電腦和遊戲</string>
+    <string name="settings_scope_title">設定適用於</string>
+
+<string name="settings_search_results">搜尋結果</string>
+    <string name="settings_back_to_search">返回搜尋結果</string>
+    <string name="settings_back_to_overview">返回設定</string>
+    <string name="settings_search_empty_help">請嘗試較短的字詞，例如解析度、音訊或控制器。</string>
+    <string name="settings_search_breadcrumb">%1$s · %2$s</string>
+    <plurals name="settings_search_count">
+        <item quantity="other">找到 %d 項設定</item>
+    </plurals>
+    <string name="settings_profile_saved_context">儲存後，變更會套用到這部電腦。</string>
+    <string name="settings_profile_unsaved_context">這部電腦有未儲存的變更</string>
+    <string name="settings_profile_reset_message">使用所有電腦的預設值。儲存後即可將這項變更套用到這部電腦。</string>
+    <string name="settings_profile_display_immediate">顯示模式會在其對話方塊中另外儲存。</string>
+    <string name="settings_search_also">也稱：%1$s</string>
+
+<string name="fps_show_supported">僅顯示支援的影格率</string>
+    <string name="title_adaptive_quality_setting">自適應畫質</string>
+    <string name="summary_adaptive_quality_setting">網路或裝置不堪負荷時降低解析度或影格率，連線改善後再還原。需要電腦支援。</string>
+    <string name="settings_category_compatibility">相容性</string>
+    <string name="theme_high_contrast_note">「高對比」會讓應用程式維持黑色</string>
+    <string name="title_performance_overlay">效能覆蓋層</string>
+    <string name="overlay_off">關閉</string>
+    <string name="title_theme">主題</string>
+    <string name="theme_system">跟隨系統</string>
+    <string name="theme_system_tv">跟隨系統（電視上為深色）</string>
+    <string name="theme_dark">深色</string>
+    <string name="theme_light">淺色</string>
+    <string name="theme_light_tv">淺色（電視上為深色）</string>
+
+<string name="settings_more">更多設定</string>
+    <string name="settings_more_count">更多%1$s設定（%2$d）</string>
+    <string name="settings_fewer">收起%1$s設定</string>
 </resources>

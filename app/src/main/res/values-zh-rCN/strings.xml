@@ -51,8 +51,6 @@
     <string name="error_404">未找到电脑 (404)。\n请启动或更新其串流应用，然后重试。</string>
     <string name="title_decoding_error">视频解码器崩溃</string>
     <string name="message_decoding_error">此设备已停止显示画面。</string>
-    <string name="title_decoding_reset">视频设置已重置</string>
-    <string name="message_decoding_reset">视频多次出错，Nightjar 已重置串流设置。</string>
     <string name="error_usb_prohibited">你的设备管理员已阻止 USB 访问。</string>
     <string name="unable_to_pin_shortcut">你的启动器无法添加快捷方式。</string>
     <string name="video_decoder_init_failed">此设备无法开始播放视频。</string>
@@ -505,12 +503,9 @@
     <string name="simple_screen_value">%1$d × %2$d，%3$d Hz</string>
     <string name="title_simple_hdr">HDR</string>
     <string name="simple_hdr_auto">自动（推荐）</string>
-    <string name="title_simple_console">主机模式</string>
-    <string name="summary_simple_console">启动后直接进入专为手柄和遥控器设计的全屏游戏启动器。关闭则启动时显示电脑列表。</string>
     <string name="simple_back_to_recommended">重置串流设置</string>
     <string name="summary_simple_back_to_recommended">恢复推荐的视频设置。主机模式保持不变。</string>
     <string name="simple_profile_failed">无法在此设备上读取推荐设置</string>
-    <string name="settings_section_simple">推荐</string>
     <string name="settings_section_simple_summary">流畅度、画面、声音和操控</string>
     <string name="summary_simple_hdr">在 HDR 显示器上呈现更明亮的高光和更丰富的色彩。自动仅在屏幕、解码器和电脑全部支持时启用 HDR。</string>
     <string name="home_setup_title">一切就绪</string>
@@ -1030,6 +1025,7 @@
     <string name="ws_msg_browser_grant_issued">浏览器代码已就绪。</string>
     <string name="ws_msg_browser_grant_revoked">浏览器访问已结束。</string>
     <string name="ws_err_action_failed">“第二个桌面”无法完成此请求。</string>
+    <string name="ws_err_timeout">电脑未及时响应。</string>
     <string name="ws_err_download_aborted">下载在保存前已取消。</string>
     <string name="ws_err_download_fd_unavailable">无法获取已验证的原生下载句柄。</string>
     <string name="ws_err_download_destination_unauthorized">未为下载的文件选择已授权的目标位置。</string>
@@ -1236,4 +1232,66 @@
     <string name="ws_browser_time_hours_minutes">浏览器访问 · 剩余 %1$d 小时 %2$d 分钟</string>
     <string name="ws_browser_time_days">浏览器访问 · 剩余 %1$d 天</string>
     <string name="ws_browser_time_days_hours">浏览器访问 · 剩余 %1$d 天 %2$d 小时</string>
+
+<string name="controller_mapping_capture">映射按键</string>
+    <string name="controller_mapping_press">按下要映射的手柄按键。按“返回”可取消。</string>
+
+<string name="stream_auto_bitrate_help">根据你的网络连接调整码率。\n按此电脑保存；手动更改会将其关闭。</string>
+    <string name="stream_pyrowave_bitrate_help">为此电脑自动调整 PyroWave。\n手动设置码率会将其关闭。</string>
+    <string name="stream_auto_bitrate_failed">码率暂时更新失败。正在自动重试。</string>
+    <string name="stream_auto_bitrate_unavailable">电脑未报告码率，本次串流已关闭“自动”模式。</string>
+    <string name="stream_auto_bitrate_status">当前码率：%1$.1f Mbps</string>
+    <string name="stream_bitrate_busy">电脑繁忙。请稍后重试。</string>
+    <string name="stream_host_abr_failed">电脑无法自动调整码率。%1$s</string>
+    <string name="title_thermal_protection">过热保护</string>
+    <string name="dialog_thermal_protection">设备发热时，Nightjar 可降低码率、分辨率或帧率。</string>
+    <string name="title_automatic_bitrate">自动选择码率</string>
+
+<string name="host_menu_connection_address">连接地址</string>
+    <string name="host_address_automatic">自动</string>
+    <string name="host_address_unavailable">此电脑无法使用该地址。请选择其他地址或选择“自动”。</string>
+
+<string name="help_connect_title">连接电脑</string>
+    <string name="help_connect_body">在装有游戏的电脑上打开 rubylight.de，安装免费的 Rubylight。也可以使用 Apollo、Sunshine 或 Vibepollo。\n\n用网线或 Wi-Fi 将电脑和此设备连接到同一个路由器。电脑会自动出现在列表中。\n\n<b>没有看到电脑？</b>不要使用访客 Wi-Fi，并暂停 VPN。也可以点按“添加电脑”，输入电脑上 Rubylight 显示的地址。如果仍然无法连接，请在电脑的防火墙中允许该串流应用。</string>
+    <string name="help_connect_link">设置指南</string>
+    <string name="help_pairing_title">配对</string>
+    <string name="help_pairing_body">点按电脑，并让 PIN 码保持显示在屏幕上。在电脑上点击有关此设备的消息，然后输入 PIN 码。\n\n没有消息？在 Rubylight 中选择“设备”。如果使用其他串流应用，请打开它的网页，选择“PIN”。\n\n如果电脑支持按设备设置权限，请允许此设备列出和启动应用。</string>
+    <string name="help_pairing_link">配对指南</string>
+    <string name="help_controls_title">控制方式和控制中心</string>
+    <string name="help_controls_body">串流期间，按“返回”打开菜单，可调整控制、声音和码率，或选择“离开”。使用手柄时，同时按下 Start、Back、LB 和 RB。选择“离开”后游戏仍会在电脑上运行，你可以稍后继续，除非你在该游戏的游戏库菜单中开启了“离开串流时退出游戏”。\n\n要检查手柄的按键、摇杆和振动，请依次打开“设置”、“手柄”、“手柄测试”。\n\n在“设置”、“触控和键盘”、“触控模式”中，“本地光标”会在此设备上绘制指针，“关闭触控”会在你使用手柄游玩时忽略屏幕触摸。在控制中心的“输入”中，“此游戏的控件”可为该游戏放置键盘、鼠标和手柄按键、摇杆、扳机和方向键。要沿用 Artemis 的布局，请在游戏库中长按该游戏并选择“导入游戏控件”。\n\n如果电脑本身不支持“仅输入”模式，而你想把此设备只当作手柄使用，请打开“设置”、“串流”、“在任意电脑上仅输入”；电脑仍会发送一个不显示的小视频流。</string>
+    <string name="help_controls_link">控制指南</string>
+    <string name="help_problems_title">解决常见问题</string>
+    <string name="help_problems_body"><b>黑屏或没有视频：</b>请在电脑的防火墙中允许串流应用，然后重试。如果仍然不行，请尝试 720p 的 H.264，并关闭 HDR 和画面放大，然后一次只调高一项设置。\n\n<b>卡顿：</b>请降低码率、用网线连接电脑，或靠近路由器。请使用 5 或 6 GHz Wi-Fi，而不是 2.4 GHz。如果每隔几分钟卡顿一次，请在控制中心中打开“串流为什么会卡顿？”：它能识别后台 Wi-Fi 扫描的节奏。\n\n<b>画面模糊：</b>请提高码率。如果串流因此卡顿，说明网络无法承载更高的码率：请用网线连接电脑，或使用 5 或 6 GHz Wi-Fi。\n\n<b>输入延迟：</b>请开启性能叠加层查看延迟来源。\n\n<b>电视上操作有延迟：</b>请开启电视的游戏模式。否则电视显示每个画面都会更晚。\n\n<b>没有声音：</b>请在串流期间打开控制中心：如果电脑或此设备知道原因，第一页会显示出来。如果没有显示，请选择“立体声”，检查电脑的音频输出，然后重新连接。\n\n<b>手柄、键盘或鼠标没有反应：</b>请在串流期间打开控制中心：如果电脑忽略了此设备，或没有正常工作的手柄驱动程序，第一页会显示出来。另请检查设置中的“手柄”是否已关闭。</string>
+    <string name="help_problems_link">故障排除指南</string>
+    <string name="help_report_body">分享已移除个人信息的日志。在你选择用于分享的应用之前，不会发送任何内容。</string>
+    <string name="help_report_link">应包含的内容</string>
+    <string name="tv_game_picture_mode">要尽量降低输入延迟，请将电视的图像模式设为“游戏”。</string>
+
+<string name="help_profiles_title">配置与游戏设置</string>
+    <string name="help_profiles_body">配置是一组命名的串流设置（如“家里 4K120”或“酒店”）。在“设置 › 配置”中创建，可手动选择或按网络自动切换。优先级：游戏 › 电脑 › 配置 › 主设置。“移动数据码率上限”会限制移动数据下的码率。</string>
+    <string name="help_profiles_link">配置指南</string>
+
+<string name="screen_change_scaled">电脑无法切换到此屏幕的尺寸，因此画面已缩放以适应屏幕。如需保持同一尺寸，请选择固定分辨率。</string>
+    <string name="resolution_foldable_help">“屏幕尺寸”会跟随折叠设备：在串流中展开或合上设备时，画面会采用另一块屏幕的尺寸；如果电脑支持，电脑的虚拟显示器也会随之改变。固定分辨率会保持同一尺寸，仅为这台电脑设置时也是如此。</string>
+
+<string name="video_scaling_title">视频缩放</string>
+    <string-array name="video_scaling_modes">
+        <item>适应屏幕</item>
+        <item>填充（裁剪）</item>
+        <item>拉伸</item>
+        <item>1:1 像素</item>
+        <item>安全区域适应</item>
+    </string-array>
+    <string name="video_scaling_help">适应屏幕：完整显示画面，比例不同时留黑边。\n填充（裁剪）：不变形填满屏幕，裁剪超出部分。\n拉伸：通过拉伸填满屏幕。\n1:1 像素：按串流原生像素显示（较小留边，较大裁剪）。\n安全区域适应：与“适应屏幕”类似，但避开摄像头挖孔和圆角。\n\n“视频位置”可将“适应屏幕”或“1:1 像素”的画面与屏幕顶部对齐。所有模式均支持双指缩放。</string>
+    <string name="title_video_alignment">视频位置</string>
+    <string name="summary_video_alignment">将适应或 1:1 画面居中显示，或与屏幕顶部对齐。</string>
+    <string-array name="video_alignment_names">
+        <item>居中</item>
+        <item>顶部</item>
+    </string-array>
+    <string name="picture_position_title">画面位置调整</string>
+    <string name="picture_position_horizontal">左 / 右</string>
+    <string name="picture_position_vertical">上 / 下</string>
+    <string name="picture_position_center">居中</string>
+    <string name="summary_picture_position">微移画面以避开摄像头挖孔或曲面边缘（按屏幕单独保存）。除非画面被裁切，否则保持居中。</string>
 </resources>

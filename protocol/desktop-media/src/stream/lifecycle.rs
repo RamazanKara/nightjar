@@ -367,6 +367,16 @@ impl Streaming {
             session,
             mobile: {
                 let mut m = super::mobile_runtime::MobileRuntime::new();
+                if cfg!(target_os = "ios")
+                    && let Some(panel) = settings.shortcut_panel.as_deref()
+                    && panel.needs_runtime()
+                {
+                    m.shortcuts = Some(Box::new(super::shortcut_panel::Shortcuts::new(
+                        panel.clone(),
+                        settings.touch_mode,
+                    )));
+                    crate::ios_bridge::track_shortcut_contacts(panel.enabled());
+                }
                 m.pcm_ring = Arc::clone(&connecting.shared.audio_haptics_ring);
                 connecting
                     .shared
@@ -692,6 +702,7 @@ impl Streaming {
         });
         self.microphone = None;
         watch.next("letting go of keys, controllers and the pointer");
+        crate::ios_bridge::track_shortcut_contacts(false);
         self.stop_host_abr();
         if let Some(client) = &*lock(&self.shared.host_client) {
             client.cancel_pending_requests();
@@ -900,12 +911,9 @@ impl Streaming {
                 mic.note_audio_devices_changed();
             }
         }
-        let pencil_taps = crate::ios_bridge::take_pencil_taps();
-        for _ in 0..pencil_taps {
-            self.mobile
-                .pending_gestures
-                .push(nightjar_policy::touch_modes::FingerTapAction::RightClick);
-        }
+        // SAFETY: `window` is the live stream window on the main thread.
+        let renderer = unsafe { SDL_GetRenderer(window) };
+        self.tick_shortcuts(now_ms, window, renderer);
         let (mut win_w, mut win_h) = (0, 0);
         // SAFETY: `window` is the live stream window on the main thread.
         unsafe { SDL_GetWindowSize(window, &mut win_w, &mut win_h) };

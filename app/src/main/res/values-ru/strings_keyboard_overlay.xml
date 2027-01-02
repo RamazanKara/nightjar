@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="keyboard_task_manager">Диспетчер задач</string>
-    <string name="keyboard_switch_window">Переключить окно</string>
-    <string name="keyboard_close_window">Закрыть окно</string>
-    <string name="keyboard_record_that">Записать это</string>
-    <string name="keyboard_security_screen">Экран безопасности</string>
-</resources>

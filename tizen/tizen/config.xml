@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Samsung Tizen TV widget manifest for Nightjar (2021-2026 TVs, Tizen 6.0+ / Chromium M76+).
+  `tools/build.mjs` stamps `version` (strictly numeric x.y.z as Tizen requires).
+
+  Minimum version is 6.0 because Rust's prebuilt `wasm32-wasip1` standard library emits
+  WebAssembly sign-ext / bulk-memory / trunc-sat opcodes (Chromium M74/M75+); 2020
+  Tizen 5.5 (M69) sets are refused cleanly by Tizen and by an in-app compatibility check
+  (see `client/tizen/app/tizen-tv-quirks.js` Q2).
+
+  WARNING: `package` (`ntjrTizen0`) and `id` (`ntjrTizen0.Nightjar`) must stay
+  fixed once released publicly: Tizen treats a different package id as a separate app.
+
+  Do NOT add `<tizen:allow-navigation>`: on Tizen it enables a strict CSP that
+  blocks inline styles. Forced Game Mode metadata is intentionally omitted to avoid
+  frame-1 freezes on Tizen 9.0/10.0 sets; delay mode is a plain-words in-app setting.
+  Every privilege below is public tier (no Partner certificate required to sign).
+-->
+<widget xmlns="http://www.w3.org/ns/widgets"
+        xmlns:tizen="http://tizen.org/ns/widgets"
+        id="https://github.com/RamazanKara/Rubylight"
+        version="0.1.0"
+        viewmodes="maximized">
+  <tizen:application id="ntjrTizen0.Nightjar" package="ntjrTizen0" required_version="6.0"/>
+  <tizen:profile name="tv-samsung"/>
+  <content src="index.html"/>
+  <icon src="icon.png"/>
+  <name>Nightjar</name>
+  <access origin="*" subdomains="true"/>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+  <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+  <tizen:privilege name="http://developer.samsung.com/privilege/productinfo"/>
+  <tizen:setting screen-orientation="landscape"
+                 context-menu="disable"
+                 background-support="disable"
+                 hwkey-event="enable"/>
+  <tizen:metadata key="http://tizen.org/metadata/app_ui_type/base_screen_resolution" value="extensive"/>
+</widget>

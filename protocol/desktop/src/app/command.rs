@@ -631,8 +631,10 @@ impl App {
                             .kind(&self.launcher.profiles.home_wifi),
                     ),
                 );
-                let (_, _, fps, bitrate) =
-                    stream::stream_mode(&settings, stream_display_of(self.window));
+                let (_, _, fps, bitrate) = stream::stream_mode(
+                    &settings,
+                    stream_display_of(self.window, settings.stream_orientation),
+                );
                 self.network_test = Some(network_test::Test::start(
                     id,
                     client,
@@ -718,6 +720,44 @@ impl App {
                         .message(tr("Could not save shortcuts"), e.to_string());
                 }
             }
+            #[cfg(target_os = "ios")]
+            Command::ImportShortcutLayout(done) => {
+                let wake = self.waker.clone();
+                crate::ios_bridge::pick_files(
+                    Some(c"json"),
+                    false,
+                    Box::new(move |picked| {
+                        use std::io::Read;
+                        let result = picked.map_err(|_| ()).and_then(|files| {
+                            let Some(path) = files.first() else {
+                                return Ok(None);
+                            };
+                            let mut text = String::new();
+                            std::fs::File::open(path)
+                                .map_err(|_| ())?
+                                .take((nightjar_policy::shortcuts::MAX_BYTES + 1) as u64)
+                                .read_to_string(&mut text)
+                                .map_err(|_| ())?;
+                            let name = path
+                                .file_stem()
+                                .and_then(|v| v.to_str())
+                                .unwrap_or_default();
+                            nightjar_policy::shortcut_panel::Layout::parse(&text, name)
+                                .map(Some)
+                                .ok_or(())
+                        });
+                        let _ = done.send(result);
+                        wake();
+                    }),
+                );
+            }
+            #[cfg(target_os = "ios")]
+            Command::ExportShortcutLayout(text) => match sdl::share_shortcut_layout(&text) {
+                Ok(()) => self.launcher.toast(tr("Shortcuts exported")),
+                Err(e) => self
+                    .launcher
+                    .message(tr("Could not export shortcuts"), e.to_string()),
+            },
             Command::ImportShortcuts | Command::ExportShortcuts => {
                 if self.shortcut_file.is_none() {
                     let export = matches!(command, Command::ExportShortcuts);
@@ -1259,6 +1299,11 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                 if let Err(e) = self.store.save_settings(&self.launcher.settings) {
                     eprintln!("nightjar: saving settings failed: {e}");
                     self.save_failed();
+                }
+                #[cfg(target_os = "ios")]
+                {
+                    self.launcher.display =
+                        stream_display_of(self.window, self.launcher.settings.stream_orientation);
                 }
                 // A changed Window or Windowed launcher setting updates the launcher window once
                 // nothing streams; a stream's own mode applies when it ends (app/session.rs).

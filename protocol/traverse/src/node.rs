@@ -151,6 +151,7 @@ pub(crate) fn bind_media_udp(address: SocketAddr) -> io::Result<UdpSocket> {
     bind_udp_sized(address, MEDIA_RECEIVE_BUFFER)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn bind_udp_sized(address: SocketAddr, receive_buffer: usize) -> io::Result<UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
     let socket = Socket::new(
@@ -180,6 +181,14 @@ fn bind_udp_sized(address: SocketAddr, receive_buffer: usize) -> io::Result<UdpS
     );
     socket.bind(&address.into())?;
     Ok(socket.into())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn bind_udp_sized(_address: SocketAddr, _receive_buffer: usize) -> io::Result<UdpSocket> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "OS sockets are unavailable on wasm32",
+    ))
 }
 
 /// Raises the calling thread to `THREAD_PRIORITY_ABOVE_NORMAL`: the node's receive loop and
@@ -289,11 +298,14 @@ impl Node {
         socket.set_nonblocking(true)?;
         let local = socket.local_addr()?;
         let ipv6 = local.is_ipv6();
+        #[cfg(not(target_arch = "wasm32"))]
         let dual_stack = ipv6
             && local.ip().is_unspecified()
             && socket2::SockRef::from(&socket)
                 .only_v6()
                 .is_ok_and(|only| !only);
+        #[cfg(target_arch = "wasm32")]
+        let dual_stack = false;
         #[cfg(test)]
         let net = crate::dht_sim::Net::of(&bootstrap);
         let shared = Arc::new(Shared {

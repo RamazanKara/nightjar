@@ -79,8 +79,6 @@
     <string name="error_404">PC not found (404).\nStart or update its streaming app, then retry.</string>
     <string name="title_decoding_error">Video decoder crashed</string>
     <string name="message_decoding_error">Video stopped on this device.</string>
-    <string name="title_decoding_reset">Video settings reset</string>
-    <string name="message_decoding_reset">Nightjar reset stream settings after repeated video failures.</string>
     <string name="error_usb_prohibited">Your device administrator has blocked USB access.</string>
     <string name="unable_to_pin_shortcut">Your launcher cannot add shortcuts.</string>
     <string name="video_decoder_init_failed">Video could not start on this device.</string>
@@ -1103,6 +1101,7 @@
     <string name="ws_msg_browser_grant_issued">Browser code ready.</string>
     <string name="ws_msg_browser_grant_revoked">Browser access ended.</string>
     <string name="ws_err_action_failed">The second desktop couldn’t complete that request.</string>
+    <string name="ws_err_timeout">The PC did not answer in time.</string>
     <string name="ws_err_download_aborted">Download was cancelled before saving.</string>
     <string name="ws_err_download_fd_unavailable">Verified native download handle was unavailable.</string>
     <string name="ws_err_download_destination_unauthorized">No authorized destination was selected for the downloaded file.</string>
@@ -1301,4 +1300,71 @@
     <string name="ws_browser_time_hours_minutes">Browser access · %1$d h %2$d min left</string>
     <string name="ws_browser_time_days">Browser access · %1$d d left</string>
     <string name="ws_browser_time_days_hours">Browser access · %1$d d %2$d h left</string>
+
+<string name="controller_mapping_capture">Map a button</string>
+    <string name="controller_mapping_press">Press the controller button to map. Back cancels.</string>
+
+<string name="stream_auto_bitrate_help">Adjust bitrate to your connection.\nSaved for this PC; manual changes turn it off.</string>
+    <string name="stream_pyrowave_bitrate_help">Auto-adjust PyroWave for this PC.\nManual bitrate turns this off.</string>
+    <string name="stream_auto_bitrate_failed">Temporary bitrate update failure. Retrying automatically.</string>
+    <string name="stream_auto_bitrate_unavailable">Auto is off for this stream because the PC didn’t report its bitrate.</string>
+    <string name="stream_auto_bitrate_status">Current bitrate: %1$.1f Mbps</string>
+    <string name="stream_bitrate_busy">PC busy. Try again in a moment.</string>
+    <string name="stream_host_abr_failed">The PC couldn’t adjust the bitrate automatically. %1$s</string>
+    <string name="title_thermal_protection">Thermal protection</string>
+    <string name="dialog_thermal_protection">When this device gets hot, Nightjar can lower the bitrate, resolution or frame rate.</string>
+    <string name="title_automatic_bitrate">Choose the bitrate automatically</string>
+
+<string name="host_menu_connection_address">Connection address</string>
+    <string name="host_address_automatic">Automatic</string>
+    <string name="host_address_unavailable">Couldn’t use this address for this PC. Choose another address or select Automatic.</string>
+
+<!-- In-app help (HelpTopicsActivity) -->
+    <string name="help_connect_title">Connect a PC</string>
+    <string name="help_connect_body">On the PC with your games, open rubylight.de and install Rubylight. It’s free. Apollo, Sunshine and Vibepollo work too.\n\nConnect the PC and this device to the same router, by cable or Wi-Fi. The PC then appears in your list by itself.\n\n<b>PC not here?</b> Stay off guest Wi-Fi and pause any VPN. Or tap Add PC and type the PC’s address, which Rubylight shows on the PC. If it still can’t connect, allow the streaming app through the PC’s firewall.</string>
+    <string name="help_connect_link">Setup guide</string>
+    <string name="help_pairing_title">Pairing</string>
+    <string name="help_pairing_body">Tap the PC and keep the PIN on screen. On the PC, click the message about this device and enter the PIN.\n\nNo message? In Rubylight, select Devices. For another streaming app, open its web page and select PIN.\n\nIf the PC has per-device permissions, allow this device to list and launch apps.</string>
+    <string name="help_pairing_link">Pairing guide</string>
+    <string name="help_controls_title">Controls and the Control Center</string>
+    <string name="help_controls_body">During a stream, press Back to open the menu for controls, sound, bitrate and Leave. On a controller, press Start, Back, LB and RB together. Leave keeps the game running on the PC, so you can pick it up again, unless you turned on Quit the game when I leave the stream in that game’s library menu.\n\nTo check a controller’s buttons, sticks and rumble, open Settings, Controller, Controller test.\n\nIn Settings, Touch &amp; keyboard, Touch mode, Local cursor draws the pointer on this device, and Touch off ignores the screen while you play with a controller. In the Control Center, Input, Controls for this game places keyboard, mouse and gamepad buttons, sticks, triggers and a D-pad for that game. To bring a layout from Artemis, long-press the game in the library and choose Import game controls.\n\nTo use this device only as a controller on a PC without its own Input-only mode, turn on Settings, Streaming, Input-only on any PC; the PC then still sends a small video stream that isn’t shown.</string>
+    <string name="help_controls_link">Controls guide</string>
+    <string name="help_problems_title">Fixing common problems</string>
+    <string name="help_problems_body"><b>Black picture or no video:</b> allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.\n\n<b>Stutter:</b> lower the bitrate, connect the PC by cable, or move closer to the router. Use 5 or 6 GHz Wi-Fi rather than 2.4 GHz. If it stutters every few minutes, open Why did my stream stutter? in the Control Center: it spots the rhythm of background Wi-Fi scans.\n\n<b>Blurry picture:</b> raise the bitrate. If that makes the stream stutter, the network can’t carry more: connect the PC by cable, or use 5 or 6 GHz Wi-Fi.\n\n<b>Input lag:</b> turn on the performance overlay to see where the delay comes from.\n\n<b>Slow controls on a TV:</b> turn on the TV’s game mode. Without it, the TV shows every picture later.\n\n<b>No sound:</b> during the stream, open the Control Center: its first page says what is wrong if the PC or this device knows. If it says nothing, choose Stereo, check the PC’s audio output, then reconnect.\n\n<b>Controller, keyboard or mouse does nothing:</b> during the stream, open the Control Center: its first page says if the PC ignores this device or has no working controller driver. Also check that Controllers isn’t Off in Settings.</string>
+    <string name="help_problems_link">Troubleshooting guide</string>
+    <string name="help_report_body">Share a log with personal details removed. Nothing is sent until you pick an app to share it with.</string>
+    <string name="help_report_link">What to include</string>
+    <string name="tv_game_picture_mode">For the lowest input delay, set your TV’s picture mode to Game.</string>
+
+<string name="help_profiles_title">Profiles and game settings</string>
+    <string name="help_profiles_body">Profiles are named sets of stream settings (such as Home 4K120 or Hotel). Create them in Settings › Profiles and pick one manually or automatically by network. Priority order: game › PC › profile › main settings. Mobile data bitrate cap limits bitrate on mobile data.</string>
+    <string name="help_profiles_link">Profiles guide</string>
+
+<string name="screen_change_scaled">Your PC couldn’t match this screen’s size, so the picture is scaled to fit. Choose a fixed resolution to keep one size.</string>
+    <string name="resolution_foldable_help">Screen size follows a foldable: when you open or close it during a stream, the picture takes the other screen’s size, and so does the PC’s virtual display if your PC supports it. A fixed resolution keeps one size, also when set for this PC only.</string>
+
+<string name="video_scaling_title">Video scaling</string>
+    <string-array name="video_scaling_modes">
+        <item>Fit</item>
+        <item>Fill (crop)</item>
+        <item>Stretch</item>
+        <item>1:1 pixels</item>
+        <item>Safe fit</item>
+    </string-array>
+    <string name="video_scaling_help">Fit: shows the full image with bars if aspect ratios differ.\nFill (crop): fills the screen without distortion, cropping overflow.\nStretch: fills the screen by stretching to fit.\n1:1 pixels: displays at native stream pixels (borders if smaller, cropped if larger).\nSafe fit: like Fit, staying clear of camera cutouts and rounded corners.\n\nVideo position aligns Fit or 1:1 to the top. Pinch zoom works in every mode.</string>
+    <string name="title_video_alignment">Video position</string>
+    <string name="summary_video_alignment">Places Fit or 1:1 video in the center or aligned to the top of the screen.</string>
+    <string-array name="video_alignment_names">
+        <item>Center</item>
+        <item>Top</item>
+    </string-array>
+    <string-array name="video_alignment_values" translatable="false">
+        <item>center</item>
+        <item>top</item>
+    </string-array>
+    <string name="picture_position_title">Picture position</string>
+    <string name="picture_position_horizontal">Left / right</string>
+    <string name="picture_position_vertical">Up / down</string>
+    <string name="picture_position_center">Center</string>
+    <string name="summary_picture_position">Shift video to avoid camera cutouts or curved edges (saved per screen). Leave centered unless part of the image is cut off.</string>
 </resources>

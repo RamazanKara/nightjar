@@ -51,8 +51,6 @@
     <string name="error_404">PC no encontrado (404).\nInicia o actualiza su aplicación de transmisión y vuelve a intentarlo.</string>
     <string name="title_decoding_error">Error del decodificador de vídeo</string>
     <string name="message_decoding_error">Este dispositivo dejó de mostrar el vídeo.</string>
-    <string name="title_decoding_reset">Ajustes de vídeo restablecidos</string>
-    <string name="message_decoding_reset">Nightjar restableció los ajustes de transmisión tras varios fallos de vídeo.</string>
     <string name="error_usb_prohibited">El administrador del dispositivo ha bloqueado el acceso USB.</string>
     <string name="unable_to_pin_shortcut">Tu lanzador no puede añadir accesos directos.</string>
     <string name="video_decoder_init_failed">No se pudo iniciar el vídeo en este dispositivo.</string>
@@ -505,12 +503,9 @@
     <string name="simple_screen_value">%1$d × %2$d a %3$d Hz</string>
     <string name="title_simple_hdr">HDR</string>
     <string name="simple_hdr_auto">Auto (recomendado)</string>
-    <string name="title_simple_console">Modo consola</string>
-    <string name="summary_simple_console">Abre directamente un lanzador de juegos a pantalla completa pensado para mandos y mandos a distancia. Desactívalo para iniciar en la lista de PC.</string>
     <string name="simple_back_to_recommended">Restablecer ajustes de transmisión</string>
     <string name="summary_simple_back_to_recommended">Restaura los ajustes de vídeo recomendados. El modo consola no cambia.</string>
     <string name="simple_profile_failed">No se pudieron leer los ajustes recomendados en este dispositivo</string>
-    <string name="settings_section_simple">Recomendado</string>
     <string name="settings_section_simple_summary">Fluidez, imagen, sonido y controles</string>
     <string name="summary_simple_hdr">Activa brillos más intensos y colores más vivos en pantallas HDR. Auto activa HDR solo si tu pantalla, decodificador y PC lo admiten.</string>
     <string name="home_setup_title">Todo está listo</string>
@@ -1032,6 +1027,7 @@
     <string name="ws_msg_browser_grant_issued">Código para el navegador listo.</string>
     <string name="ws_msg_browser_grant_revoked">Acceso desde el navegador finalizado.</string>
     <string name="ws_err_action_failed">Segundo escritorio no ha podido completar la solicitud.</string>
+    <string name="ws_err_timeout">El PC no respondió a tiempo.</string>
     <string name="ws_err_download_aborted">La descarga se canceló antes de guardarse.</string>
     <string name="ws_err_download_fd_unavailable">El identificador nativo verificado de descarga no estuvo disponible.</string>
     <string name="ws_err_download_destination_unauthorized">No se seleccionó un destino autorizado para el archivo descargado.</string>
@@ -1238,4 +1234,66 @@
     <string name="ws_browser_time_hours_minutes">Acceso desde el navegador · quedan %1$d h %2$d min</string>
     <string name="ws_browser_time_days">Acceso desde el navegador · quedan %1$d d</string>
     <string name="ws_browser_time_days_hours">Acceso desde el navegador · quedan %1$d d %2$d h</string>
+
+<string name="controller_mapping_capture">Asignar un botón</string>
+    <string name="controller_mapping_press">Pulsa el botón del mando que quieras asignar. Atrás cancela.</string>
+
+<string name="stream_auto_bitrate_help">Ajusta la tasa de bits a tu conexión.\nSe guarda para este PC; los cambios manuales la desactivan.</string>
+    <string name="stream_pyrowave_bitrate_help">Ajusta PyroWave automáticamente para este PC.\nUna tasa de bits manual lo desactiva.</string>
+    <string name="stream_auto_bitrate_failed">Error temporal al actualizar la tasa de bits. Reintentando automáticamente.</string>
+    <string name="stream_auto_bitrate_unavailable">El modo «Automático» está desactivado en esta transmisión porque el PC no indicó la tasa de bits.</string>
+    <string name="stream_auto_bitrate_status">Tasa de bits actual: %1$.1f Mbps</string>
+    <string name="stream_bitrate_busy">El PC está ocupado. Vuelve a intentarlo en un momento.</string>
+    <string name="stream_host_abr_failed">El PC no pudo ajustar la tasa de bits automáticamente. %1$s</string>
+    <string name="title_thermal_protection">Protección térmica</string>
+    <string name="dialog_thermal_protection">Si este dispositivo se calienta, Nightjar puede reducir la tasa de bits, la resolución o los fotogramas por segundo.</string>
+    <string name="title_automatic_bitrate">Elegir la tasa de bits automáticamente</string>
+
+<string name="host_menu_connection_address">Dirección de conexión</string>
+    <string name="host_address_automatic">Automática</string>
+    <string name="host_address_unavailable">No se pudo usar esta dirección para este PC. Elige otra dirección o selecciona Automática.</string>
+
+<string name="help_connect_title">Conectar un PC</string>
+    <string name="help_connect_body">En el PC donde están tus juegos, abre rubylight.de e instala Rubylight. Es gratis. Apollo, Sunshine y Vibepollo también sirven.\n\nConecta el PC y este dispositivo al mismo router, por cable o Wi-Fi. El PC aparecerá solo en tu lista.\n\n<b>¿No aparece tu PC?</b> No uses la red Wi-Fi de invitados y pausa cualquier VPN. O toca «Añadir PC» y escribe la dirección del PC, que Rubylight muestra en el PC. Si sigue sin conectarse, permite la aplicación de transmisión en el cortafuegos del PC.</string>
+    <string name="help_connect_link">Guía de configuración</string>
+    <string name="help_pairing_title">Vinculación</string>
+    <string name="help_pairing_body">Toca el PC y deja el PIN en pantalla. En el PC, haz clic en el aviso sobre este dispositivo e introduce el PIN.\n\n¿No hay ningún aviso? En Rubylight, selecciona «Dispositivos». En otra aplicación de transmisión, abre su página web y selecciona «PIN».\n\nSi el PC tiene permisos por dispositivo, permite que este dispositivo vea y abra aplicaciones.</string>
+    <string name="help_pairing_link">Guía de vinculación</string>
+    <string name="help_controls_title">Controles y Centro de control</string>
+    <string name="help_controls_body">Durante la transmisión, pulsa Atrás para abrir el menú de controles, sonido, tasa de bits y «Salir». En un mando, pulsa Start, Back, LB y RB a la vez. Al elegir «Salir», el juego sigue en ejecución en el PC para que puedas retomarlo, salvo que hayas activado «Cerrar el juego al salir de la transmisión» en el menú de ese juego en la biblioteca.\n\nPara comprobar los botones, sticks y vibración de un mando, abre Ajustes, Mando, Prueba del mando.\n\nEn Ajustes, Táctil y teclado, Modo táctil, Cursor local dibuja el puntero en este dispositivo y Táctil desactivado ignora la pantalla mientras juegas con un mando. En el Centro de control, Entrada, Controles para este juego coloca botones de teclado, ratón y mando, sticks, gatillos y una cruceta para ese juego. Para traer un diseño de Artemis, mantén pulsado el juego en la biblioteca y elige Importar controles del juego.\n\nPara usar este dispositivo solo como mando en un PC sin su propio modo de solo entrada, activa Ajustes, Transmisión, Solo entrada en cualquier PC; el PC sigue enviando una pequeña transmisión de vídeo que no se muestra.</string>
+    <string name="help_controls_link">Guía de controles</string>
+    <string name="help_problems_title">Solucionar problemas comunes</string>
+    <string name="help_problems_body"><b>Imagen negra o sin vídeo:</b> permite la aplicación de transmisión en el cortafuegos del PC e inténtalo de nuevo. Si no sirve, prueba H.264 a 720p con HDR y el escalado desactivados, y luego sube un ajuste cada vez.\n\n<b>Tirones:</b> reduce la tasa de bits, conecta el PC por cable o acércate al router. Usa Wi-Fi de 5 o 6 GHz en lugar de 2,4 GHz. Si da tirones cada pocos minutos, abre «¿Por qué ha dado tirones la transmisión?» en el Centro de control: detecta el ritmo de las búsquedas de Wi-Fi en segundo plano.\n\n<b>Imagen borrosa:</b> sube la tasa de bits. Si entonces la transmisión se entrecorta, la red no da más de sí: conecta el PC por cable o usa Wi-Fi de 5 o 6 GHz.\n\n<b>Retraso de entrada:</b> activa la superposición de rendimiento para ver de dónde viene el retraso.\n\n<b>Controles lentos en un televisor:</b> activa el modo juego del televisor. Sin él, el televisor muestra cada imagen más tarde.\n\n<b>Sin sonido:</b> durante la transmisión, abre el Centro de control: su primera página dice qué falla si el PC o este dispositivo lo saben. Si no dice nada, elige Estéreo, revisa la salida de audio del PC y vuelve a conectar.\n\n<b>El mando, el teclado o el ratón no responden:</b> durante la transmisión, abre el Centro de control: su primera página dice si el PC ignora este dispositivo o si le falla el controlador de mandos. Comprueba también que Mandos no esté desactivado en Ajustes.</string>
+    <string name="help_problems_link">Guía de solución de problemas</string>
+    <string name="help_report_body">Comparte un registro sin datos personales. No se envía nada hasta que eliges una aplicación con la que compartirlo.</string>
+    <string name="help_report_link">Qué incluir</string>
+    <string name="tv_game_picture_mode">Para reducir al mínimo el retardo de entrada, elige el modo de imagen Juego en el televisor.</string>
+
+<string name="help_profiles_title">Perfiles y ajustes por juego</string>
+    <string name="help_profiles_body">Los perfiles son conjuntos con nombre de ajustes de transmisión (como Casa 4K120 u Hotel). Créalos en Ajustes › Perfiles y elige uno manualmente o de forma automática según la red. Orden de prioridad: juego › PC › perfil › ajustes principales. Límite de tasa de bits en datos móviles limita la tasa de bits en datos móviles.</string>
+    <string name="help_profiles_link">Guía de perfiles</string>
+
+<string name="screen_change_scaled">Tu PC no pudo adoptar el tamaño de esta pantalla, así que la imagen se ajusta. Elige una resolución fija para mantener un solo tamaño.</string>
+    <string name="resolution_foldable_help">«Tamaño de pantalla» sigue a un dispositivo plegable: al abrirlo o cerrarlo durante la transmisión, la imagen toma el tamaño de la otra pantalla, y también la pantalla virtual del PC si tu PC lo admite. Una resolución fija mantiene un solo tamaño, incluso si solo se define para este PC.</string>
+
+<string name="video_scaling_title">Escalado de vídeo</string>
+    <string-array name="video_scaling_modes">
+        <item>Ajustar</item>
+        <item>Rellenar (recortar)</item>
+        <item>Estirar</item>
+        <item>Píxeles 1:1</item>
+        <item>Ajuste seguro</item>
+    </string-array>
+    <string name="video_scaling_help">Ajustar: muestra la imagen completa con barras si las proporciones difieren.\nRellenar (recortar): llena la pantalla sin deformación, recortando lo que sobra.\nEstirar: llena la pantalla estirando la imagen.\nPíxeles 1:1: muestra los píxeles nativos de la transmisión (bordes si es menor, recorte si es mayor).\nAjuste seguro: como Ajustar, evitando recortes de cámara y esquinas redondeadas.\n\nPosición del vídeo alinea Ajustar o 1:1 arriba. El zoom con pinza funciona en todos los modos.</string>
+    <string name="title_video_alignment">Posición del vídeo</string>
+    <string name="summary_video_alignment">Coloca el vídeo en modo Ajustar o 1:1 centrado o alineado arriba de la pantalla.</string>
+    <string-array name="video_alignment_names">
+        <item>Centro</item>
+        <item>Arriba</item>
+    </string-array>
+    <string name="picture_position_title">Posición de la imagen</string>
+    <string name="picture_position_horizontal">Izquierda / derecha</string>
+    <string name="picture_position_vertical">Arriba / abajo</string>
+    <string name="picture_position_center">Centrar</string>
+    <string name="summary_picture_position">Desplaza el vídeo para evitar cámaras frontales o bordes curvos (se guarda por pantalla). Déjalo centrado salvo que se corte parte de la imagen.</string>
 </resources>

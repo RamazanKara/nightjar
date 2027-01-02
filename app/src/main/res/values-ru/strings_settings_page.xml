@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="settings_scope_all">Все ПК и игры</string>
-    <string name="settings_scope_title">Настройки для</string>
-    <string name="settings_group_sound_input">Звук и управление</string>
-</resources>

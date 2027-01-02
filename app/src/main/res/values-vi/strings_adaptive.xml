@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="controller_mapping_capture">Gán một nút</string>
-    <string name="controller_mapping_press">Nhấn nút trên tay cầm để gán. Nhấn Quay lại để hủy.</string>
-</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Unsigned Samsung Tizen TV diagnostic probe package for Nightjar.
+  Runs in ~2 minutes with no network traffic and no personal data collected.
+  Intentionally omits forced Game Mode metadata to stay safe on Tizen 9.0/10.0 sets.
+-->
+<widget xmlns="http://www.w3.org/ns/widgets"
+        xmlns:tizen="http://tizen.org/ns/widgets"
+        id="https://github.com/RamazanKara/Rubylight/tizen-probe"
+        version="0.1.0"
+        viewmodes="maximized">
+  <tizen:application id="ntjrProbe0.NightjarProbe" package="ntjrProbe0" required_version="5.5"/>
+  <tizen:profile name="tv-samsung"/>
+  <content src="index.html"/>
+  <icon src="icon.png"/>
+  <name>Nightjar Probe</name>
+  <access origin="*" subdomains="true"/>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+  <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+  <tizen:privilege name="http://tizen.org/privilege/filesystem.read"/>
+  <tizen:privilege name="http://tizen.org/privilege/filesystem.write"/>
+  <tizen:setting screen-orientation="landscape"
+                 context-menu="disable"
+                 background-support="disable"
+                 hwkey-event="enable"/>
+</widget>

@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="screen_change_scaled">PC không thể chuyển sang kích thước của màn hình này nên hình ảnh được thu phóng cho vừa. Hãy chọn độ phân giải cố định để giữ một kích thước.</string>
-    <string name="resolution_foldable_help">“Kích thước màn hình” đi theo thiết bị gập: khi bạn mở hoặc gập thiết bị trong lúc stream, hình ảnh chuyển sang kích thước của màn hình kia, và màn hình ảo của PC cũng vậy nếu PC hỗ trợ. Độ phân giải cố định giữ một kích thước, kể cả khi chỉ đặt cho PC này.</string>
-</resources>

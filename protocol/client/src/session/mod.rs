@@ -205,6 +205,12 @@ impl Session {
         self.control().with_input(f)
     }
 
+    /// The control driver has stopped receiving replies and is holding input
+    /// through the network grace period. Reading this flag takes no locks.
+    pub fn input_contact_lost(&self) -> bool {
+        self.control().contact_lost()
+    }
+
     /// The input queue for another thread, such as the one reading the mouse.
     pub fn input_handle(&self) -> InputHandle {
         InputHandle(self.control().clone())

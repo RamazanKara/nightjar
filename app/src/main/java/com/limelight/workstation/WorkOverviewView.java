@@ -34,6 +34,7 @@ public final class WorkOverviewView extends LinearLayout {
     private final WorkViewersView viewerManagement;
     private final WorkBrowserInviteView browserInvite;
     private final MaterialButton continueButton;
+    private final MaterialButton cancelButton;
     private final MaterialButton disconnectButton;
     private final MaterialButton endButton;
     private final LinearLayout actions;
@@ -55,6 +56,9 @@ public final class WorkOverviewView extends LinearLayout {
         // What to do comes first. Only what continues the work is ruby: leaving it is a quiet button.
         continueButton = WorkStyle.button(context, context.getString(R.string.ws_overview_start), true);
         continueButton.setId(View.generateViewId());
+        cancelButton = WorkStyle.button(context, context.getString(R.string.ws_dialog_cancel), false);
+        cancelButton.setId(View.generateViewId());
+        cancelButton.setVisibility(View.GONE);
         disconnectButton = WorkStyle.button(context, context.getString(R.string.ws_toolbar_disconnect), false);
         disconnectButton.setId(View.generateViewId());
         disconnectButton.setContentDescription(context.getString(R.string.ws_toolbar_disconnect_desc));
@@ -67,12 +71,12 @@ public final class WorkOverviewView extends LinearLayout {
         disconnectButton.setIconResource(R.drawable.ic_stream_leave);
         endButton.setIconResource(R.drawable.ic_glass_power);
         int height = getResources().getDimensionPixelSize(R.dimen.stage_action);
-        for (MaterialButton button : new MaterialButton[] {continueButton, disconnectButton, watchButton, handoffButton, endButton}) {
+        for (MaterialButton button : new MaterialButton[] {continueButton, cancelButton, disconnectButton, watchButton, handoffButton, endButton}) {
             button.setMinHeight(height);
             button.setMinimumHeight(height);
         }
         actions = WorkStyle.column(context);
-        WorkStyle.add(actions, new WorkActions(context, continueButton, disconnectButton, watchButton, handoffButton, endButton), 0);
+        WorkStyle.add(actions, new WorkActions(context, continueButton, cancelButton, disconnectButton, watchButton, handoffButton, endButton), 0);
         WorkStyle.add(this, actions, 0);
 
         statusMessageView = WorkStyle.supporting(context, "");
@@ -139,6 +143,7 @@ public final class WorkOverviewView extends LinearLayout {
                 state.watch();
             }
         });
+        cancelButton.setOnClickListener(v -> state.cancelStart());
         disconnectButton.setOnClickListener(v -> {
             if (state.hasAttachment()) state.disconnect();
             else render();
@@ -203,9 +208,11 @@ public final class WorkOverviewView extends LinearLayout {
         noticeView.setText(context.getString(grants.approvalRequired
                 ? R.string.ws_overview_notice_approval
                 : R.string.ws_overview_notice_biometric));
+        boolean attached = state.hasStatus() && !state.isEnded() && !state.isDetached() && state.hasAttachment();
+        // What has to happen before connecting is no news to somebody who is connected.
+        noticeView.setVisibility(attached ? View.GONE : View.VISIBLE);
 
         boolean primaryIsWatch = false;
-        boolean attached = state.hasStatus() && !state.isEnded() && !state.isDetached() && state.hasAttachment();
         if (!state.hasStatus() || state.isEnded()) {
             continueButton.setText(context.getString(R.string.ws_overview_start));
         } else if (state.isDetached()) {
@@ -219,14 +226,24 @@ public final class WorkOverviewView extends LinearLayout {
         // Starting has the play mark, as a game does; the other words say what they do.
         continueButton.setIconResource(!state.hasStatus() || state.isEnded() || state.isDetached() ? R.drawable.ic_glass_play : 0);
         // The one that takes over keeps the focus the other had.
-        View shown = attached ? disconnectButton : continueButton;
+        boolean starting = state.isStarting() && !attached;
+        View shown = attached ? disconnectButton : starting ? cancelButton : continueButton;
         View hidden = attached ? continueButton : disconnectButton;
-        boolean focused = hidden.isFocused();
+        boolean focused = hidden.isFocused() || (starting && continueButton.isFocused());
         boolean ending = state.isEnding();
         shown.setVisibility(ending ? View.GONE : View.VISIBLE);
         if (focused) shown.requestFocus();
-        hidden.setVisibility(View.GONE);
-        boolean showWatch = !ending && state.hasStatus() && !state.isEnded() && !state.isDetached()
+        if (attached) {
+            continueButton.setVisibility(View.GONE);
+            cancelButton.setVisibility(View.GONE);
+        } else if (starting) {
+            continueButton.setVisibility(View.GONE);
+            disconnectButton.setVisibility(View.GONE);
+        } else {
+            cancelButton.setVisibility(View.GONE);
+            disconnectButton.setVisibility(View.GONE);
+        }
+        boolean showWatch = !ending && !starting && state.hasStatus() && !state.isEnded() && !state.isDetached()
                 && !state.hasAttachment() && !primaryIsWatch;
         watchButton.setVisibility(showWatch ? View.VISIBLE : View.GONE);
         watchButton.setEnabled(showWatch);
@@ -241,7 +258,14 @@ public final class WorkOverviewView extends LinearLayout {
         if (error == null || !error.equals(shownError)) {
             shownError = error;
             details.removeAllViews();
-            String message = error != null ? error : state.lastMessage() != null ? state.lastMessage() : "";
+            String waiting = starting
+                    ? context.getString(grants.approvalRequired
+                            ? R.string.ws_overview_notice_approval
+                            : R.string.ws_app_state_starting)
+                    : null;
+            String message = error != null ? error
+                    : waiting != null ? waiting
+                    : state.lastMessage() != null ? state.lastMessage() : "";
             statusMessageView.setText(message);
             statusMessageView.setVisibility(message.isEmpty() ? View.GONE : View.VISIBLE);
             statusMessageView.setTextColor(error != null ? WorkStyle.error(context) : WorkStyle.onSurfaceVariant(context));

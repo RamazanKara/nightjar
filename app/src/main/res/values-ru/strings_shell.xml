@@ -89,4 +89,16 @@
     <string name="title_home_artwork">Фон на Главной</string>
     <string name="summary_home_artwork">Показывает фоновую графику выделенной игры на Главной. Отключите для чистого фона; обложки плиток и страницы игр не изменятся.</string>
     <string name="host_menu_manage">Управление ПК</string>
+
+<string name="console_filter_all_platforms">Все платформы</string>
+    <string name="game_info_members">Оценка игроков</string>
+    <string name="game_info_critics">Оценка критиков</string>
+    <string name="game_info_released">Год выхода</string>
+    <string name="game_info_publisher">Издатель</string>
+    <string name="game_info_ratings_count">%1$s оценок</string>
+    <string name="detail_stream_controls">Трансляция и управление</string>
+    <string name="detail_quit_on_leave">Закрывать игру при выходе</string>
+    <string name="detail_active_profile">Активный профиль</string>
+    <string name="detail_about">Об игре</string>
+    <string name="game_info_reviews_count">%1$s рецензий</string>
 </resources>

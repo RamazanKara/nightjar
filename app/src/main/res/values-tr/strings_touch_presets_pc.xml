@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="touch_presets_send_pc">Dokunmatik hazır ayarları bilgisayara gönder</string>
-    <string name="touch_presets_from_pc">Dokunmatik hazır ayarları bilgisayardan içe aktar</string>
-    <string name="touch_presets_none_pc">Bilgisayarın aktarım klasöründe .njpresets dosyası yok.</string>
-</resources>

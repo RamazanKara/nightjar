@@ -1,0 +1,13 @@
+Nightjar Kodi Probe - 2-minute tester instructions
+1. Copy the matching zip for your CPU (for example script.nightjar-0.1.0-x86_64.zip) onto a USB stick or your box's Downloads folder.
+2. In Kodi, open Settings -> Add-ons -> Install from zip file and select the zip.
+3. Enable "Unknown sources" if Kodi asks (standard for third-party add-on zips).
+4. Run the read-only probe first:
+   Open Add-ons -> Program add-ons -> Nightjar -> Check this box
+   (or via SSH: /storage/.kodi/addons/script.nightjar/bin/nightjar-kodi --probe --data-dir /storage/.kodi/userdata/addon_data/script.nightjar).
+5. On CoreELEC, do NOT try to stream yet; only run Check this box (streaming is declined safely without stopping Kodi).
+6. The probe takes under one second, does NOT stop Kodi, and does NOT change any display or video settings.
+7. Read the summary shown on screen and verify it matches your box (LibreELEC vs CoreELEC).
+8. Find the saved file: userdata/addon_data/script.nightjar/nightjar-kodi-probe.json.
+9. The file contains no hostname, IP address, username, MAC address, or serial number.
+10. Send that JSON file back so we can verify decoder, HDR, service, and library flags.

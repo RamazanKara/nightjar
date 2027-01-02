@@ -736,6 +736,7 @@ final class WorkDestinationView {
     }
 
     void clear() {
+        if (hostState != null && hostState.isStarting()) hostState.cancelStart();
         viewport.leave();
         viewport.scrollTo(0, 0);
         titleView.setText("");

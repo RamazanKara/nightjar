@@ -250,8 +250,14 @@ impl ControlSession {
         if message.sunshine_only() && !self.caps.sunshine_extensions() {
             return Err(SendError::Unsupported);
         }
+        // A host with positions alone announces 0x5542 and not 0x5540, and takes the stop too.
+        let stops_positions = matches!(
+            message,
+            ClientMessage::CursorShapeRequest { enabled: false, .. }
+        ) && self.caps.supports_control_message(ptype::CURSOR_POSITION);
         if let Some(id) = message.announcement()
             && !self.caps.supports_control_message(id)
+            && !stops_positions
         {
             return Err(SendError::Unsupported);
         }
@@ -272,12 +278,11 @@ impl ControlSession {
         } = &mut message
         {
             let (enabled, want_position, requested_state) = (*enabled, *want_position, *want_state);
-            if enabled
-                && want_position
-                && !self
-                    .caps
-                    .supports_control_message(ptype::CURSOR_SHAPE_REQUEST)
-            {
+            // Without 0x5540 the host sends positions alone and keeps its cursor in the video.
+            let shapes = self
+                .caps
+                .supports_control_message(ptype::CURSOR_SHAPE_REQUEST);
+            if enabled && requested_state && !shapes {
                 return Err(SendError::Unsupported);
             }
             // Automatic mouse mode needs CursorState (0x5542 v2, CursorShapeVersion 3) to
@@ -293,7 +298,7 @@ impl ControlSession {
             // host's first answer is not dropped, and refused from just before a disable.
             // Keep `cursor_position_seq` monotonic across toggles so stale in-flight 0x5542
             // packets from before a disable/re-enable cannot overwrite newer host positions.
-            self.cursor_shapes = enabled;
+            self.cursor_shapes = enabled && shapes;
             self.cursor_positions = enabled && want_position;
             self.cursor_states = want_state_out;
         }
@@ -341,7 +346,7 @@ impl ControlSession {
     }
 
     /// Queues an input packet as `message_type`: `INPUT_DATA`, or `INPUT_REPEAT` with its number.
-    pub(crate) fn send_input_as(
+    pub fn send_input_as(
         &mut self,
         message_type: u16,
         packet: &[u8],

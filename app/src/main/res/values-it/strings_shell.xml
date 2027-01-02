@@ -89,4 +89,16 @@
     <string name="title_home_artwork">Sfondo Home</string>
     <string name="summary_home_artwork">Mostra lo sfondo del gioco in evidenza dietro Home. Disattivalo per uno sfondo semplice; le copertine e le pagine dei giochi restano invariate.</string>
     <string name="host_menu_manage">Gestisci PC</string>
+
+<string name="console_filter_all_platforms">Tutte le piattaforme</string>
+    <string name="game_info_members">Voto degli utenti</string>
+    <string name="game_info_critics">Voto della critica</string>
+    <string name="game_info_released">Uscita</string>
+    <string name="game_info_publisher">Editore</string>
+    <string name="game_info_ratings_count">%1$s valutazioni</string>
+    <string name="detail_stream_controls">Stream e comandi</string>
+    <string name="detail_quit_on_leave">Chiudi il gioco quando esco</string>
+    <string name="detail_active_profile">Profilo attivo</string>
+    <string name="detail_about">Informazioni</string>
+    <string name="game_info_reviews_count">%1$s recensioni</string>
 </resources>

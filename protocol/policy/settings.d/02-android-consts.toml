@@ -1,0 +1,1666 @@
+# Android PreferenceConfiguration constants (`[[android_const]]`).
+# Part of the Nightjar settings catalog loaded alongside ../settings.toml.
+
+# ---------- Android PreferenceConfiguration constants ----------
+
+[[android_const]]
+name = "LEGACY_RES_FPS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_resolution_fps"
+
+[[android_const]]
+name = "LEGACY_ENABLE_51_SURROUND_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_51_surround"
+
+[[android_const]]
+name = "RESOLUTION_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_resolution"
+
+[[android_const]]
+name = "FPS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_fps"
+
+[[android_const]]
+name = "BITRATE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_bitrate_kbps"
+
+[[android_const]]
+name = "BITRATE_USER_SET_PREF_STRING"
+vis = "package"
+type = "String"
+value = "bitrate_user_set"
+
+[[android_const]]
+name = "MOBILE_BITRATE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_mobile_bitrate_kbps"
+
+[[android_const]]
+name = "SCREEN_TIMEOUT_PREF_STRING"
+vis = "package"
+type = "String"
+value = "screen_timeout_minutes"
+
+[[android_const]]
+name = "PREFS_VERSION_PREF_STRING"
+vis = "package"
+type = "String"
+value = "prefs_version"
+
+[[android_const]]
+name = "NATIVE_DEFAULTS_VERSION"
+vis = "package"
+type = "int"
+value = 2
+
+[[android_const]]
+name = "FOLLOW_SCREEN_VERSION"
+vis = "package"
+type = "int"
+value = 3
+
+[[android_const]]
+name = "PROFILE_NATIVE_VERSION"
+vis = "package"
+type = "int"
+value = 4
+
+[[android_const]]
+name = "RESOLUTION_FOLLOWS_SCREEN_PREF_STRING"
+vis = "package"
+type = "String"
+value = "resolution_follows_screen"
+
+[[android_const]]
+name = "BITRATE_PREF_OLD_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_bitrate"
+
+[[android_const]]
+name = "STRETCH_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_stretch_video"
+
+[[android_const]]
+name = "DISABLE_TOASTS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_disable_warnings"
+
+[[android_const]]
+name = "HOST_AUDIO_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_host_audio"
+
+[[android_const]]
+name = "ENABLE_MIC_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_enable_mic"
+
+[[android_const]]
+name = "MIC_ECHO_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_mic_echo_cancel"
+
+[[android_const]]
+name = "MIC_ECHO_ENGINE_PREF_STRING"
+vis = "public"
+type = "String"
+value = "debug_mic_echo_engine"
+
+[[android_const]]
+name = "MIC_NOISE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_mic_noise_suppression"
+
+[[android_const]]
+name = "MIC_AUTO_GAIN_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_mic_auto_gain"
+
+[[android_const]]
+name = "MIC_GAIN_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_mic_gain"
+
+[[android_const]]
+name = "MIC_BUTTON_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_mic_button"
+
+[[android_const]]
+name = "MIC_INPUT_DEVICE_PREF_STRING"
+vis = "public"
+type = "String"
+value = "list_mic_input_device"
+
+[[android_const]]
+name = "MIC_ALLOW_BLUETOOTH_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_mic_allow_bluetooth"
+
+[[android_const]]
+name = "AUDIO_HAPTICS_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_audio_haptics"
+
+[[android_const]]
+name = "AUDIO_HAPTICS_SCENE_PREF_STRING"
+vis = "public"
+type = "String"
+value = "list_audio_haptics_scene"
+
+[[android_const]]
+name = "AUDIO_HAPTICS_TARGET_PREF_STRING"
+vis = "public"
+type = "String"
+value = "list_audio_haptics_target"
+
+[[android_const]]
+name = "STEAM_HAPTICS_TARGET_PREF_STRING"
+vis = "public"
+type = "String"
+value = "list_steam_haptics_target"
+
+[[android_const]]
+name = "DEFAULT_STEAM_HAPTICS_TARGET"
+vis = "public"
+type = "String"
+value = "controller"
+
+[[android_const]]
+name = "EMULATED_CONTROLLER_PREF_STRING"
+vis = "public"
+type = "String"
+value = "list_emulated_controller"
+
+[[android_const]]
+name = "DEFAULT_EMULATED_CONTROLLER"
+vis = "public"
+type = "String"
+value = "auto"
+
+[[android_const]]
+name = "AUDIO_HAPTICS_INTENSITY_PREF_STRING"
+vis = "public"
+type = "String"
+value = "seekbar_audio_haptics_intensity"
+
+[[android_const]]
+name = "AUDIO_HAPTICS_NOISE_GATE_PREF_STRING"
+vis = "public"
+type = "String"
+value = "seekbar_audio_haptics_noise_gate"
+
+[[android_const]]
+name = "WAVEFORM_RUMBLE_FALLBACK_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_waveform_rumble_fallback"
+
+[[android_const]]
+name = "FLOATING_MENU_BUTTON_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_floating_menu_button"
+
+[[android_const]]
+name = "RETIRED_OSC_STYLE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_osc_style"
+
+[[android_const]]
+name = "OSC_STICK_MODE_PREF_STRING"
+vis = "public"
+type = "String"
+value = "list_osc_stick_mode"
+
+[[android_const]]
+name = "OSC_STICK_DEADZONE_PREF_STRING"
+vis = "public"
+type = "String"
+value = "seekbar_osc_stick_deadzone"
+
+[[android_const]]
+name = "OSC_BELOW_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_osc_below"
+
+[[android_const]]
+name = "OSC_AUTO_HIDE_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_osc_auto_hide"
+
+[[android_const]]
+name = "OSC_STICK_FLOATING"
+vis = "public"
+type = "String"
+value = "floating"
+
+[[android_const]]
+name = "OSC_STICK_FIXED"
+vis = "public"
+type = "String"
+value = "fixed"
+
+[[android_const]]
+name = "DEFAULT_OSC_STICK_DEADZONE"
+vis = "public"
+type = "int"
+value = 8
+
+[[android_const]]
+name = "MAX_OSC_STICK_DEADZONE"
+vis = "public"
+type = "int"
+value = 30
+
+[[android_const]]
+name = "DEADZONE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_deadzone"
+
+[[android_const]]
+name = "STICK_OUTER_DEADZONE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_stick_outer_deadzone"
+
+[[android_const]]
+name = "DEFAULT_STICK_OUTER_DEADZONE"
+vis = "public"
+type = "int"
+value = 0
+
+[[android_const]]
+name = "MAX_STICK_OUTER_DEADZONE"
+vis = "public"
+type = "int"
+value = 50
+
+[[android_const]]
+name = "TRIGGER_DEADZONE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_trigger_deadzone"
+
+[[android_const]]
+name = "DEFAULT_TRIGGER_DEADZONE"
+vis = "public"
+type = "int"
+value = 2
+
+[[android_const]]
+name = "MAX_TRIGGER_DEADZONE"
+vis = "public"
+type = "int"
+value = 30
+
+[[android_const]]
+name = "OSC_OPACITY_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_osc_opacity"
+
+[[android_const]]
+name = "LANGUAGE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_languages"
+
+[[android_const]]
+name = "SMALL_ICONS_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_small_icon_mode"
+
+[[android_const]]
+name = "MULTI_CONTROLLER_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_multi_controller"
+
+[[android_const]]
+name = "SEND_CONTROLLERS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_send_controllers"
+
+[[android_const]]
+name = "AUDIO_CONFIG_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_audio_config"
+
+[[android_const]]
+name = "AUDIO_CONFIG_714"
+vis = "package"
+type = "String"
+value = "714"
+
+[[android_const]]
+name = "AUDIO_OUTPUT_DEVICE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "audio_output_device"
+
+[[android_const]]
+name = "STYLUS_BUTTON_PRIMARY_PREF_STRING"
+vis = "package"
+type = "String"
+value = "stylus_button_primary"
+
+[[android_const]]
+name = "STYLUS_BUTTON_SECONDARY_PREF_STRING"
+vis = "package"
+type = "String"
+value = "stylus_button_secondary"
+
+[[android_const]]
+name = "STYLUS_BUTTON_TERTIARY_PREF_STRING"
+vis = "package"
+type = "String"
+value = "stylus_button_tertiary"
+
+[[android_const]]
+name = "STYLUS_BUTTON_TAIL_PREF_STRING"
+vis = "package"
+type = "String"
+value = "stylus_button_tail"
+
+[[android_const]]
+name = "USB_DRIVER_PREF_SRING"
+vis = "package"
+type = "String"
+value = "checkbox_usb_driver"
+
+[[android_const]]
+name = "USB_DUALSENSE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_usb_dualsense"
+
+[[android_const]]
+name = "USB_SWITCH_PRO_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_usb_switch_pro"
+
+[[android_const]]
+name = "SPATIAL_SOUND_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_spatial_sound"
+
+[[android_const]]
+name = "SOUND_AS_MEDIA_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_sound_as_media"
+
+[[android_const]]
+name = "USB_AUTO_FORWARDING_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_usb_auto_forwarding"
+
+[[android_const]]
+name = "VIDEO_FORMAT_PREF_STRING"
+vis = "package"
+type = "String"
+value = "video_format"
+
+[[android_const]]
+name = "ONSCREEN_CONTROLLER_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_show_onscreen_controls"
+
+[[android_const]]
+name = "ONLY_L3_R3_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_only_show_L3R3"
+
+[[android_const]]
+name = "ONSCREEN_OWN_PLAYER_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_onscreen_own_player"
+
+[[android_const]]
+name = "SHOW_GUIDE_BUTTON_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_show_guide_button"
+
+[[android_const]]
+name = "SHOW_TOUCHPAD_BUTTON_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_show_touchpad_button"
+
+[[android_const]]
+name = "OSC_STEAM_CONTROLS_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_osc_steam_controls"
+
+[[android_const]]
+name = "LEGACY_DISABLE_FRAME_DROP_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_disable_frame_drop"
+
+[[android_const]]
+name = "ENABLE_HDR_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_enable_hdr"
+
+[[android_const]]
+name = "HDR_MAX_BRIGHTNESS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_hdr_max_brightness"
+
+[[android_const]]
+name = "HDR_WINDOW_COLOR_MODE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_hdr_window_color_mode"
+
+[[android_const]]
+name = "THERMAL_PROTECTION_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_thermal_protection"
+
+[[android_const]]
+name = "ENABLE_SDR10_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_enable_sdr_10bit"
+
+[[android_const]]
+name = "ENABLE_PIP_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_enable_pip"
+
+[[android_const]]
+name = "AUTO_RECONNECT_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_auto_reconnect"
+
+[[android_const]]
+name = "AUTO_QUICK_SUSPEND_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_auto_quick_suspend"
+
+[[android_const]]
+name = "NETWORK_GRACE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_network_grace"
+
+[[android_const]]
+name = "FEC_CHOICE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_fec_choice"
+
+[[android_const]]
+name = "RETIRED_LINK_PROBE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_link_probe"
+
+[[android_const]]
+name = "QUICK_RESUME_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_quick_resume"
+
+[[android_const]]
+name = "UI_SOUNDS_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_ui_sounds"
+
+[[android_const]]
+name = "ENABLE_PERF_OVERLAY_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_enable_perf_overlay"
+
+[[android_const]]
+name = "BIND_ALL_USB_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_usb_bind_all"
+
+[[android_const]]
+name = "MOUSE_EMULATION_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_mouse_emulation"
+
+[[android_const]]
+name = "GAMEPAD_RADIAL_WHEEL_PREF_STRING"
+vis = "package"
+type = "String"
+value = "gamepad_radial_wheel"
+
+[[android_const]]
+name = "GAMEPAD_RADIAL_WHEEL_BUTTON_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_gamepad_radial_wheel_button"
+
+[[android_const]]
+name = "MOUSE_EMULATION_FIXED_STEP_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_mouse_emulation_fixed_step"
+
+[[android_const]]
+name = "MOUSE_EMULATION_SENSITIVITY_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_mouse_emulation_sensitivity"
+
+[[android_const]]
+name = "BACK_AS_META_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_back_as_meta"
+
+[[android_const]]
+name = "BACK_OPENS_MENU_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_back_opens_menu"
+
+[[android_const]]
+name = "GAMEPAD_QUIT_COMBO_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_gamepad_quit_combo"
+
+[[android_const]]
+name = "GAMEPAD_MENU_COMBO_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_gamepad_menu_combo"
+
+[[android_const]]
+name = "BACK_AS_GUIDE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_back_as_guide"
+
+[[android_const]]
+name = "GUIDE_MENU_HOLD_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_guide_menu_hold"
+
+[[android_const]]
+name = "DEFAULT_GUIDE_MENU_HOLD_MS"
+vis = "public"
+type = "int"
+value = 1000
+
+[[android_const]]
+name = "CAPTURE_SYSTEM_KEYS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_capture_system_keys"
+
+[[android_const]]
+name = "SYSTEM_KEYS_FULLSCREEN_ONLY_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_system_keys_fullscreen_only"
+
+[[android_const]]
+name = "RIGHT_ALT_AS_META_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_right_alt_as_meta"
+
+[[android_const]]
+name = "KEYBOARD_FOLLOWS_TEXT_FIELDS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_keyboard_follows_text_fields"
+
+[[android_const]]
+name = "CLIPBOARD_SYNC_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_clipboard_sync"
+
+[[android_const]]
+name = "ANALOG_SCROLLING_PREF_STRING"
+vis = "package"
+type = "String"
+value = "analog_scrolling"
+
+[[android_const]]
+name = "MOUSE_NAV_BUTTONS_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_mouse_nav_buttons"
+
+[[android_const]]
+name = "LOCAL_MOUSE_CURSOR_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_local_mouse_cursor"
+
+[[android_const]]
+name = "INPUT_ONLY_ANY_HOST_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_input_only_any_host"
+
+[[android_const]]
+name = "UNLOCK_FPS_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_unlock_fps"
+
+[[android_const]]
+name = "VIBRATE_OSC_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_vibrate_osc"
+
+[[android_const]]
+name = "VIBRATE_FALLBACK_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_vibrate_fallback"
+
+[[android_const]]
+name = "VIBRATE_ALWAYS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_vibrate_always"
+
+[[android_const]]
+name = "VIBRATE_FALLBACK_STRENGTH_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_vibrate_fallback_strength"
+
+[[android_const]]
+name = "FLIP_FACE_BUTTONS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_flip_face_buttons"
+
+[[android_const]]
+name = "TOUCHSCREEN_TRACKPAD_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_touchscreen_trackpad"
+
+[[android_const]]
+name = "TRACKPAD_SPEED_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_trackpad_speed"
+
+[[android_const]]
+name = "LOCAL_CURSOR_SPEED_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_local_cursor_speed"
+
+[[android_const]]
+name = "TRACKPAD_AREA_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_trackpad_area"
+
+[[android_const]]
+name = "THREE_FINGER_TAP_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_three_finger_tap"
+
+[[android_const]]
+name = "FOUR_FINGER_TAP_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_four_finger_tap"
+
+[[android_const]]
+name = "MULTI_TOUCH_FINGER_TAPS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_multi_touch_finger_taps"
+
+[[android_const]]
+name = "FINGER_TAP_ON_CANCEL_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_finger_tap_on_cancel"
+
+[[android_const]]
+name = "PINCH_TO_ZOOM_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_pinch_to_zoom"
+
+[[android_const]]
+name = "PC_KEYBOARD_LAYOUT_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_pc_keyboard_layout"
+
+[[android_const]]
+name = "PC_KEYBOARD_SIZE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_pc_keyboard_size"
+
+[[android_const]]
+name = "PC_KEYBOARD_OPACITY_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_pc_keyboard_opacity"
+
+[[android_const]]
+name = "PC_KEYBOARD_FUNCTION_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_pc_keyboard_function_keys"
+
+[[android_const]]
+name = "PC_KEYBOARD_NUMBERS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_pc_keyboard_number_row"
+
+[[android_const]]
+name = "PC_KEYBOARD_NAVIGATION_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_pc_keyboard_navigation_keys"
+
+[[android_const]]
+name = "MOUSE_SPEED_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_mouse_speed"
+
+[[android_const]]
+name = "TRACKPAD_SENSITIVITY_X_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_trackpad_sensitivity_x"
+
+[[android_const]]
+name = "TRACKPAD_SENSITIVITY_Y_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_trackpad_sensitivity_y"
+
+[[android_const]]
+name = "TRACKPAD_SWAP_AXIS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_trackpad_swap_axis"
+
+[[android_const]]
+name = "TRACKPAD_SCROLL_SPEED_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_trackpad_scroll_speed"
+
+[[android_const]]
+name = "NATIVE_TOUCHPAD_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_native_touchpad"
+
+[[android_const]]
+name = "RETIRED_RUST_ENGINE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_rust_engine"
+
+[[android_const]]
+name = "RETIRED_RUST_ENGINE_DEFAULT_ON_PREF_STRING"
+vis = "package"
+type = "String"
+value = "rust_engine_default_on"
+
+[[android_const]]
+name = "PACKED_444_PREF_STRING"
+vis = "package"
+type = "String"
+value = "experimental_packed_444"
+
+[[android_const]]
+name = "FRAME_WARP_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_frame_warp"
+
+[[android_const]]
+name = "MOTION_COVER_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_motion_cover"
+
+[[android_const]]
+name = "FRAME_GENERATION_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_frame_generation"
+
+[[android_const]]
+name = "RTX_HDR_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_rtx_hdr"
+
+[[android_const]]
+name = "RTX_VIDEO_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_rtx_video"
+
+[[android_const]]
+name = "RETIRED_CHIPSET_TUNING_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_experimental_chipset_tuning"
+
+[[android_const]]
+name = "FRAME_PACING_PREF_STRING"
+vis = "package"
+type = "String"
+value = "frame_pacing"
+
+[[android_const]]
+name = "ABSOLUTE_MOUSE_MODE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_absolute_mouse_mode"
+
+[[android_const]]
+name = "ENABLE_AUDIO_FX_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_enable_audiofx"
+
+[[android_const]]
+name = "AUDIO_PASSTHROUGH_FORMAT_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_audio_passthrough_format"
+
+[[android_const]]
+name = "MUTE_AUDIO_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_mute_audio"
+
+[[android_const]]
+name = "SOUND_BUFFER_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_sound_buffer"
+
+[[android_const]]
+name = "MUTE_ON_FOCUS_LOSS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_mute_on_focus_loss"
+
+[[android_const]]
+name = "DURING_CALLS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_during_calls"
+
+[[android_const]]
+name = "DUAL_SCREEN_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_dual_screen"
+
+[[android_const]]
+name = "DARKEN_SECOND_SCREEN_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_darken_second_screen"
+
+[[android_const]]
+name = "SECOND_SCREEN_RESOLUTION_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_resolution_screen2"
+
+[[android_const]]
+name = "SECOND_SCREEN_NATIVE"
+vis = "public"
+type = "String"
+value = "native"
+
+[[android_const]]
+name = "REDUCE_REFRESH_RATE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_reduce_refresh_rate"
+
+[[android_const]]
+name = "FULL_RANGE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_full_range"
+
+[[android_const]]
+name = "GAMEPAD_TOUCHPAD_AS_MOUSE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_gamepad_touchpad_as_mouse"
+
+[[android_const]]
+name = "GAMEPAD_MOTION_SENSORS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_gamepad_motion_sensors"
+
+[[android_const]]
+name = "GAMEPAD_MOTION_FALLBACK_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_gamepad_motion_fallback"
+
+[[android_const]]
+name = "GYRO_BUTTON_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_gyro_button"
+
+[[android_const]]
+name = "REPORT_DEVICE_BATTERY_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_report_device_battery"
+
+[[android_const]]
+name = "DISABLE_HEVC_LOW_LATENCY_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_disable_hevc_low_latency"
+
+[[android_const]]
+name = "HEVC_LOW_LATENCY_MODE_PREF_STRING"
+vis = "public"
+type = "String"
+value = "list_hevc_low_latency_mode"
+
+[[android_const]]
+name = "HEVC_LOW_LATENCY_AUTO"
+vis = "public"
+type = "int"
+value = 0
+
+[[android_const]]
+name = "HEVC_LOW_LATENCY_ON"
+vis = "public"
+type = "int"
+value = 1
+
+[[android_const]]
+name = "HEVC_LOW_LATENCY_OFF"
+vis = "public"
+type = "int"
+value = 2
+
+[[android_const]]
+name = "PHONE_PERFORMANCE_HINTS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_phone_performance_hints"
+
+[[android_const]]
+name = "DECODER_CPU_WARMUP_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_decoder_cpu_warmup"
+
+[[android_const]]
+name = "FRACTIONAL_VSYNC_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_fractional_vsync"
+
+[[android_const]]
+name = "DEFAULT_FRACTIONAL_VSYNC"
+vis = "package"
+type = "boolean"
+value = true
+
+[[android_const]]
+name = "PHASE_LOCK_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_phase_lock"
+
+[[android_const]]
+name = "DEFAULT_PHASE_LOCK"
+vis = "package"
+type = "boolean"
+value = true
+
+[[android_const]]
+name = "RETIRED_PYROWAVE_PREACQUIRE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_pyrowave_preacquire"
+
+[[android_const]]
+name = "CLIENT_ROAMING_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_client_roaming"
+
+[[android_const]]
+name = "ROAMING_METERED_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_roaming_metered"
+
+[[android_const]]
+name = "JUMBO_FRAMES_PREF_STRING"
+vis = "package"
+type = "String"
+value = "jumbo_frames"
+
+[[android_const]]
+name = "WIFI_KEEPAWAKE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_wifi_keepawake"
+
+[[android_const]]
+name = "DEFAULT_DECODE_QUEUE_FRAMES"
+vis = "package"
+type = "int"
+value = 15
+
+[[android_const]]
+name = "INTERNET_PLAY_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_internet_play"
+
+[[android_const]]
+name = "WAKE_RELAY_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_wake_relay"
+
+[[android_const]]
+name = "WAKE_ON_LAN_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_wake_on_lan"
+
+[[android_const]]
+name = "VIRTUAL_DISPLAY_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_virtual_display"
+
+[[android_const]]
+name = "VIRTUAL_DISPLAY_SCALE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "seekbar_virtual_display_scale"
+
+[[android_const]]
+name = "VIRTUAL_DISPLAY_DPI_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_virtual_display_dpi"
+
+[[android_const]]
+name = "YUV444_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_yuv444"
+
+[[android_const]]
+name = "VRR_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_vrr"
+
+[[android_const]]
+name = "CONTENT_RATE_FRAME_RATE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_content_rate_frame_rate"
+
+[[android_const]]
+name = "UPSCALING_PREF_STRING"
+vis = "package"
+type = "String"
+value = "upscaling_mode"
+
+[[android_const]]
+name = "UPSCALING_SHARPNESS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "upscaling_sharpness"
+
+[[android_const]]
+name = "RETIRED_GL_RENDER_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_gl_render"
+
+[[android_const]]
+name = "VULKAN_RENDER_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_vulkan_render"
+
+[[android_const]]
+name = "DIRECT_TO_SCREEN_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_direct_to_screen"
+
+[[android_const]]
+name = "DEBUG_HDR_HLG_ONLY_PREF_STRING"
+vis = "package"
+type = "String"
+value = "debug_hdr_hlg_only"
+
+[[android_const]]
+name = "DEFAULT_RESOLUTION"
+vis = "package"
+type = "String"
+value = "1280x720"
+
+[[android_const]]
+name = "DEFAULT_FPS"
+vis = "package"
+type = "String"
+value = "60"
+
+[[android_const]]
+name = "DEFAULT_STRETCH"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_DISABLE_TOASTS"
+vis = "package"
+type = "boolean"
+value = true
+
+[[android_const]]
+name = "DEFAULT_HOST_AUDIO"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_ENABLE_MIC"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_DEADZONE"
+vis = "package"
+type = "int"
+value = 7
+
+[[android_const]]
+name = "DEFAULT_OPACITY"
+vis = "package"
+type = "int"
+value = 90
+
+[[android_const]]
+name = "DEFAULT_LANGUAGE"
+vis = "public"
+type = "String"
+value = "default"
+
+[[android_const]]
+name = "DEFAULT_MULTI_CONTROLLER"
+vis = "package"
+type = "boolean"
+value = true
+
+[[android_const]]
+name = "DEFAULT_USB_DRIVER"
+vis = "package"
+type = "boolean"
+value = true
+
+[[android_const]]
+name = "DEFAULT_VIDEO_FORMAT"
+vis = "package"
+type = "String"
+value = "auto"
+
+[[android_const]]
+name = "ONSCREEN_CONTROLLER_DEFAULT"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "ONLY_L3_R3_DEFAULT"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "ONSCREEN_OWN_PLAYER_DEFAULT"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "OSC_AUTO_HIDE_DEFAULT"
+vis = "package"
+type = "boolean"
+value = true
+
+[[android_const]]
+name = "SHOW_GUIDE_BUTTON_DEFAULT"
+vis = "package"
+type = "boolean"
+value = true
+
+[[android_const]]
+name = "SHOW_TOUCHPAD_BUTTON_DEFAULT"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "OSC_STEAM_CONTROLS_DEFAULT"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_ENABLE_HDR"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_ENABLE_SDR10"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_ENABLE_PIP"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_AUTO_RECONNECT"
+vis = "package"
+type = "boolean"
+value = true
+
+[[android_const]]
+name = "DEFAULT_AUTO_QUICK_SUSPEND"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_ENABLE_PERF_OVERLAY"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_BIND_ALL_USB"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_MOUSE_EMULATION"
+vis = "package"
+type = "boolean"
+value = true
+
+[[android_const]]
+name = "DEFAULT_MOUSE_EMULATION_SENSITIVITY"
+vis = "package"
+type = "int"
+value = 100
+
+[[android_const]]
+name = "DEFAULT_ANALOG_STICK_FOR_SCROLLING"
+vis = "package"
+type = "String"
+value = "right"
+
+[[android_const]]
+name = "DEFAULT_MOUSE_NAV_BUTTONS"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_LOCAL_MOUSE_CURSOR"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_INPUT_ONLY_ANY_HOST"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_UNLOCK_FPS"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_VIBRATE_OSC"
+vis = "package"
+type = "boolean"
+value = true
+
+[[android_const]]
+name = "DEFAULT_VIBRATE_FALLBACK"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_VIBRATE_ALWAYS"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_VIBRATE_FALLBACK_STRENGTH"
+vis = "package"
+type = "int"
+value = 100
+
+[[android_const]]
+name = "DEFAULT_FLIP_FACE_BUTTONS"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_TOUCHSCREEN_TRACKPAD"
+vis = "package"
+type = "boolean"
+value = true
+
+[[android_const]]
+name = "DEFAULT_TRACKPAD_SPEED"
+vis = "package"
+type = "int"
+value = 100
+
+[[android_const]]
+name = "DEFAULT_MOUSE_SPEED"
+vis = "package"
+type = "int"
+value = 100
+
+[[android_const]]
+name = "DEFAULT_TRACKPAD_SENSITIVITY"
+vis = "package"
+type = "int"
+value = 100
+
+[[android_const]]
+name = "DEFAULT_TRACKPAD_SCROLL_SPEED"
+vis = "package"
+type = "int"
+value = 50
+
+[[android_const]]
+name = "DEFAULT_AUDIO_CONFIG"
+vis = "package"
+type = "String"
+value = "2"
+
+[[android_const]]
+name = "DEFAULT_FRAME_PACING"
+vis = "package"
+type = "String"
+value = "balanced"
+
+[[android_const]]
+name = "DEFAULT_ABSOLUTE_MOUSE_MODE"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_ENABLE_AUDIO_FX"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_REDUCE_REFRESH_RATE"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_FULL_RANGE"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_GAMEPAD_TOUCHPAD_AS_MOUSE"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_GAMEPAD_MOTION_SENSORS"
+vis = "package"
+type = "boolean"
+value = true
+
+[[android_const]]
+name = "DEFAULT_GAMEPAD_MOTION_FALLBACK"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_GYRO_BUTTON"
+vis = "public"
+type = "String"
+value = "always"
+
+[[android_const]]
+name = "DEFAULT_REPORT_DEVICE_BATTERY"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "FRAME_PACING_MIN_LATENCY"
+vis = "public"
+type = "int"
+value = 0
+
+[[android_const]]
+name = "FRAME_PACING_BALANCED"
+vis = "public"
+type = "int"
+value = 1
+
+[[android_const]]
+name = "FRAME_PACING_CAP_FPS"
+vis = "public"
+type = "int"
+value = 2
+
+[[android_const]]
+name = "FRAME_PACING_MAX_SMOOTHNESS"
+vis = "public"
+type = "int"
+value = 3
+
+[[android_const]]
+name = "RES_360P"
+vis = "public"
+type = "String"
+value = "640x360"
+
+[[android_const]]
+name = "RES_480P"
+vis = "public"
+type = "String"
+value = "854x480"
+
+[[android_const]]
+name = "RES_720P"
+vis = "public"
+type = "String"
+value = "1280x720"
+
+[[android_const]]
+name = "RES_1080P"
+vis = "public"
+type = "String"
+value = "1920x1080"
+
+[[android_const]]
+name = "RES_1440P"
+vis = "public"
+type = "String"
+value = "2560x1440"
+
+[[android_const]]
+name = "RES_4K"
+vis = "public"
+type = "String"
+value = "3840x2160"
+
+[[android_const]]
+name = "RES_NATIVE"
+vis = "public"
+type = "String"
+value = "Native"
+
+[[android_const]]
+name = "PC_PROFILES_OVERRIDES_PREF_STRING"
+vis = "package"
+type = "String"
+value = "pc_profiles_overrides"
+
+[[android_const]]
+name = "AUTO_RECONNECT_DEFAULT_ON_PREF_STRING"
+vis = "package"
+type = "String"
+value = "auto_reconnect_default_on"
+
+[[android_const]]
+name = "DISABLE_WARNINGS_DEFAULT_ON_PREF_STRING"
+vis = "package"
+type = "String"
+value = "disable_warnings_default_on"
+
+[[android_const]]
+name = "WIFI_KEEPAWAKE_DEFAULT_OFF_PREF_STRING"
+vis = "package"
+type = "String"
+value = "wifi_keepawake_default_off"
+
+[[android_const]]
+name = "OVERLAY_MODE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "performance_overlay_mode"
+
+[[android_const]]
+name = "OVERLAY_POSITION_PREF_STRING"
+vis = "package"
+type = "String"
+value = "performance_overlay_position"
+
+[[android_const]]
+name = "OVERLAY_SIZE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "performance_overlay_size"
+
+[[android_const]]
+name = "OVERLAY_OPACITY_PREF_STRING"
+vis = "package"
+type = "String"
+value = "performance_overlay_panel_opacity"
+
+[[android_const]]
+name = "COMPACT_OVERLAY_DEVICE_INFO_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_compact_overlay_device_info"
+
+[[android_const]]
+name = "OVERLAY_COMPACT_DEFAULT_PREF_STRING"
+vis = "package"
+type = "String"
+value = "performance_overlay_compact_default"

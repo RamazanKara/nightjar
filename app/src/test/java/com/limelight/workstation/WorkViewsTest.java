@@ -164,6 +164,8 @@ public class WorkViewsTest {
             state.start();
             WorkToolbar toolbar = new WorkToolbar(activity, state, () -> { });
             WorkOverviewView overview = new WorkOverviewView(activity, state);
+            assertEquals("Who is connected needs no word about connecting",
+                    View.GONE, overview.noticeView().getVisibility());
             List<View> buttons = Arrays.asList(toolbar.disconnectButton(), toolbar.endButton(),
                     toolbar.restartButton(), button(overview, "Leave"), overview.endButton());
             for (View button : buttons) assertEquals(View.VISIBLE, button.getVisibility());

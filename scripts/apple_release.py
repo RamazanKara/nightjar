@@ -25,7 +25,8 @@ SOURCE = "RamazanKara/Rubylight"
 WORKFLOWS = {"nightjar-macos.yml": "Mac", "nightjar-ios.yml": "iPhone, iPad and Apple TV"}
 # The code of the Apple apps and their version. nightjar-macos.yml and nightjar-ios.yml run for a few shared
 # Android files as well, but a release that changes only its Android app gets no Mac run.
-MAC_FILES = ("client/protocol/", "client/scripts/", "client/app/build.gradle")
+MAC_FILES = ("client/protocol/", "client/scripts/", "client/app/build.gradle", "client/design/tokens.json",
+             "client/site/assets/nightjar.svg")
 TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)(-beta\.[0-9]+)?")
 BEGIN, END = "<!-- apple -->", "<!-- /apple -->"
 # Published with every stable release, so that AltStore's address keeps answering; only this one is replaced.

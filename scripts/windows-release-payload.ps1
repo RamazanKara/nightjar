@@ -27,7 +27,7 @@ function Get-ReleaseBinaries([ValidateSet('x86_64', 'arm64')][string]$Arch) {
     'nightjar.exe', 'assistant/rubylight-mcp.exe', 'SDL3.dll', 'avcodec-63.dll', 'avutil-61.dll', 'libdav1d-7.dll',
     'libiconv-2.dll', 'libopus-0.dll', 'libpyrowave-shared-1.dll'
     if (Test-NetworkPayload $Arch) { 'rltsnet.dll', 'libzt-shared.dll' }
-    if ($Arch -eq 'arm64') { 'libc++.dll' }
+    if ($Arch -eq 'arm64') { 'libc++.dll', 'assistant/libunwind.dll' }
     else { 'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll' }
 }
 
@@ -47,7 +47,7 @@ function Get-ReleaseEntries([string]$Arch) {
         'licenses-nightjar/pyrowave_notices.txt', 'licenses-sonora/NOTICE-SONORA.txt',
         'licenses-pyrowave/LICENSE', 'licenses-pyrowave/LICENSE.Granite',
         'licenses-pyrowave/LICENSE.volk.md', 'licenses-pyrowave/LICENSE.winpthreads'
-        if ($Arch -eq 'arm64') { 'licenses-llvm/LICENSE.libc++', 'licenses-pyrowave/LICENSE.llvm-runtime' }
+        if ($Arch -eq 'arm64') { 'licenses-llvm/LICENSE.libc++', 'licenses-llvm/LICENSE.libunwind', 'licenses-pyrowave/LICENSE.llvm-runtime' }
         else { 'licenses-pyrowave/LICENSE.gcc-runtime-exception' }
     )
 }

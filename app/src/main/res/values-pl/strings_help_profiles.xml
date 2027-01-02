@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="help_profiles_title">Profile i ustawienia gier</string>
-    <string name="help_profiles_body">Profile to nazwane zestawy ustawień strumienia (np. Dom 4K120 lub Hotel). Utwórz je w Ustawieniach › Profile i wybierz profil ręcznie lub automatycznie według sieci. Kolejność pierwszeństwa: gra › komputer › profil › ustawienia główne. „Limit szybkości transmisji dla danych komórkowych” ogranicza ją przy korzystaniu z danych komórkowych.</string>
-    <string name="help_profiles_link">Poradnik profili</string>
-</resources>

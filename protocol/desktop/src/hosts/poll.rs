@@ -796,6 +796,7 @@ impl Hosts {
     /// Ends PC `id`'s workers, once the requests they hold are done.
     pub(super) fn drop_workers(&mut self, id: u64) {
         self.pc_workers.retain(|(pc, _), _| *pc != id);
+        self.cancel_workstation_sessions(id);
     }
 
     /// Looks for PCs on the network from the start again: a search that could not start (a network

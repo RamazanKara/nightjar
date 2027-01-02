@@ -44,7 +44,12 @@ UNREAD_FIELDS = {
 
 
 def catalog():
-    return tomllib.loads((PROTOCOL / "policy/settings.toml").read_text(encoding="utf-8"))
+    base = PROTOCOL / "policy/settings.toml"
+    parts = [base.read_text(encoding="utf-8")]
+    split_dir = base.with_name("settings.d")
+    if split_dir.is_dir():
+        parts.extend(p.read_text(encoding="utf-8") for p in sorted(split_dir.glob("*.toml")))
+    return tomllib.loads("\n".join(parts))
 
 
 def is_test(path):

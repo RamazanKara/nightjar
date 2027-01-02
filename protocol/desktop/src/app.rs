@@ -1637,6 +1637,12 @@ impl App {
         unsafe { SDL_WaitEventTimeout(event, ms) }
     }
 
+    fn flush_stream_pen(&mut self) {
+        if let Some((streaming, _)) = self.streaming.as_mut() {
+            streaming.flush_pen();
+        }
+    }
+
     /// Waits for stream events or the next present time, using `Streaming::delay_lending` for
     /// sub-1.5 ms tails (and `SDL_DelayPrecise` only for Beam Race) with adaptive joystick polling.
     pub(super) fn wait_stream_events(
@@ -1674,6 +1680,7 @@ impl App {
             while unsafe { SDL_PollEvent(&mut event) } {
                 let _ = self.poll_stream_event(&event);
             }
+            self.flush_stream_pen();
             return;
         }
         #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
@@ -1685,6 +1692,7 @@ impl App {
             while self.next_stream_event(&mut event, 0) {
                 woke |= self.poll_stream_event(&event);
             }
+            self.flush_stream_pen();
             if woke {
                 return;
             }
@@ -1712,6 +1720,7 @@ impl App {
                             while self.next_stream_event(&mut event, 0) {
                                 woke |= self.poll_stream_event(&event);
                             }
+                            self.flush_stream_pen();
                             if woke {
                                 return;
                             }
@@ -1737,6 +1746,7 @@ impl App {
                                     while self.next_stream_event(&mut event, 0) {
                                         woke |= self.poll_stream_event(&event);
                                     }
+                                    self.flush_stream_pen();
                                     if woke {
                                         return;
                                     }
@@ -1761,6 +1771,7 @@ impl App {
             while self.next_stream_event(&mut event, 0) {
                 let _ = self.poll_stream_event(&event);
             }
+            self.flush_stream_pen();
         }
     }
 }

@@ -507,7 +507,10 @@ impl Streaming {
     /// Records the window's input-focus state when the stream starts before any SDL focus event
     /// arrives (including while the Launch Curtain defers `set_capture`).
     pub fn set_focused(&mut self, focused: bool) {
-        if !focused { self.release_shortcut(); }
+        if !focused {
+            self.reset_shortcuts();
+            self.release_shortcut();
+        }
         self.focused = focused;
     }
 
@@ -648,10 +651,12 @@ impl Streaming {
         let mode = mouse_mode::cursor_mode_asked(ask);
         let automatic = mode == CursorMode::Automatic;
         let overlay_mode = mode == CursorMode::OverlaySprite;
+        let position_only = mode == CursorMode::PositionOnly;
         let request = CursorRequest {
             enabled: mode != CursorMode::Off,
             overlay_mode,
-            want_position: (overlay_mode || automatic) && self.facts.cursor_position,
+            want_position: (overlay_mode || automatic || position_only)
+                && self.facts.cursor_position,
             automatic,
         };
         (ask, request)
@@ -898,6 +903,7 @@ impl Streaming {
     }
 
     pub(super) fn raise_all_keys_with_pad_mask(&mut self, active_pads_mask: u16) {
+        self.reset_shortcuts();
         self.close_remote_pointer();
         // Its arrows go up with the other keys.
         self.remote_keys.forget();
@@ -2144,7 +2150,7 @@ fn non_empty_clipboard_text(read: Result<String, ()>) -> Result<String, &'static
     }
 }
 
-fn modifier_bit_for_vk(vk: u16) -> u8 {
+pub(super) fn modifier_bit_for_vk(vk: u16) -> u8 {
     match vk {
         0xA0 | 0xA1 => modifier::SHIFT,
         0xA2 | 0xA3 => modifier::CTRL,
@@ -2755,6 +2761,141 @@ mod direct_motion_raise_keys_tests {
                 }
             })
             .collect()
+    }
+
+    /// Exercise the same hit rectangles, controller and transport as a stream.
+    /// Both suspend_for_background and finish drain through reset_shortcuts.
+    #[test]
+    fn shortcut_panel_fingers_hold_across_drawing_and_release_at_the_transport() {
+        use super::super::shortcut_panel::Shortcuts;
+        use nightjar_policy::{
+            panel_follow::Rect,
+            shortcut_panel::{Contact, Layout, Panel, Placement, Target},
+            touch_modes::TouchMode,
+        };
+
+        let size = [1194., 834.];
+        let viewport = Rect {
+            x: 0.,
+            y: 24.,
+            w: 1194.,
+            h: 790.,
+        };
+        let keys = HashSet::new();
+        let mouse = HashSet::new();
+        let touch = |panel: &mut Shortcuts, target: Target, id, phase, now| {
+            panel.grid.refresh(&panel.state);
+            let r = panel
+                .grid
+                .targets
+                .iter()
+                .find(|(_, t)| *t == target)
+                .unwrap()
+                .0;
+            let position = [r.x + r.w / 2., r.y + r.h / 2.];
+            let hit = panel.grid.hit(position);
+            assert!(
+                panel
+                    .state
+                    .finger(id, phase, hit, (position, size), 9., now)
+            );
+        };
+        for exit in ["lift", "fold", "switch", "cancel", "suspend and finish"] {
+            let mut queue = InputQueue::new(&HostCapabilities::default());
+            let mut panel = Shortcuts::new(
+                Panel {
+                    placement: Placement::Left,
+                    layouts: Layout::examples(|s| s),
+                    ..Panel::default()
+                },
+                TouchMode::Direct,
+            );
+            panel.grid.arrange(&panel.state, size, viewport);
+            touch(&mut panel, Target::Button(6), 1, Contact::Down, 10);
+            panel.flush(&keys, &mouse, &mut queue);
+            assert_eq!(keyboard_events(&mut queue), [(0x20, true)], "{exit}");
+            panel.state.pen(Some(true), 25);
+            panel.state.tick(12_000, size);
+            panel.flush(&keys, &mouse, &mut queue);
+            assert!(keyboard_events(&mut queue).is_empty());
+            assert!(panel.holds_key(0x20));
+            match exit {
+                "lift" => touch(&mut panel, Target::Button(6), 1, Contact::Up, 12_020),
+                "fold" => touch(&mut panel, Target::Close, 2, Contact::Down, 12_020),
+                "switch" => {
+                    touch(&mut panel, Target::Layouts, 2, Contact::Down, 12_020);
+                    touch(&mut panel, Target::Layout(1), 3, Contact::Down, 12_060);
+                    assert_eq!(panel.state.panel.selected, 1);
+                    assert_eq!(panel.state.touch, TouchMode::Direct);
+                }
+                "cancel" => touch(&mut panel, Target::Button(6), 1, Contact::Cancel, 12_020),
+                _ => panel.cancel(),
+            }
+            panel.flush(&keys, &mouse, &mut queue);
+            assert_eq!(keyboard_events(&mut queue), [(0x20, false)], "{exit}");
+            assert!(!panel.holds_key(0x20));
+            panel.cancel();
+            panel.state.tick(20_000, size);
+            panel.flush(&keys, &mouse, &mut queue);
+            assert!(keyboard_events(&mut queue).is_empty(), "{exit}");
+        }
+    }
+
+    #[test]
+    fn shortcut_panel_cancel_releases_a_toggle_and_held_mouse_together() {
+        use nightjar_policy::shortcut_panel::{Binding, Button, Panel, Press};
+        let mut panel =
+            super::super::shortcut_panel::Shortcuts::new(Panel::default(), Default::default());
+        let keys = HashSet::new();
+        let mouse = HashSet::new();
+        let mut queue = InputQueue::new(&HostCapabilities::default());
+        let key = Button::new(0, "Line", "SHIFT", Press::Toggle);
+        let mut button = Button::new(1, "Drag", "SPACE", Press::Hold);
+        button.binding = Binding::Mouse(1);
+        panel.state.engine.down(1, &key, 10);
+        panel.state.engine.up(1);
+        panel.flush(&keys, &mouse, &mut queue);
+        assert_eq!(keyboard_events(&mut queue), [(0xa0, true)]);
+        panel.state.engine.down(2, &button, 15);
+        panel.flush(&keys, &mouse, &mut queue);
+        assert_eq!(mouse_button_events(&mut queue), [(1, true)]);
+        panel.cancel();
+        panel.flush(&keys, &mouse, &mut queue);
+        assert!(!panel.holds_button(1) && !panel.holds_key(0xa0));
+        let mut packets = Vec::new();
+        queue.drain(Instant::now(), false, &mut packets);
+        let kinds: Vec<_> = packets
+            .iter()
+            .map(|packet| u32::from_le_bytes(packet.data[4..8].try_into().unwrap()))
+            .collect();
+        assert_eq!(kinds, [magic::MOUSE_BUTTON_UP, magic::KEY_UP]);
+    }
+
+    #[test]
+    fn shortcut_panel_retries_a_release_and_respects_the_physical_keyboard() {
+        use nightjar_policy::shortcut_panel::{Button, Panel, Press};
+        let mut panel =
+            super::super::shortcut_panel::Shortcuts::new(Panel::default(), Default::default());
+        let mut queue = InputQueue::new(&HostCapabilities::default());
+        let keyboard = HashSet::from([0xa2]);
+        let mouse = HashSet::new();
+        let key = Button::new(0, "Undo", "CTRL+SHIFT+Z", Press::Hold);
+        panel.state.engine.down(1, &key, 1);
+        panel.flush(&keyboard, &mouse, &mut queue);
+        assert_eq!(keyboard_events(&mut queue), [(0xa0, true), (90, true)]);
+        assert!(panel.holds_key(0xa2));
+        assert_eq!(panel.modifiers(), modifier::CTRL | modifier::SHIFT);
+        let limit = nightjar_core::input::queue::MAX_QUEUED;
+        fill_queue_reliable(&mut queue, limit);
+        // The transport reserves extra slots specifically for releases.
+        assert!((0..limit).any(|_| queue.send_keyboard(0x8041, false, 0, 0).is_err()));
+        panel.state.cancel();
+        panel.flush(&keyboard, &mouse, &mut queue);
+        assert!(panel.state.engine.has_pending());
+        keyboard_events(&mut queue);
+        panel.flush(&keyboard, &mouse, &mut queue);
+        assert_eq!(keyboard_events(&mut queue), [(90, false), (0xa0, false)]);
+        assert!(!panel.state.engine.has_pending());
     }
 
     #[test]

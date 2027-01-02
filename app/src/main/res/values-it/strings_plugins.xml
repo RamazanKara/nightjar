@@ -6,7 +6,6 @@
     <string name="plugin_own">Aspetto originale di Nightjar</string>
     <string name="plugin_own_summary">L’aspetto iniziale di Nightjar.</string>
     <string name="plugin_active">In uso</string>
-    <string name="plugin_new">Nuovo</string>
     <string name="plugin_needs">Serve una versione più recente di Nightjar</string>
     <string name="plugin_try">Prova</string>
     <string name="plugin_use">Usa %1$s</string>
@@ -40,7 +39,6 @@
     <string name="plugin_dark">%1$s è sempre scuro.</string>
     <string name="plugin_android">I componenti richiedono Android 11 o successivo.</string>
     <string name="plugin_invalid">Nightjar non riesce a leggere questo componente.</string>
-    <string name="plugin_too_large">Un componente può occupare al massimo 16 KB.</string>
     <string name="plugin_correction">Per il contrasto, %1$s passa da %2$s a %3$s.</string>
     <string name="plugin_alike">Giochi simili nella tua libreria</string>
     <string name="plugin_yours">I tuoi giochi</string>

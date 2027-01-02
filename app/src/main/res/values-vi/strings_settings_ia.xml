@@ -24,4 +24,39 @@
     <string name="resolution_screen_cutout_portrait">Kích thước màn hình, chiều dọc, tránh vùng khuyết camera (%1$s)</string>
     <string name="fps_screen">Tần số quét màn hình (%1$d fps)</string>
     <string name="resolution_screen_percent">%1$s kích thước màn hình (%2$s)</string>
+
+<string name="settings_scope_all">Mọi PC và trò chơi</string>
+    <string name="settings_scope_title">Cài đặt cho</string>
+
+<string name="settings_search_results">Kết quả tìm kiếm</string>
+    <string name="settings_back_to_search">Quay lại kết quả tìm kiếm</string>
+    <string name="settings_back_to_overview">Quay lại cài đặt</string>
+    <string name="settings_search_empty_help">Hãy thử từ khóa ngắn hơn, chẳng hạn độ phân giải, âm thanh hoặc tay cầm.</string>
+    <string name="settings_search_breadcrumb">%1$s · %2$s</string>
+    <plurals name="settings_search_count">
+        <item quantity="other">Tìm thấy %d cài đặt</item>
+    </plurals>
+    <string name="settings_profile_saved_context">Thay đổi áp dụng cho PC này sau khi bạn lưu.</string>
+    <string name="settings_profile_unsaved_context">Có thay đổi chưa lưu cho PC này</string>
+    <string name="settings_profile_reset_message">Dùng giá trị mặc định cho tất cả PC. Lưu để áp dụng thay đổi này cho PC này.</string>
+    <string name="settings_profile_display_immediate">Chế độ hiển thị được lưu riêng trong hộp thoại của nó.</string>
+    <string name="settings_search_also">Còn gọi là: %1$s</string>
+
+<string name="fps_show_supported">Chỉ hiện các tốc độ khung hình được hỗ trợ</string>
+    <string name="title_adaptive_quality_setting">Chất lượng thích ứng</string>
+    <string name="summary_adaptive_quality_setting">Giảm độ phân giải hoặc tốc độ khung hình khi mạng hay thiết bị gặp khó khăn, rồi khôi phục khi kết nối tốt hơn. Cần PC hỗ trợ.</string>
+    <string name="settings_category_compatibility">Tương thích</string>
+    <string name="theme_high_contrast_note">Độ tương phản cao giữ ứng dụng màu đen</string>
+    <string name="title_performance_overlay">Lớp phủ hiệu năng</string>
+    <string name="overlay_off">Tắt</string>
+    <string name="title_theme">Giao diện</string>
+    <string name="theme_system">Hệ thống</string>
+    <string name="theme_system_tv">Hệ thống (tối trên TV)</string>
+    <string name="theme_dark">Tối</string>
+    <string name="theme_light">Sáng</string>
+    <string name="theme_light_tv">Sáng (tối trên TV)</string>
+
+<string name="settings_more">Cài đặt khác</string>
+    <string name="settings_more_count">Cài đặt %1$s khác (%2$d)</string>
+    <string name="settings_fewer">Thu gọn cài đặt %1$s</string>
 </resources>

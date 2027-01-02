@@ -6,7 +6,6 @@
     <string name="plugin_own">Nightjar 기본 테마</string>
     <string name="plugin_own_summary">Nightjar의 처음 모습입니다.</string>
     <string name="plugin_active">사용 중</string>
-    <string name="plugin_new">신규</string>
     <string name="plugin_needs">더 최신 버전의 Nightjar가 필요합니다</string>
     <string name="plugin_try">체험하기</string>
     <string name="plugin_use">%1$s 사용</string>
@@ -40,7 +39,6 @@
     <string name="plugin_dark">%1$s 테마는 항상 어둡습니다.</string>
     <string name="plugin_android">플러그인을 사용하려면 Android 11 이상이 필요합니다.</string>
     <string name="plugin_invalid">Nightjar에서 이 플러그인을 읽을 수 없습니다.</string>
-    <string name="plugin_too_large">플러그인 크기는 최대 16 KB입니다.</string>
     <string name="plugin_correction">대비를 높이기 위해 %1$s 색상을 %2$s에서 %3$s 값으로 바꿨습니다.</string>
     <string name="plugin_alike">라이브러리의 비슷한 게임</string>
     <string name="plugin_yours">내 게임</string>

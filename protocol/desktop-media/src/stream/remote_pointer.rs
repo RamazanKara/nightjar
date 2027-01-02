@@ -21,6 +21,7 @@ pub(super) struct RemotePointer {
     capture: Option<RemoteCapture>,
     retry_after: Option<std::time::Instant>,
     contact: siri_remote::Contact,
+    steady: siri_remote::Steady,
     release: Option<Release>,
 }
 
@@ -47,6 +48,7 @@ impl RemotePointer {
             eprintln!("nightjar: Siri Remote pointer gate closed: {reason}");
         }
         self.contact = siri_remote::Contact::default();
+        self.steady = siri_remote::Steady::default();
         if let Some(release) = self.release.take() {
             eprintln!("nightjar: Siri Remote pointer released Select on gate close");
             release.release(false);
@@ -325,7 +327,16 @@ impl Streaming {
                 } else {
                     siri_remote::select_edge(event)
                 };
-                if let Some(action) = action {
+                let now = std::time::Instant::now();
+                if action == Some(RemoteEvent::Button { down: true })
+                    && !self.remote_pointer.held()
+                    && let Some(back) = self.remote_pointer.steady.back(now)
+                {
+                    self.apply_remote_pointer(window, renderer, back);
+                }
+                if let Some(action) = action
+                    && self.remote_pointer.steady.passes(action, now)
+                {
                     self.apply_remote_pointer(window, renderer, action);
                 }
             }
@@ -501,6 +512,7 @@ mod tests {
             capture: None,
             retry_after: None,
             contact: siri_remote::Contact::default(),
+            steady: siri_remote::Steady::default(),
             release: None,
         };
         assert_eq!(

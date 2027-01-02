@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="help_profiles_title">Profiller ve oyun ayarları</string>
-    <string name="help_profiles_body">Profiller, adlandırılmış yayın ayarı kümeleridir (ör. Ev 4K120 veya Otel). Bunları Ayarlar › Profiller bölümünde oluşturun ve elle ya da ağa göre otomatik seçin. Öncelik sırası: oyun › bilgisayar › profil › ana ayarlar. Mobil veri bit hızı sınırı, mobil veride bit hızını kısıtlar.</string>
-    <string name="help_profiles_link">Profil kılavuzu</string>
-</resources>

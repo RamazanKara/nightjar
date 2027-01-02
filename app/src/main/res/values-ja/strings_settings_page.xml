@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="settings_scope_all">すべての PC とゲーム</string>
-    <string name="settings_scope_title">設定の対象</string>
-    <string name="settings_group_sound_input">音声と入力</string>
-</resources>

@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="touch_presets_send_pc">傳送觸控預設至電腦</string>
-    <string name="touch_presets_from_pc">從電腦匯入觸控預設</string>
-    <string name="touch_presets_none_pc">電腦的傳輸資料夾中沒有 .njpresets 檔案。</string>
-</resources>

@@ -24,4 +24,42 @@
     <string name="resolution_screen_cutout_portrait">Rozmiar ekranu, pionowo, z pominięciem wycięcia aparatu (%1$s)</string>
     <string name="fps_screen">Częstotliwość odświeżania ekranu (%1$d fps)</string>
     <string name="resolution_screen_percent">%1$s rozmiaru ekranu (%2$s)</string>
+
+<string name="settings_scope_all">Wszystkie komputery i gry</string>
+    <string name="settings_scope_title">Ustawienia dla</string>
+
+<string name="settings_search_results">Wyniki wyszukiwania</string>
+    <string name="settings_back_to_search">Wróć do wyników wyszukiwania</string>
+    <string name="settings_back_to_overview">Wróć do ustawień</string>
+    <string name="settings_search_empty_help">Spróbuj krótszego hasła, np. rozdzielczość, dźwięk lub kontroler.</string>
+    <string name="settings_search_breadcrumb">%1$s · %2$s</string>
+    <plurals name="settings_search_count">
+        <item quantity="one">Znaleziono %d ustawienie</item>
+        <item quantity="few">Znaleziono %d ustawienia</item>
+        <item quantity="many">Znaleziono %d ustawień</item>
+        <item quantity="other">Znaleziono %d ustawienia</item>
+    </plurals>
+    <string name="settings_profile_saved_context">Zmiany zostaną zastosowane do tego komputera po zapisaniu.</string>
+    <string name="settings_profile_unsaved_context">Niezapisane zmiany dla tego komputera</string>
+    <string name="settings_profile_reset_message">Użyj ustawień domyślnych dla wszystkich komputerów. Zapisz, aby zastosować tę zmianę do tego komputera.</string>
+    <string name="settings_profile_display_immediate">Tryb ekranu zapisuje się osobno w swoim oknie.</string>
+    <string name="settings_search_also">Także: %1$s</string>
+
+<string name="fps_show_supported">Pokaż tylko obsługiwane liczby klatek</string>
+    <string name="title_adaptive_quality_setting">Adaptacyjna jakość</string>
+    <string name="summary_adaptive_quality_setting">Gdy sieć lub urządzenie nie nadąża, zmniejsza rozdzielczość lub liczbę klatek i przywraca ją po poprawie połączenia. Wymaga obsługi przez komputer.</string>
+    <string name="settings_category_compatibility">Zgodność</string>
+    <string name="theme_high_contrast_note">Wysoki kontrast utrzymuje czarny kolor aplikacji</string>
+    <string name="title_performance_overlay">Nakładka wydajności</string>
+    <string name="overlay_off">Wyłączona</string>
+    <string name="title_theme">Motyw</string>
+    <string name="theme_system">Systemowy</string>
+    <string name="theme_system_tv">Systemowy (ciemny na telewizorze)</string>
+    <string name="theme_dark">Ciemny</string>
+    <string name="theme_light">Jasny</string>
+    <string name="theme_light_tv">Jasny (ciemny na telewizorze)</string>
+
+<string name="settings_more">Więcej ustawień</string>
+    <string name="settings_more_count">Więcej ustawień: %1$s (%2$d)</string>
+    <string name="settings_fewer">Mniej ustawień: %1$s</string>
 </resources>

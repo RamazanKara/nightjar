@@ -48,4 +48,27 @@
     <string name="library_import_controls_title">Sterowanie dla %1$s</string>
     <string name="library_import_controls_replace">Zastąpić sterowanie ekranowe tej gry na tym komputerze?</string>
     <string name="library_import_controls_error">Nie można odczytać pliku.</string>
+
+<string name="touch_gyro">Celowanie żyroskopem</string>
+    <string name="touch_gyro_off">Wyłączone</string>
+    <string name="touch_gyro_always">Zawsze podczas gry</string>
+    <string name="touch_gyro_hold">Gdy dowolny wybrany przycisk jest przytrzymany lub włączony</string>
+    <string name="touch_gyro_move">Przenieść celowanie żyroskopem do tej strefy?</string>
+    <string name="touch_gyro_add">Najpierw dodaj własny przycisk.</string>
+    <string name="touch_gyro_sensitivity">Czułość żyroskopu</string>
+    <string name="touch_gyro_accel">Przyspieszenie żyroskopu</string>
+    <string name="touch_gyro_forwarded">Celowanie wstrzymane. Żyroskop urządzenia jest już używany do wykrywania ruchu kontrolera.</string>
+    <string name="touch_gyro_unavailable">Urządzenie nie ma sprawnego żyroskopu do celowania.</string>
+
+<string name="touch_presets_export">Eksportuj zapisane szablony dotykowe</string>
+    <string name="touch_presets_import">Importuj szablony dotykowe</string>
+    <string name="touch_presets_preview">Liczba dodawanych szablonów: %1$d. Powtarzające się nazwy otrzymają numer. Obecne układy pozostaną bez zmian.</string>
+    <string name="touch_presets_added">Dodano szablony dotykowe</string>
+    <string name="touch_presets_invalid">Dane szablonów są nieprawidłowe, nieobsługiwane lub zbyt duże.</string>
+    <string name="touch_presets_failed">Nie udało się zapisać szablonów. Przed kolejną próbą sprawdź zapisane szablony i wolne miejsce.</string>
+    <string name="touch_presets_missing">Przycisk przełącza na brakujący szablon (%1$s). Przywróć go lub edytuj przycisk na urządzeniu źródłowym.</string>
+
+<string name="touch_presets_send_pc">Wyślij szablony dotykowe na komputer</string>
+    <string name="touch_presets_from_pc">Importuj szablony dotykowe z komputera</string>
+    <string name="touch_presets_none_pc">W folderze transferu na komputerze nie ma plików .njpresets.</string>
 </resources>

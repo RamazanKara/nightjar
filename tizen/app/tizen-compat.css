@@ -1,0 +1,75 @@
+/* Samsung Tizen TV Chromium M69/M76 compatibility & live video layer rules.
+ * Layered right after shared `glass.css` without duplicating tokens or editing
+ * the shared prototype stylesheet.
+ * - Keeps `#app` and `body` transparent during live streaming so `#stream-video`
+ *   is never occluded by an opaque background.
+ * - Replaces `inset: 0`, `aspect-ratio`, and flex `gap` rules for Chromium 69-85. */
+
+html, body {
+  width: 100%;
+  height: 100%;
+}
+
+body.streaming-live,
+#app.tv.streaming-live {
+  background: transparent !important;
+}
+
+#app.tv {
+  position: relative;
+  z-index: 2;
+  transform-origin: top left;
+}
+
+.cover .lip,
+.pc img {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+/* Flex gap fallback for Chromium 69-83 (Tizen 5.5/6.0): margin spacing on children. */
+.ctl > * + *,
+.play > * + *,
+.tab-h > * + *,
+.chip:not(.g) > * + *,
+.hint > * + *,
+.row > * + *,
+.row .val > * + * {
+  margin-left: 8px;
+}
+
+.row > * + * {
+  margin-left: 14px;
+}
+
+.row .val > * + * {
+  margin-left: 6px;
+}
+
+.nj-flex-row {
+  display: flex;
+  align-items: center;
+}
+
+.nj-flex-row > * + * {
+  margin-left: 12px;
+}
+
+.nj-flex-row-sm > * + * {
+  margin-left: 8px;
+}
+
+.nj-flex-row-lg > * + * {
+  margin-left: 20px;
+}
+
+.nj-flex-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.nj-flex-col > * + * {
+  margin-top: 10px;
+}

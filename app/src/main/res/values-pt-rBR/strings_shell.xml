@@ -89,4 +89,16 @@
     <string name="title_home_artwork">Arte da tela inicial</string>
     <string name="summary_home_artwork">Mostra a arte do jogo em destaque atrás do Início. Desative para um fundo liso; as capas dos blocos e as páginas de jogos não mudam.</string>
     <string name="host_menu_manage">Gerenciar PC</string>
+
+<string name="console_filter_all_platforms">Todas as plataformas</string>
+    <string name="game_info_members">Nota dos jogadores</string>
+    <string name="game_info_critics">Nota da crítica</string>
+    <string name="game_info_released">Lançamento</string>
+    <string name="game_info_publisher">Publicadora</string>
+    <string name="game_info_ratings_count">%1$s avaliações</string>
+    <string name="detail_stream_controls">Transmissão e controles</string>
+    <string name="detail_quit_on_leave">Fechar o jogo ao sair</string>
+    <string name="detail_active_profile">Perfil ativo</string>
+    <string name="detail_about">Sobre</string>
+    <string name="game_info_reviews_count">%1$s análises</string>
 </resources>

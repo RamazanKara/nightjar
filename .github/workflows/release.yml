@@ -893,6 +893,8 @@ jobs:
       actions: read
     env:
       RUBYLIGHT_NETWORK_SDKS: '1'
+      # Every Android release and beta build enforces MissingTranslation in lintVitalRelease and strict i18n tests.
+      RUBYLIGHT_I18N_CUT: '1'
       # The SHA-256 of the Nightjar release certificate (public). Updates only
       # work with this signing identity, so a build signed by anything else
       # must never be published.
@@ -940,6 +942,12 @@ jobs:
       - name: Rust toolchain
         if: needs.preflight.outputs.prepared == ''
         run: rustup toolchain install 1.98.1-x86_64-unknown-linux-gnu --profile minimal --no-self-update
+      - name: Check desktop translations for cut
+        if: needs.preflight.outputs.prepared == ''
+        env:
+          RUBYLIGHT_I18N_CUT: '1'
+        run: |
+          cargo nextest run --manifest-path protocol/Cargo.toml --locked -p nightjar-desktop-config -E 'test(every_marked_text_has_an_entry_in_every_language) | test(every_table_is_clean)'
       # Rebuilt from source as CI does, so a release never links archives committed before a
       # change to protocol/ffi (5.2.0's first run failed on rp_present_settings_adaptive).
       # Every fresh Android release build runs protocol tests (promoted releases skip this job).
@@ -1054,14 +1062,14 @@ jobs:
           BP_KEY_PASSWORD: ${{ secrets.NIGHTJAR_KEY_PASSWORD }}
         run: &build-android |
           set -euo pipefail
-          bash scripts/ci-gradle.sh --daemon --build-cache --max-workers=4 :app:assembleRelease
+          bash scripts/ci-gradle.sh --daemon --build-cache --max-workers=4 -PrubylightI18nCut=true :app:assembleRelease
           # The APK's R8 map, before the bundle's build below replaces it.
           mkdir -p "$RUNNER_TEMP/apk-mapping"
           cp app/build/outputs/mapping/release/mapping.txt "$RUNNER_TEMP/apk-mapping/mapping.txt"
           # The bundle is for Google Play, which updates the app itself and rejects
           # REQUEST_INSTALL_PACKAGES for self-updates: no in-app updater and no install
           # permission (verifyReleaseInstallPermission checks the merged manifest).
-          bash scripts/ci-gradle.sh --daemon --build-cache --max-workers=4 -PgithubUpdates=false :app:bundleRelease
+          bash scripts/ci-gradle.sh --daemon --build-cache --max-workers=4 -PrubylightI18nCut=true -PgithubUpdates=false :app:bundleRelease
       - name: Build the Android candidate with the disposable key
         if: needs.preflight.outputs.prepare == 'true'
         env:

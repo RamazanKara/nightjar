@@ -1,0 +1,985 @@
+# App, UI, launcher, diagnostics, profiles & extra settings (Android + Desktop).
+# Part of the Nightjar settings catalog loaded alongside ../settings.toml.
+
+[[android_setting]]
+key = "theme"
+search = ["dark mode", "light mode", "oled black", "colors"]
+category = "category_app_main"
+tier = "main"
+kind = "action"
+scope = "global"
+desktop_key = "theme"
+advice = "Choose System to follow the system theme, Light for the day palette even when the system is dark, Dark for the dark grey theme on app screens, menus and dialogs even when the system uses a light theme (as most TVs do), or OLED black for pure black backgrounds. A TV keeps the night palette with System and with Light. Applies immediately and stays separate from stream profiles. Stored as `theme` (system, light, dark or oled_black); the two switches older versions used, `checkbox_always_dark` and `checkbox_oled_black`, move there on the first read. High contrast keeps the app black whatever is chosen here."
+
+[[android_setting]]
+key = "plugins"
+category = "category_app_main"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "On Android 11 or newer, try another look for Nightjar without changing the streamed picture. Choose Keep to save it or Go back to return to the previous look."
+
+[[android_setting]]
+key = "list_languages"
+category = "category_app_main"
+tier = "main"
+kind = "list"
+xml_default = "default"
+scope = "global"
+desktop_key = "language"
+advice = "Choose the interface language. Android 13+ uses the system per-app language setting."
+
+[[android_setting]]
+key = "list_open_on_start"
+search = ["autostart", "skip home", "open game directly", "console mode"]
+category = "category_app_main"
+tier = "main"
+kind = "action"
+scope = "global"
+desktop_key = "open_on_start"
+picker = { array = "@array/start_screen_names", default_index = 0 }
+advice = "Home by default. Home opens the games to continue, your library across PCs and the PCs (it appears once a paired PC has supplied its app list); Show my PCs opens the list of PCs. Continue my last game and A chosen game count down 3 seconds into that game on a cold start from the launcher or at sign-in; A chosen game is offered once a game was chosen from its menu. Cancel, B, Back and Esc stop the countdown; an offline PC is woken. If the last automatic start failed or its stream died within 10 seconds, the next one is skipped and says so. A running game is never replaced without asking; a game playing on another device stops the start, and so does a network still away after a minute. Stored as `list_open_on_start` and `checkbox_console_home`, read as one choice (nightjar-policy's StartScreen)."
+
+[[android_setting]]
+key = "checkbox_quick_resume"
+category = "category_ui_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "quick_resume"
+advice = "Enable to go straight back into the running game when you tap its PC, skipping the library. Use the PC's menu for the library while a game runs. Off keeps the tap opening the library."
+
+[[android_setting]]
+key = "checkbox_ui_sounds"
+category = "category_ui_settings"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "ui_sounds"
+advice = "Play subtle interface sounds when moving focus, opening menus, or launching games. Automatically silenced while a stream is running."
+
+[[android_setting]]
+key = "pin_lock"
+search = ["password", "parental control", "kids", "child lock"]
+category = "category_ui_settings"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Off until a PIN is set. Asks for a PIN to open Nightjar or to start a stream. A forgotten PIN can only be reset by clearing Nightjar's app data in Android's settings, which also removes paired PCs."
+
+[[android_setting]]
+key = "checkbox_games_outside"
+category = "category_ui_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "games_outside"
+advice = "Off by default, on for Apple TV. Lets the names of your PCs' games show outside Nightjar: in the search of Android TV, in a Continue playing channel on its home screen, and as the three games played last under Nightjar's icon, which many launchers also search. On an iPhone or iPad the games show in Spotlight, and on an Apple TV up to 12 played last show above Nightjar on the Home Screen. Android TV search results, Spotlight results on iPhone and iPad, and Top Shelf games on Apple TV open the game's page. On Android TV, entries on the home screen or under the app icon wake the PC and start the game. Hidden games never show, Nightjar sends the names nowhere, and a PIN lock turns it off. The home screen of Google TV asks no app for search results and shows no channels of apps."
+
+[[android_setting]]
+key = "backup_and_sync"
+search = ["export settings", "new phone", "import"]
+category = "category_ui_settings"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Exports or restores a password-encrypted AES-256-GCM backup of Nightjar preferences, per-PC/per-game profiles, and custom touch layouts with a pre-apply diff preview. Optionally syncs backups to a user-selected Android Storage Access Framework folder with zero storage permissions; private TLS pairing keys are excluded unless explicitly opted in."
+
+[[android_setting]]
+key = "help"
+category = "category_app_main"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Open the bundled help: connecting a PC, pairing, controls and the Control Center, common fixes and problem reports. Works offline; each topic links to these documents for detail."
+
+[[android_setting]]
+key = "report_problem"
+category = "category_app_main"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Preview the explanation and share a redacted event/crash report through Android's share sheet, or send it to a PC with file transfer (**Send to PC**)."
+
+[[android_setting]]
+key = "check_updates_now"
+category = "category_app_main"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Look for a newer release now, even if the automatic check ran recently. A release you skipped is shown again. Hidden when the app was installed from Google Play."
+
+[[android_setting]]
+key = "more_app"
+category = "category_more_app"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Shows or hides the App rows that are not main, such as small icons, automatic update checks, about, reset and accessibility. Settings search and links find them while it is closed."
+
+[[android_setting]]
+key = "checkbox_check_updates"
+category = "category_ui_settings"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "check_updates"
+advice = "Leave on to look for a newer release on GitHub when the PC list opens, at most every 12 hours; you choose whether to install it. Hidden when the app was installed from Google Play, which updates it."
+
+[[android_setting]]
+key = "checkbox_beta_releases"
+search = ["prerelease", "preview", "nightly", "release candidate"]
+category = "category_ui_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "beta_releases"
+advice = "Turn on to be offered new versions sooner. They can have bugs. You still choose whether to install each one. Turned off again, you keep the version you have until the next full release. Hidden when the app was installed from Google Play."
+
+[[android_setting]]
+key = "checkbox_small_icon_mode"
+category = "category_ui_settings"
+tier = "more"
+kind = "bool"
+scope = "global"
+desktop_key = "home_card_size"
+advice = "Enable to fit more games in the library grid."
+
+[[android_setting]]
+key = "checkbox_home_artwork"
+category = "category_ui_settings"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "home_artwork"
+advice = "On by default. Shows the featured game's hero artwork and ambient wash behind Home without affecting tile covers or game detail pages. Turn off for a clean theme background without switching to High contrast. Applies immediately and stays separate from stream profiles."
+
+[[android_setting]]
+key = "stream_tips"
+category = "category_ui_settings"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "stream_tips"
+advice = "On by default. After several streams on the same PC, network and screen, Home can apply one measured improvement to a setting on Auto. It explains the change and offers Undo. You decide whether to apply other tips. A change applies to this PC only. Nightjar checks whether it helped and avoids repeating a change you undid under the same conditions. The measurements stay on this device, outside backups. Turning tips off clears the history."
+
+[[android_setting]]
+key = "checkbox_show_debug_settings"
+category = "category_ui_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "show_debug_settings"
+advice = "Off by default, under App's More rows. Turn on to list the Debug section: the switches for comparing settings or ruling out a cause, such as Error correction and the decoder options. Leave it off unless support asks for it or you want to compare. Debug is listed anyway while one of its settings is not at its default, a link or a search result opens it, and search finds its settings with the switch off. The desktop stores it as `show_debug_settings`."
+
+[[android_setting]]
+key = "about_app"
+category = "category_ui_settings"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "View the installed app version and open Source and licenses."
+
+[[android_setting]]
+key = "reset_all"
+category = "category_ui_settings"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Confirm to reset global preferences. Keeps pairing, PC profiles, controller mappings, control layout and language."
+
+[[android_setting]]
+key = "list_ui_scale"
+search = ["small text", "font size", "text size", "bigger"]
+category = "category_accessibility"
+tier = "more"
+kind = "list"
+xml_default = "100"
+scope = "global"
+desktop_key = "ui_zoom"
+advice = "Raise for large, readable menus on a TV or a small phone; lower to fit more on screen. Scales the whole app layout, not the stream, and the system font size still applies on top. Applies immediately and stays separate from stream profiles."
+
+[[android_setting]]
+key = "list_ui_mode"
+category = "category_accessibility"
+tier = "more"
+kind = "list"
+xml_default = "auto"
+scope = "global"
+advice = "Automatic follows the device. Choose TV on a handheld or phone that is connected to a TV (a Retroid Pocket docked over HDMI, for example) to get the TV layouts with focus, a remote or gamepad and larger rows; choose Handheld to get the touch layouts on a TV. The stream is not changed. Applies immediately and stays separate from stream profiles."
+
+[[android_setting]]
+key = "checkbox_high_contrast"
+category = "category_accessibility"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "high_contrast"
+advice = "Enable for a black background, body-coloured secondary text and outlines (7:1 against the background) and a 4 dp focus ring on every app screen. The stream is unchanged. Applies immediately and stays separate from stream profiles."
+
+[[android_setting]]
+key = "list_reduce_motion"
+search = ["animations", "motion sickness"]
+category = "category_accessibility"
+tier = "more"
+kind = "list"
+xml_default = "system"
+scope = "global"
+desktop_key = "reduce_motion"
+advice = "Follow system reduces motion when Android's animation scale is 0 or animators are off. Reduce always swaps the focus zoom and sheet slide for a plain ring; Full always animates. Applies immediately and stays separate from stream profiles."
+
+[[android_setting]]
+key = "checkbox_phone_performance_hints"
+category = "category_advanced_settings"
+tier = "main"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Reports decoding time on Android 12 and later. For Vulkan on Android 13 and later, changes the drawing target from 2 ms to the time between pictures. Vulkan timing reports pause when the device gets warm."
+
+[[android_setting]]
+key = "list_decoder_cpu_warmup"
+category = "category_advanced_settings"
+tier = "main"
+kind = "list"
+xml_default = "off"
+scope = "global"
+advice = "Off by default on Android 10 and later. Try Light if decoding slows when the CPU idles, then Balanced or Strong for longer bursts. Sustained keeps up to three workers running continuously and uses the most battery. Android chooses the cores. Warm-up pauses in Battery Saver, when the device gets hot or when the stream leaves the foreground."
+
+[[android_setting]]
+key = "gpu_driver"
+search = ["turnip", "adreno", "mesa"]
+category = "category_advanced_settings"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Import and select a compatible Adreno or Mali (MediaTek) Vulkan driver for PyroWave and Vulkan video rendering. Shown on arm64 Adreno and Mali devices only. The system driver remains the default; changes apply to the next stream."
+
+[[android_setting]]
+key = "list_hevc_low_latency_mode"
+category = "category_advanced_compatibility"
+tier = "more"
+kind = "list"
+xml_default = "auto"
+scope = "global"
+advice = "Auto by default: every HEVC decoder gets the Android and vendor low-latency flags except non-Fire-TV Codec2 Amlogic decoders (`c2.amlogic`), where Auto omits those flags and disables HEVC reference-frame invalidation (notifying once on stream start) to avoid ~1 FPS display stalls; Fire TV and older `omx.amlogic` decoders keep the flags. On forces the flags on `c2.amlogic` decoders too (and restores HEVC RFI outside Fire TV), with a warning in the log. Off omits them on any device and disables HEVC reference-frame invalidation; choose Off if HEVC video shows artifacts, stutters, or freezes. AV1 has its own setting; H.264 and decoder performance hints are not affected. Off is stored in the older switch's key `checkbox_disable_hevc_low_latency` as true, so older saved values keep their meaning; this key only tells Auto from On. Applies to the next stream and decoder benchmark; changing it invalidates previous benchmark results."
+
+[[android_setting]]
+key = "list_av1_low_latency_mode"
+category = "category_advanced_compatibility"
+tier = "more"
+kind = "list"
+xml_default = "auto"
+scope = "global"
+advice = "Shown only on devices with an AV1 decoder. Auto by default: AV1 decoders get the Android and vendor low-latency flags, and a decoder that hung with them goes without both from then on, also after an app update. On sends them again to such a decoder. Off never sends them; choose Off if AV1 has sound but no picture, stutters or freezes. A decoder may then hold frames back, which adds delay. Low-latency decoding switched off before 7.2.0 counts as Off where it is still stored. Applies to the next stream and decoder benchmark; changing it invalidates previous benchmark results."
+
+[[android_setting]]
+key = "checkbox_vulkan_render"
+category = "category_advanced_compatibility"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "layer"
+advice = "Enable Vulkan for compatible overlays or front-buffer rendering with H.264, HEVC and AV1 on Android 10 or later with Vulkan 1.1. It disables upscaling and can add latency."
+
+[[android_setting]]
+key = "list_direct_to_screen"
+search = ["front buffer", "tearing"]
+category = "category_advanced_compatibility"
+tier = "more"
+kind = "list"
+xml_default = "on"
+scope = "global"
+advice = "On by default: from Android 12 PyroWave gives each picture straight to the screen instead of waiting in Android's queue, in Balanced and Ultra low latency with VRR off. Low latency and devices without support keep using the queue. Fastest, may tear draws into the picture on screen in Low latency and Ultra low latency; H.264, HEVC and AV1 need Render through Vulkan for it, and other frame pacing acts like On. Choose Off if a frame-generation overlay that needs Vulkan presents stops working. Applies to the next stream."
+
+[[android_setting]]
+key = "list_mtk_low_latency_mode"
+category = "category_advanced_compatibility"
+tier = "more"
+kind = "list"
+xml_default = "auto"
+scope = "global"
+advice = "Shown only on devices with MediaTek decoders. Auto uses Android low-latency mode with real-time priority on MediaTek TV Codec2 decoders and keeps the standard MediaTek preset on mobile decoders; Boost adds ultra-low-latency, generic low-latency aliases, try-1 vdec-lowlatency, and priority 0 (which may crash or stall some decoders, falling back without operating-rate if rejected); Off skips the MediaTek preset. Full frame rate (offered on TVs) is for a MediaTek TV that shows only half of the pictures: it sends the TV decoder's game keys and the stream's frame rate instead of Android low-latency mode, which can add delay. Applies to the next stream."
+
+[[android_setting]]
+key = "list_low_latency_release_mode"
+category = "category_advanced_compatibility"
+tier = "more"
+kind = "list"
+xml_default = "standard"
+scope = "global"
+advice = "Applies only to Low latency direct output (VRR, Vulkan, PyroWave, and upscaling off). Standard uses Nightjar's default display timing. Follow PC frame timing schedules frames from the host clock onto the display's refresh grid (useful on fixed-refresh TVs where default timing judders). Fast V-Sync paces 1:1 streams in a cooperative loop with up to two frames of delay. Immediate releases frames right away without a vsync timestamp (requires no active Bluetooth A/V sync offset). Follow PC frame timing and Fast V-Sync hold frames, so Ultra low latency leaves them out and shows every frame at once; Immediate works with it."
+
+[[android_setting]]
+key = "custom_decoder_flags"
+search = ["mediaformat", "vendor keys", "decoder options", "codec flags"]
+category = "category_advanced_compatibility"
+tier = "more"
+kind = "string"
+xml_default = ""
+scope = "global"
+advice = "Empty by default. Sends extra Android MediaFormat keys to the hardware video decoder before configure(), overriding Nightjar's built-in low-latency and vendor flags. One entry per line (or comma/semicolon-separated): `key=value` for integer, long (`123L`), decimal (`120.0`), or text, and `-key` (or `key=`) to remove a key; lines starting with `#` or `//` are ignored. Wrong keys or values can add delay, break HDR, or prevent decoding (falling back without custom flags if rejected); leave empty unless testing specific decoder keys. Applies to the next stream and decoder benchmark; changing it invalidates previous benchmark results."
+
+[[android_setting]]
+key = "reset_vendor_key_hangs"
+category = "category_advanced_compatibility"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Shown only after a decoder hung with its low-latency keys and was switched off them automatically: the vendor's and Android's own. App updates keep the list, a system update clears it. This clears it now, so the next stream tries those keys again."
+
+[[android_setting]]
+key = "more_advanced"
+category = "category_more_advanced"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Shows or hides HDR format, 4:4:4 full color, 10-bit SDR and other compatibility options in Expert. Search and direct links still find them while the group is closed."
+
+[[android_setting]]
+key = "game_info_steamgriddb"
+category = "category_game_info"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Optional; empty by default, and then Nightjar sends nothing. Shows SteamGridDB's cover for a game your PC has none for; your PC's own cover wins. Choose picture in a game's options then lists all its covers. Your game names go to SteamGridDB. Stored in its own file, not in presets, profiles or backups."
+
+[[android_setting]]
+key = "game_info_igdb_client_id"
+category = "category_game_info"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Optional; empty by default, and then Nightjar sends nothing. With the client secret, shows genres, themes and time to beat on a game's page and adds Genre and Length filters to All games. Your game names go to IGDB. Needs a Twitch developer app. Stored in its own file, not in presets, profiles or backups."
+
+[[android_setting]]
+key = "game_info_igdb_client_secret"
+category = "category_game_info"
+tier = "more"
+kind = "action"
+scope = "global"
+shown_only = "once the IGDB client ID is set"
+advice = "The client secret of the same Twitch developer app as the IGDB client ID; game facts need both. Stored in its own file, not in presets, profiles or backups."
+
+[[android_setting]]
+key = "list_fec_choice"
+search = ["packet loss", "glitches", "artifacts", "lost packets"]
+category = "category_debug"
+tier = "main"
+kind = "list"
+xml_default = "host"
+scope = "global"
+desktop_key = "error_correction"
+advice = "PC's setting by default: the PC adds the recovery data its own settings call for. Automatic asks it to follow the losses this device reports; 10, 20, 30 or 50 % fixes the share. Rubylight PCs and Sunshine-based PCs that accept it take this choice; other PCs use their own setting either way."
+
+[[android_setting]]
+key = "more_debug"
+category = "category_more_debug"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Shows or hides the Debug rows that are not main: the decoder switches and Diagnostics. Settings search and links find them while it is closed."
+
+[[android_setting]]
+key = "checkbox_show_gyro_diagnostics"
+category = "category_debug_diagnostics"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Off by default. Shows the motion values each controller sends while streaming, after its gyroscope mapping, with buttons to record them to a CSV file and share it, list the connected controllers and try the Flydigi preset until the stream ends. Covers the top left of the picture. Turn it on only to check a controller's motion."
+
+[[android_setting]]
+key = "pace_calibration"
+category = "category_debug_diagnostics"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Opens a saved PC's PyroWave pace calibration on that PC's settings, where it is measured: the fastest pace at which the PC's PyroWave frames arrive whole. Shown while a paired PC can measure it or has one saved; with several it asks which one first. Stores nothing here."
+
+[[android_setting]]
+key = "latency_benchmark"
+search = ["input lag", "measure delay"]
+category = "category_debug_diagnostics"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Run a 10-second local frame-callback, timer and input-dispatch benchmark without a host. Use Measure input latency in the Control Center for end-to-end timing."
+
+[[android_setting]]
+key = "export_latency_csv"
+category = "category_debug_diagnostics"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Choose a destination for the latest local frame-timing CSV. Each row holds the measured stage timings."
+
+[[android_setting]]
+key = "stream_profiles"
+category = "overview"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Open to create, rename, duplicate or delete named profiles (sets of stream values such as Home 4K120 or Hotel), pick the profile in use, and optionally let the network pick one when a stream starts. A profile sets only the values chosen in it. See [named profiles](#named-profiles-and-game-settings)."
+
+[[desktop_setting]]
+key = "open_on_start"
+rust_type = "OpenOnStart"
+default_expr = "OpenOnStart::Pcs"
+scope = "global"
+override_allowed = false
+android_key = "list_open_on_start"
+
+[[desktop_setting]]
+key = "console_home"
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "simple_smoothness"
+rust_type = "nightjar_policy::simple_profile::Smoothness"
+default_expr = "nightjar_policy::simple_profile::Smoothness::Auto"
+scope = "global"
+override_allowed = false
+android_key = "simple_smoothness"
+
+[[desktop_setting]]
+key = "simple_picture"
+rust_type = "nightjar_policy::simple_profile::Picture"
+default_expr = "nightjar_policy::simple_profile::Picture::Auto"
+scope = "global"
+override_allowed = false
+android_key = "simple_picture"
+
+[[desktop_setting]]
+key = "simple_hdr"
+rust_type = "nightjar_policy::simple_profile::Hdr"
+default_expr = "nightjar_policy::simple_profile::Hdr::Auto"
+scope = "global"
+override_allowed = false
+android_key = "simple_hdr"
+
+[[desktop_setting]]
+key = "quick_resume"
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_quick_resume"
+
+[[desktop_setting]]
+key = "input_only_any_host"
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_input_only_any_host"
+
+[[desktop_setting]]
+key = "home_layout"
+rust_type = "HomeLayout"
+default_expr = "HomeLayout::Rows"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "home_group"
+rust_type = "HomeGroup"
+default_expr = "HomeGroup::Store"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "home_card_size"
+rust_type = "CardSize"
+default_expr = "CardSize::Medium"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_small_icon_mode"
+
+[[desktop_setting]]
+key = "games_outside"
+rust_type = "bool"
+default_expr = "cfg!(target_os = \"tvos\")"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_games_outside"
+
+[[desktop_setting]]
+key = "duo_rail_right"
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "external_display"
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "home_sort"
+rust_type = "HomeSort"
+default_expr = "HomeSort::Title"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "home_order"
+rust_type = "HomeOrder"
+default_expr = "HomeOrder::Ascending"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "settings_more_open"
+rust_type = "bool"
+default_expr = "false"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "settings_more_sections"
+rust_type = "Vec<String>"
+default_expr = "Vec::new()"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "setup_card_host"
+rust_type = "Option<u64>"
+default_expr = "None"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "setup_card_seen"
+rust_type = "bool"
+default_expr = "false"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "moonlight_offer_seen"
+rust_type = "bool"
+default_expr = "false"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "work_browser_seconds"
+rust_type = "u32"
+default_expr = "3600"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "control_center_opened"
+rust_type = "bool"
+default_expr = "false"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "menu_hint_shown"
+rust_type = "bool"
+default_expr = "false"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "input_monitoring_help_hidden"
+rust_type = "bool"
+default_expr = "false"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "native_decoders_note"
+rust_type = "bool"
+default_expr = 'cfg!(target_os = "linux")'
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "balanced_pacing_notice"
+rust_type = "bool"
+default_expr = "false"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "ui_zoom"
+rust_type = "u32"
+default_expr = "0"
+scope = "global"
+override_allowed = false
+android_key = "list_ui_scale"
+
+[[desktop_setting]]
+key = "control_center_scale"
+rust_type = "u32"
+default_expr = "0"
+scope = "global"
+override_allowed = false
+android_key = "list_control_center_scale"
+
+[[desktop_setting]]
+key = "high_contrast"
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_high_contrast"
+
+[[desktop_setting]]
+key = "home_artwork"
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_home_artwork"
+
+[[desktop_setting]]
+key = "show_debug_settings"
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_show_debug_settings"
+
+[[desktop_setting]]
+key = "theme"
+rust_type = "Theme"
+default_expr = "Theme::Dark"
+scope = "global"
+override_allowed = false
+android_key = "theme"
+
+[[desktop_setting]]
+key = "reduce_motion"
+rust_type = "ReduceMotion"
+default_expr = "ReduceMotion::System"
+scope = "global"
+override_allowed = false
+android_key = "list_reduce_motion"
+
+[[desktop_setting]]
+key = "ui_sounds"
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_ui_sounds"
+
+[[desktop_setting]]
+key = "language"
+rust_type = "Language"
+default_expr = "Language::System"
+scope = "global"
+override_allowed = false
+android_key = "list_languages"
+
+[[desktop_setting]]
+key = "check_updates"
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_check_updates"
+
+[[desktop_setting]]
+key = "beta_releases"
+search = ["prerelease", "preview", "nightly", "release candidate"]
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_beta_releases"
+
+[[desktop_setting]]
+key = "wake_relay"
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_wake_relay"
+
+[[desktop_setting]]
+key = "minimize_to_tray"
+search = ["background", "close to tray"]
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "pointer_region_lock"
+search = ["mouse leaves window", "second monitor", "confine cursor"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "disable_ui_gamepad"
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "floating_stream_button"
+search = ["floating button", "overlay button"]
+rust_type = "bool"
+default_expr = "cfg!(target_os = \"ios\")"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "shortcut_panel"
+search = ["pencil", "shortcuts", "drawing"]
+rust_type = "Option<Box<nightjar_policy::shortcut_panel::Panel>>"
+default_expr = "None"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "touch_mode"
+rust_type = "nightjar_policy::touch_modes::TouchMode"
+default_expr = "nightjar_policy::touch_modes::TouchMode::Trackpad"
+scope = "layer"
+override_allowed = true
+android_key = "touch_mode"
+
+[[desktop_setting]]
+key = "three_finger_tap"
+rust_type = "nightjar_policy::touch_modes::FingerTapAction"
+default_expr = "nightjar_policy::touch_modes::FingerTapAction::ControlCenter"
+scope = "layer"
+override_allowed = true
+android_key = "list_three_finger_tap"
+
+[[desktop_setting]]
+key = "four_finger_tap"
+rust_type = "nightjar_policy::touch_modes::FingerTapAction"
+default_expr = "nightjar_policy::touch_modes::FingerTapAction::Keyboard"
+scope = "layer"
+override_allowed = true
+android_key = "list_four_finger_tap"
+
+[[desktop_setting]]
+key = "pinch_to_zoom"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_pinch_to_zoom"
+
+[[desktop_setting]]
+key = "show_onscreen_controls"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_show_onscreen_controls"
+
+[[desktop_setting]]
+key = "osc_below"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_osc_below"
+
+[[desktop_setting]]
+key = "osc_auto_hide"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_osc_auto_hide"
+
+[[desktop_setting]]
+key = "osc_only_l3_r3"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_only_show_L3R3"
+
+[[desktop_setting]]
+key = "osc_opacity"
+rust_type = "u32"
+default_expr = "65"
+scope = "layer"
+override_allowed = true
+android_key = "seekbar_osc_opacity"
+
+[[desktop_setting]]
+key = "osc_scale"
+rust_type = "u32"
+default_expr = "100"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "osc_stick_mode"
+rust_type = "nightjar_policy::onscreen_pad::OscStickMode"
+default_expr = "nightjar_policy::onscreen_pad::OscStickMode::Floating"
+scope = "layer"
+override_allowed = true
+android_key = "list_osc_stick_mode"
+
+[[desktop_setting]]
+key = "osc_haptics"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_vibrate_osc"
+
+[[desktop_setting]]
+key = "stream_orientation"
+rust_type = "nightjar_policy::touch_modes::StreamOrientation"
+default_expr = "nightjar_policy::touch_modes::StreamOrientation::Auto"
+scope = "layer"
+override_allowed = true
+android_key = "stream_orientation"
+
+[[desktop_setting]]
+key = "safe_area_fit"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "picture_position_x"
+rust_type = "i32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "picture_position_y"
+rust_type = "i32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "flip_screen"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "device_haptics_fallback"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_vibrate_fallback"
+
+[[desktop_setting]]
+key = "audio_haptics"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_audio_haptics"
+
+[[desktop_setting]]
+key = "audio_haptics_scene"
+rust_type = "nightjar_policy::audio_haptics::SceneMode"
+default_expr = "nightjar_policy::audio_haptics::SceneMode::Auto"
+scope = "layer"
+override_allowed = true
+android_key = "list_audio_haptics_scene"
+
+[[desktop_setting]]
+key = "audio_haptics_target"
+rust_type = "nightjar_policy::audio_haptics::OutputTarget"
+default_expr = "nightjar_policy::audio_haptics::OutputTarget::Device"
+scope = "layer"
+override_allowed = true
+android_key = "list_audio_haptics_target"
+
+[[desktop_setting]]
+key = "audio_haptics_intensity"
+rust_type = "u32"
+default_expr = "100"
+scope = "layer"
+override_allowed = true
+android_key = "seekbar_audio_haptics_intensity"
+
+[[desktop_setting]]
+key = "mobile_bitrate_kbps"
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+android_key = "list_mobile_bitrate_kbps"
+
+[[desktop_setting]]
+key = "hdr_max_brightness"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_hdr_max_brightness"
+
+[[desktop_setting]]
+key = "hdr_white_nits"
+rust_type = "u32"
+default_expr = "nightjar_policy::hdr_white::DEFAULT_NITS"
+scope = "layer"
+override_allowed = true
+search = ["hdr too dark", "paper white"]
+
+[[desktop_setting]]
+key = "gamepad_motion_fallback"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_gamepad_motion_fallback"
+
+[[desktop_setting]]
+key = "mic_allow_bluetooth"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_mic_allow_bluetooth"
+
+[[desktop_setting]]
+key = "work_shortcut_mode"
+rust_type = "WorkShortcutMode"
+default_expr = "super::WorkShortcutMode::Smart"
+scope = "layer"
+override_allowed = true
+android_key = "list_work_shortcut_mode"
+
+[[desktop_setting]]
+key = "mcp_allow_requests"
+search = ["ai agent", "claude", "mcp", "troubleshooting", "computer use", "find stream problems"]
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false

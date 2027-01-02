@@ -18,6 +18,34 @@ public interface NativeApiTransport {
         boolean isCancelled();
     }
 
+    /** Per-call cancellation handle for a single {@code workstation.session} request. */
+    interface WorkstationSessionHandle {
+        void cancel();
+
+        boolean isCancelled();
+    }
+
+    /** Allocates a per-call cancellation handle for {@link #workstationSession}. */
+    default WorkstationSessionHandle createWorkstationSessionHandle() {
+        AtomicBoolean cancelled = new AtomicBoolean();
+        return new WorkstationSessionHandle() {
+            @Override public void cancel() { cancelled.set(true); }
+            @Override public boolean isCancelled() { return cancelled.get(); }
+        };
+    }
+
+    /**
+     * Dispatches {@code POST /workstation/session} with an optional per-call cancellation handle.
+     * Defaults to {@code request(host, "workstation.session", payload)} for fake transports.
+     */
+    default String workstationSession(HostEndpoint host, String payload,
+                                      WorkstationSessionHandle handle) throws NativeApiException {
+        if (handle != null && handle.isCancelled()) {
+            throw new NativeApiException(NativeApiException.Kind.CANCELLED, "Cancelled");
+        }
+        return request(host, "workstation.session", payload);
+    }
+
     /** Returns the JSON envelope {"ok": ...} or {"error": {...}}; throws only when there is no answer. */
     String request(HostEndpoint host, String op, String argument) throws NativeApiException;
 

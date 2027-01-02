@@ -205,6 +205,7 @@ impl<P> crate::http::Client<P> {
         })
         .ok()?;
         // A smaller OS limit can still carry this rate.
+        #[cfg(not(target_arch = "wasm32"))]
         let _ = socket2::SockRef::from(&socket).set_recv_buffer_size(2 << 20);
         socket.connect(peer).ok()?;
         socket

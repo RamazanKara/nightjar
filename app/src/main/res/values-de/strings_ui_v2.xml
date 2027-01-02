@@ -23,4 +23,22 @@
         <item>Akku sparen</item>
     </string-array>
     <string name="applist_menu_show_app">Spiel einblenden</string>
+
+<string name="library_computers">PCs</string>
+    <string name="pc_offline">Offline</string>
+    <string name="pc_another_answers">An der Adresse dieses PCs antwortet ein anderer PC oder ein anderes Programm. Wurde dieser PC neu eingerichtet, kopple ihn neu.</string>
+    <string name="pair_again">Neu koppeln</string>
+    <string name="pair_again_other_pc">An dieser Adresse antwortet %1$s, nicht %2$s. Der andere PC hat jetzt einen eigenen Eintrag, und %2$s bleibt, wie er war.</string>
+    <string name="pc_checking">Wird geprüft…</string>
+    <string name="app_running">Läuft</string>
+    <string name="app_hidden">Ausgeblendet</string>
+    <string name="app_running_hidden">Läuft · Ausgeblendet</string>
+    <string name="library_item_description">%1$s, %2$s</string>
+    <string name="add_pc_hint">Gib die Adresse des PCs ein. Rubylight zeigt sie am PC an.</string>
+
+<string name="add_pc_address_error">Gib eine IP-Adresse oder einen PC-Namen ein, optional mit Port (zum Beispiel 192.168.1.10:47989).</string>
+    <string name="add_pc_connecting">Verbindung wird hergestellt…</string>
+    <string name="add_pc_service_unavailable">Nightjar konnte die Suche nach PCs nicht starten.</string>
+    <string name="sheet_close">Menü schließen</string>
+    <string name="add_pc_port_error">Gib einen Port von 1 bis 65535 an oder lass den Port weg, um den Standardport zu verwenden.</string>
 </resources>

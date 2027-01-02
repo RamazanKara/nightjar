@@ -32,10 +32,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Only requested when the user taps Scan QR code in Add PC, to read the PC's pairing code. -->
     <uses-permission android:name="android.permission.CAMERA" />
-    <!-- Steam Controller (2026) over Bluetooth LE: requested only when a Bluetooth Steam Controller is detected. -->
-    <uses-permission
-        android:name="android.permission.BLUETOOTH"
-        android:maxSdkVersion="30" />
+    <!-- Steam Controller (2026) over Bluetooth LE, and rumble for Bluetooth controllers Android can't make vibrate:
+         requested only when such a controller is connected. BLUETOOTH alone lets Android 14 tell which Bluetooth
+         device a controller is; store builds, which don't have that rumble, need it up to Android 11 only. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA"/>
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA"/>

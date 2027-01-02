@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="add_pc_address_error">IP 주소 또는 PC 이름을 입력하세요. 포트를 덧붙일 수도 있습니다(예: 192.168.1.10:47989).</string>
-    <string name="add_pc_connecting">연결 중…</string>
-    <string name="add_pc_service_unavailable">Nightjar가 PC 검색을 시작하지 못했습니다.</string>
-    <string name="sheet_close">메뉴 닫기</string>
-    <string name="add_pc_port_error">1~65535 사이의 포트를 입력하세요. 포트를 생략하면 기본 포트를 사용합니다.</string>
-</resources>

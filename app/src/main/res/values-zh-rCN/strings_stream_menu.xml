@@ -182,4 +182,57 @@
     <string name="stream_programs_keep_running">你打开的程序仍在电脑上运行。</string>
     <string name="stream_end_session_desktop_confirm">离开并恢复电脑？\n电脑会恢复自己的屏幕和声音，你打开的程序仍在电脑上运行。</string>
     <string name="stream_menu_hint_first">如需打开菜单或退出，请%1$s。</string>
+
+<string name="control_center_quick">快捷</string>
+    <string name="control_center_picture">画面</string>
+    <string name="control_center_audio">音频</string>
+    <string name="control_center_clips">片段</string>
+    <string name="control_center_pc">电脑</string>
+    <string name="control_center_controller">手柄</string>
+    <string name="control_center_guests">访客</string>
+    <string name="control_center_power">电源</string>
+    <string name="control_center_auto_bitrate">使用自动码率</string>
+    <string name="control_center_battery">电量 %1$d%%</string>
+
+<string name="stream_touch_mode">触控模式</string>
+    <string name="stream_controls_show">显示虚拟手柄</string>
+    <string name="stream_controls_hide">隐藏虚拟手柄</string>
+    <string name="stream_controls_layout">编辑手柄布局</string>
+    <string name="stream_reconnect">重新连接串流</string>
+    <string name="stream_reconnecting">正在重新连接到正在运行的应用…</string>
+    <string name="stream_native_touch_help">触控直接控制电脑。\n打开控制中心可使用键盘。</string>
+    <string name="stream_native_touch_fallback">此电脑不支持多点触控，因此触控将移动鼠标。</string>
+    <string-array name="stream_touch_modes">
+        <item>触控板</item>
+        <item>直接鼠标</item>
+        <item>多点触控</item>
+        <item>本地光标</item>
+        <item>关闭触控</item>
+        <item>触控板（实体触控板手势）</item>
+    </string-array>
+    <string name="cover_controls">外屏按键</string>
+    <string name="cover_hint">在内屏玩游戏时，将外屏用作四个按键。关闭可节省电量。</string>
+    <string name="cover_unavailable">外屏按键不可用。请完全展开手机后重试。</string>
+
+<string name="title_stream_orientation">屏幕方向</string>
+    <string name="summary_stream_orientation">控制串流期间的屏幕旋转。自动会将手机锁定为横屏，并允许平板旋转。</string>
+    <string-array name="stream_orientation_names">
+        <item>自动</item>
+        <item>横屏</item>
+        <item>竖屏</item>
+        <item>随设备旋转</item>
+        <item>反向横屏</item>
+        <item>横屏（双向）</item>
+    </string-array>
+    <string name="stream_orientation_scaled">此电脑在串流期间保持串流的宽高比，因此画面会缩放以适应旋转后的屏幕。</string>
+    <string name="stream_orientation_decoder_limit">此设备的解码器不支持旋转后的尺寸，因此串流保持原有比例，并缩放以适应屏幕。</string>
+    <string name="stream_flip_screen">屏幕翻转 180°</string>
+    <string name="stream_flip_unavailable">窗口模式或外接显示器上无法翻转屏幕。</string>
+    <string name="title_screen_timeout">串流时的屏幕</string>
+    <string name="summary_screen_timeout">“始终开启”会在整个串流期间保持屏幕开启。选择时间后，如果这么久没有按键、触摸、鼠标或手柄操作，设备自身的屏幕超时或屏保就会生效，有任何操作时又会保持屏幕开启。手柄陀螺仪的移动不算操作。</string>
+    <string name="screen_timeout_never">始终开启</string>
+    <string name="screen_timeout_5">5 分钟无操作后关闭</string>
+    <string name="screen_timeout_10">10 分钟无操作后关闭</string>
+    <string name="screen_timeout_20">20 分钟无操作后关闭</string>
+    <string name="screen_timeout_30">30 分钟无操作后关闭</string>
 </resources>

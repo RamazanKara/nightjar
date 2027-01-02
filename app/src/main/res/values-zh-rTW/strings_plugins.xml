@@ -6,7 +6,6 @@
     <string name="plugin_own">Nightjar 原有外觀</string>
     <string name="plugin_own_summary">Nightjar 內建的外觀。</string>
     <string name="plugin_active">使用中</string>
-    <string name="plugin_new">新增</string>
     <string name="plugin_needs">需要較新版本的 Nightjar</string>
     <string name="plugin_try">試用</string>
     <string name="plugin_use">使用 %1$s</string>
@@ -40,7 +39,6 @@
     <string name="plugin_dark">%1$s 一律使用深色。</string>
     <string name="plugin_android">外掛程式需要 Android 11 以上版本。</string>
     <string name="plugin_invalid">Nightjar 無法讀取此外掛程式。</string>
-    <string name="plugin_too_large">外掛程式大小上限為 16 KB。</string>
     <string name="plugin_correction">為維持對比度，已將 %1$s 從 %2$s 改為 %3$s。</string>
     <string name="plugin_alike">收藏庫中的類似遊戲</string>
     <string name="plugin_yours">你的遊戲</string>

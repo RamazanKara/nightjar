@@ -89,4 +89,16 @@
     <string name="title_home_artwork">홈 아트워크</string>
     <string name="summary_home_artwork">홈 뒤에 추천 게임 아트워크를 표시합니다. 끄면 단색 배경이 되며, 타일 표지와 게임 페이지는 그대로 유지됩니다.</string>
     <string name="host_menu_manage">PC 관리</string>
+
+<string name="console_filter_all_platforms">모든 플랫폼</string>
+    <string name="game_info_members">사용자 평점</string>
+    <string name="game_info_critics">비평가 평점</string>
+    <string name="game_info_released">출시</string>
+    <string name="game_info_publisher">퍼블리셔</string>
+    <string name="game_info_ratings_count">평가 %1$s개</string>
+    <string name="detail_stream_controls">스트림 및 조작</string>
+    <string name="detail_quit_on_leave">나갈 때 게임 종료</string>
+    <string name="detail_active_profile">활성 프로필</string>
+    <string name="detail_about">게임 정보</string>
+    <string name="game_info_reviews_count">리뷰 %1$s개</string>
 </resources>

@@ -24,4 +24,41 @@
     <string name="resolution_screen_cutout_portrait">Taille de l’écran, portrait, hors encoche de la caméra (%1$s)</string>
     <string name="fps_screen">Fréquence de rafraîchissement de l’écran (%1$d fps)</string>
     <string name="resolution_screen_percent">%1$s de la taille de l’écran (%2$s)</string>
+
+<string name="settings_scope_all">Tous les PC et jeux</string>
+    <string name="settings_scope_title">Paramètres pour</string>
+
+<string name="settings_search_results">Résultats de recherche</string>
+    <string name="settings_back_to_search">Retour aux résultats de recherche</string>
+    <string name="settings_back_to_overview">Retour aux paramètres</string>
+    <string name="settings_search_empty_help">Essayez un terme plus court, comme résolution, audio ou manette.</string>
+    <string name="settings_search_breadcrumb">%1$s · %2$s</string>
+    <plurals name="settings_search_count">
+        <item quantity="one">%d paramètre trouvé</item>
+        <item quantity="many">%d de paramètres trouvés</item>
+        <item quantity="other">%d paramètres trouvés</item>
+    </plurals>
+    <string name="settings_profile_saved_context">Les modifications s’appliquent à ce PC une fois enregistrées.</string>
+    <string name="settings_profile_unsaved_context">Modifications non enregistrées pour ce PC</string>
+    <string name="settings_profile_reset_message">Utiliser les valeurs par défaut de tous les PC. Enregistrez pour appliquer ce changement à ce PC.</string>
+    <string name="settings_profile_display_immediate">Le mode d’affichage s’enregistre à part, dans sa boîte de dialogue.</string>
+    <string name="settings_search_also">Aussi : %1$s</string>
+
+<string name="fps_show_supported">Afficher seulement les fréquences d’images prises en charge</string>
+    <string name="title_adaptive_quality_setting">Qualité adaptative</string>
+    <string name="summary_adaptive_quality_setting">Réduit la résolution ou la fréquence d’images si le réseau ou l’appareil peine à suivre, puis la rétablit quand la connexion s’améliore. Nécessite un PC compatible.</string>
+    <string name="settings_category_compatibility">Compatibilité</string>
+    <string name="theme_high_contrast_note">Le contraste élevé garde l’application en noir</string>
+    <string name="title_performance_overlay">Superposition des performances</string>
+    <string name="overlay_off">Désactivée</string>
+    <string name="title_theme">Thème</string>
+    <string name="theme_system">Système</string>
+    <string name="theme_system_tv">Système (sombre sur une TV)</string>
+    <string name="theme_dark">Sombre</string>
+    <string name="theme_light">Clair</string>
+    <string name="theme_light_tv">Clair (sombre sur une TV)</string>
+
+<string name="settings_more">Plus de paramètres</string>
+    <string name="settings_more_count">Plus de paramètres : %1$s (%2$d)</string>
+    <string name="settings_fewer">Moins de paramètres : %1$s</string>
 </resources>

@@ -25,9 +25,14 @@ const MAX_SKIPPED_PER_RECEIVE: usize = 64;
 fn set_control_buffers(socket: &UdpSocket) {
     // rusty_enet's UdpSocket::init leaves the buffer sizes at the OS default (its TODO: std
     // cannot set them), so they are set here. A refusal keeps the default.
-    let socket = socket2::SockRef::from(socket);
-    let _ = socket.set_recv_buffer_size(CONTROL_RECV_BUFFER);
-    let _ = socket.set_send_buffer_size(CONTROL_SEND_BUFFER);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let socket = socket2::SockRef::from(socket);
+        let _ = socket.set_recv_buffer_size(CONTROL_RECV_BUFFER);
+        let _ = socket.set_send_buffer_size(CONTROL_SEND_BUFFER);
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = socket;
 }
 
 /// Codes of sends and receives that only mean a datagram was lost, which ENet treats as

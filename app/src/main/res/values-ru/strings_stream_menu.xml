@@ -182,4 +182,57 @@
     <string name="stream_programs_keep_running">Открытые программы продолжат работать на ПК.</string>
     <string name="stream_end_session_desktop_confirm">Уйти и восстановить ПК?\nПК вернёт себе экран и звук. Открытые программы продолжат работать на нём.</string>
     <string name="stream_menu_hint_first">Чтобы открыть меню или выйти, %1$s.</string>
+
+<string name="control_center_quick">Быстрое</string>
+    <string name="control_center_picture">Изображение</string>
+    <string name="control_center_audio">Звук</string>
+    <string name="control_center_clips">Клипы</string>
+    <string name="control_center_pc">ПК</string>
+    <string name="control_center_controller">Контроллер</string>
+    <string name="control_center_guests">Гости</string>
+    <string name="control_center_power">Питание</string>
+    <string name="control_center_auto_bitrate">Включить автобитрейт</string>
+    <string name="control_center_battery">Заряд: %1$d %%</string>
+
+<string name="stream_touch_mode">Сенсорный режим</string>
+    <string name="stream_controls_show">Показать экранное управление</string>
+    <string name="stream_controls_hide">Скрыть экранное управление</string>
+    <string name="stream_controls_layout">Изменить раскладку кнопок</string>
+    <string name="stream_reconnect">Переподключить трансляцию</string>
+    <string name="stream_reconnecting">Повторное подключение к запущенному приложению…</string>
+    <string name="stream_native_touch_help">Касания управляют ПК напрямую.\nКлавиатура — в Центре управления.</string>
+    <string name="stream_native_touch_fallback">ПК не принимает мультитач, поэтому касания двигают мышь.</string>
+    <string-array name="stream_touch_modes">
+        <item>Трекпад</item>
+        <item>Прямое управление мышью</item>
+        <item>Мультитач</item>
+        <item>Локальный курсор</item>
+        <item>Сенсор выключен</item>
+        <item>Трекпад (жесты тачпада)</item>
+    </string-array>
+    <string name="cover_controls">Кнопки на внешнем экране</string>
+    <string name="cover_hint">Используйте внешний экран как четыре кнопки во время игры на внутреннем. Чтобы сэкономить заряд, оставьте его выключенным.</string>
+    <string name="cover_unavailable">Кнопки на внешнем экране недоступны. Полностью раскройте телефон и повторите попытку.</string>
+
+<string name="title_stream_orientation">Ориентация</string>
+    <string name="summary_stream_orientation">Управляет поворотом экрана во время потока. Автоматически фиксирует телефоны горизонтально и разрешает поворот на планшетах.</string>
+    <string-array name="stream_orientation_names">
+        <item>Автоматически</item>
+        <item>Альбомная</item>
+        <item>Книжная</item>
+        <item>Поворачивать с устройством</item>
+        <item>Альбомная (перевёрнутая)</item>
+        <item>Альбомная (обе стороны)</item>
+    </string-array>
+    <string name="stream_orientation_scaled">Этот ПК не меняет пропорции трансляции, пока она идёт, поэтому изображение вписывается в повёрнутый экран.</string>
+    <string name="stream_orientation_decoder_limit">Декодер этого устройства не поддерживает повёрнутый размер, поэтому трансляция сохраняет пропорции и вписывается в экран.</string>
+    <string name="stream_flip_screen">Перевернуть экран на 180°</string>
+    <string name="stream_flip_unavailable">Переворот экрана недоступен в окне и на внешнем дисплее.</string>
+    <string name="title_screen_timeout">Экран во время трансляции</string>
+    <string name="summary_screen_timeout">«Всегда включён» не даёт экрану погаснуть всю трансляцию. Если выбрать время, то после такого перерыва без клавиш, касаний, мыши и контроллера действует тайм-аут экрана или заставка самого устройства, а любой ввод снова удерживает экран включённым. Движения гироскопа контроллера не считаются.</string>
+    <string name="screen_timeout_never">Всегда включён</string>
+    <string name="screen_timeout_5">Выключать через 5 минут без ввода</string>
+    <string name="screen_timeout_10">Выключать через 10 минут без ввода</string>
+    <string name="screen_timeout_20">Выключать через 20 минут без ввода</string>
+    <string name="screen_timeout_30">Выключать через 30 минут без ввода</string>
 </resources>

@@ -51,8 +51,6 @@
     <string name="error_404">PC introuvable (404).\nLancez ou mettez à jour son application de streaming, puis réessayez.</string>
     <string name="title_decoding_error">Le décodeur vidéo a planté</string>
     <string name="message_decoding_error">Cet appareil a cessé d’afficher la vidéo.</string>
-    <string name="title_decoding_reset">Paramètres vidéo réinitialisés</string>
-    <string name="message_decoding_reset">Après plusieurs échecs vidéo, Nightjar a réinitialisé les réglages de diffusion.</string>
     <string name="error_usb_prohibited">L’administrateur de votre appareil a bloqué l’accès USB.</string>
     <string name="unable_to_pin_shortcut">Votre lanceur ne peut pas ajouter de raccourcis.</string>
     <string name="video_decoder_init_failed">La vidéo n’a pas pu démarrer sur cet appareil.</string>
@@ -505,12 +503,9 @@
     <string name="simple_screen_value">%1$d × %2$d à %3$d Hz</string>
     <string name="title_simple_hdr">HDR</string>
     <string name="simple_hdr_auto">Auto (recommandé)</string>
-    <string name="title_simple_console">Mode console</string>
-    <string name="summary_simple_console">Ouvre directement un lanceur de jeux plein écran conçu pour les manettes et télécommandes. Désactivez pour démarrer sur la liste des PC.</string>
     <string name="simple_back_to_recommended">Réinitialiser les paramètres du stream</string>
     <string name="summary_simple_back_to_recommended">Rétablir les paramètres vidéo recommandés. Le mode console reste inchangé.</string>
     <string name="simple_profile_failed">Les réglages recommandés n\'ont pas pu être lus sur cet appareil</string>
-    <string name="settings_section_simple">Recommandé</string>
     <string name="settings_section_simple_summary">Fluidité, image, son et commandes</string>
     <string name="summary_simple_hdr">Active des hautes lumières plus éclatantes et des couleurs plus riches sur les écrans HDR. Auto active le HDR uniquement si votre écran, le décodeur et le PC le prennent en charge.</string>
     <string name="home_setup_title">Tout est prêt</string>
@@ -1032,6 +1027,7 @@
     <string name="ws_msg_browser_grant_issued">Le code pour le navigateur est prêt.</string>
     <string name="ws_msg_browser_grant_revoked">Accès par navigateur terminé.</string>
     <string name="ws_err_action_failed">Le deuxième bureau n’a pas pu traiter cette demande.</string>
+    <string name="ws_err_timeout">Le PC n’a pas répondu à temps.</string>
     <string name="ws_err_download_aborted">Le téléchargement a été annulé avant l\'enregistrement.</string>
     <string name="ws_err_download_fd_unavailable">Le descripteur natif vérifié du téléchargement n\'était pas disponible.</string>
     <string name="ws_err_download_destination_unauthorized">Aucune destination autorisée n\'a été sélectionnée pour le fichier téléchargé.</string>
@@ -1238,4 +1234,66 @@
     <string name="ws_browser_time_hours_minutes">Accès par navigateur · reste %1$d h %2$d min</string>
     <string name="ws_browser_time_days">Accès par navigateur · reste %1$d j</string>
     <string name="ws_browser_time_days_hours">Accès par navigateur · reste %1$d j %2$d h</string>
+
+<string name="controller_mapping_capture">Attribuer un bouton</string>
+    <string name="controller_mapping_press">Appuyez sur le bouton de la manette à attribuer. Retour pour annuler.</string>
+
+<string name="stream_auto_bitrate_help">Adapte le débit à votre connexion.\nEnregistré pour ce PC ; un réglage manuel le désactive.</string>
+    <string name="stream_pyrowave_bitrate_help">Ajuste automatiquement PyroWave pour ce PC.\nUn débit manuel désactive cette option.</string>
+    <string name="stream_auto_bitrate_failed">Échec temporaire de la mise à jour du débit. Nouvelle tentative automatique.</string>
+    <string name="stream_auto_bitrate_unavailable">Le mode « Automatique » est désactivé pour ce stream car le PC n’a pas indiqué son débit.</string>
+    <string name="stream_auto_bitrate_status">Débit actuel : %1$.1f Mbps</string>
+    <string name="stream_bitrate_busy">PC occupé. Réessayez dans un instant.</string>
+    <string name="stream_host_abr_failed">Le PC n’a pas pu ajuster le débit automatiquement. %1$s</string>
+    <string name="title_thermal_protection">Protection thermique</string>
+    <string name="dialog_thermal_protection">Si cet appareil chauffe, Nightjar peut réduire le débit, la résolution ou la fréquence d’images.</string>
+    <string name="title_automatic_bitrate">Choisir le débit automatiquement</string>
+
+<string name="host_menu_connection_address">Adresse de connexion</string>
+    <string name="host_address_automatic">Automatique</string>
+    <string name="host_address_unavailable">Impossible d’utiliser cette adresse pour ce PC. Choisissez une autre adresse ou sélectionnez Automatique.</string>
+
+<string name="help_connect_title">Connecter un PC</string>
+    <string name="help_connect_body">Sur le PC où sont vos jeux, ouvrez rubylight.de et installez Rubylight. C’est gratuit. Apollo, Sunshine et Vibepollo conviennent aussi.\n\nConnectez le PC et cet appareil au même routeur, par câble ou en Wi-Fi. Le PC apparaît alors tout seul dans votre liste.\n\n<b>Votre PC n’apparaît pas ?</b> Évitez le Wi-Fi invité et mettez tout VPN en pause. Ou appuyez sur « Ajouter un PC » et saisissez l’adresse du PC, que Rubylight affiche sur le PC. Si la connexion échoue toujours, autorisez l’application de streaming dans le pare-feu du PC.</string>
+    <string name="help_connect_link">Guide de configuration</string>
+    <string name="help_pairing_title">Association</string>
+    <string name="help_pairing_body">Appuyez sur le PC et laissez le code PIN affiché. Sur le PC, cliquez sur le message concernant cet appareil et saisissez le code PIN.\n\nPas de message ? Dans Rubylight, sélectionnez « Appareils ». Pour une autre application de streaming, ouvrez sa page web et sélectionnez « PIN ».\n\nSi le PC gère des autorisations par appareil, autorisez cet appareil à lister et lancer des applications.</string>
+    <string name="help_pairing_link">Guide d’association</string>
+    <string name="help_controls_title">Commandes et Centre de contrôle</string>
+    <string name="help_controls_body">Pendant la diffusion, appuyez sur Retour pour accéder aux commandes, au son, au débit et à « Quitter » dans le menu. Sur une manette, appuyez simultanément sur Start, Back, LB et RB. « Quitter » laisse le jeu tourner sur le PC, pour que vous puissiez le reprendre, sauf si vous avez activé « Quitter le jeu quand je quitte le stream » dans le menu de ce jeu dans la bibliothèque.\n\nPour vérifier les boutons, les sticks et les vibrations d’une manette, ouvrez Paramètres, Manette, Test de la manette.\n\nDans Paramètres, Tactile et clavier, Mode tactile, Curseur local dessine le pointeur sur cet appareil et Tactile désactivé ignore l’écran pendant que vous jouez avec une manette. Dans le Centre de contrôle, Saisie, Commandes pour ce jeu place des boutons clavier, souris et manette, des sticks, des gâchettes et une croix directionnelle pour ce jeu. Pour reprendre une disposition d’Artemis, appuyez longuement sur le jeu dans la bibliothèque et choisissez Importer les commandes du jeu.\n\nPour utiliser cet appareil uniquement comme manette sur un PC sans son propre mode de saisie uniquement, activez Paramètres, Streaming, Saisie uniquement sur tout PC ; le PC envoie quand même un petit flux vidéo qui n’est pas affiché.</string>
+    <string name="help_controls_link">Guide des commandes</string>
+    <string name="help_problems_title">Résoudre les problèmes courants</string>
+    <string name="help_problems_body"><b>Image noire ou pas de vidéo :</b> autorisez l’application de diffusion dans le pare-feu du PC, puis réessayez. Si cela ne suffit pas, essayez H.264 en 720p avec le HDR et la mise à l’échelle désactivés, puis augmentez un paramètre à la fois.\n\n<b>Saccades :</b> baissez le débit, connectez le PC par câble ou rapprochez-vous du routeur. Préférez le Wi-Fi 5 ou 6 GHz au 2,4 GHz. Si le stream saccade toutes les quelques minutes, ouvrez « Pourquoi mon stream a-t-il saccadé ? » dans le Centre de contrôle : il repère le rythme des recherches Wi-Fi en arrière-plan.\n\n<b>Image floue :</b> augmentez le débit. Si le stream saccade alors, le réseau ne peut pas en transporter plus : connectez le PC par câble ou utilisez le Wi-Fi 5 ou 6 GHz.\n\n<b>Latence des commandes :</b> activez la superposition des performances pour voir d’où vient le retard.\n\n<b>Commandes lentes sur un téléviseur :</b> activez le mode jeu du téléviseur. Sans lui, le téléviseur affiche chaque image plus tard.\n\n<b>Pas de son :</b> pendant le stream, ouvrez le Centre de contrôle : sa première page dit ce qui ne va pas si le PC ou cet appareil le sait. Si elle n’indique rien, choisissez Stéréo, vérifiez la sortie audio du PC, puis reconnectez-vous.\n\n<b>La manette, le clavier ou la souris ne répond pas :</b> pendant le stream, ouvrez le Centre de contrôle : sa première page dit si le PC ignore cet appareil ou si son pilote de manette ne fonctionne pas. Vérifiez aussi que Manettes n’est pas désactivé dans les Paramètres.</string>
+    <string name="help_problems_link">Guide de dépannage</string>
+    <string name="help_report_body">Partagez un journal dont les données personnelles ont été retirées. Rien n’est envoyé tant que vous n’avez pas choisi une application pour le partager.</string>
+    <string name="help_report_link">Éléments à inclure</string>
+    <string name="tv_game_picture_mode">Pour réduire au minimum le délai de réponse, choisissez le mode d’image Jeu sur votre téléviseur.</string>
+
+<string name="help_profiles_title">Profils et paramètres par jeu</string>
+    <string name="help_profiles_body">Les profils sont des ensembles nommés de paramètres de stream (comme Maison 4K120 ou Hôtel). Créez-les dans Paramètres › Profils et sélectionnez-en un manuellement ou automatiquement selon le réseau. Ordre de priorité : jeu › PC › profil › paramètres principaux. « Plafond de débit sur données mobiles » limite le débit quand vous utilisez les données mobiles.</string>
+    <string name="help_profiles_link">Guide des profils</string>
+
+<string name="screen_change_scaled">Votre PC n’a pas pu adopter la taille de cet écran ; l’image est donc ajustée. Choisissez une résolution fixe pour garder une seule taille.</string>
+    <string name="resolution_foldable_help">« Taille de l’écran » suit un appareil pliable : si vous l’ouvrez ou le fermez pendant le streaming, l’image prend la taille de l’autre écran, tout comme l’écran virtuel du PC si votre PC le permet. Une résolution fixe garde une seule taille, même définie pour ce PC uniquement.</string>
+
+<string name="video_scaling_title">Mise à l’échelle vidéo</string>
+    <string-array name="video_scaling_modes">
+        <item>Ajuster</item>
+        <item>Remplir (rogner)</item>
+        <item>Étirer</item>
+        <item>Pixels 1:1</item>
+        <item>Ajustement sûr</item>
+    </string-array>
+    <string name="video_scaling_help">Ajuster : affiche l’image entière avec des bandes si les formats diffèrent.\nRemplir (rogner) : remplit l’écran sans déformation en rognant le surplus.\nÉtirer : remplit l’écran en étirant l’image.\nPixels 1:1 : affiche les pixels natifs du stream (bordures si l’image est plus petite, rognage si elle est plus grande).\nAjustement sûr : comme Ajuster, à l’écart des encoches de caméra et des coins arrondis.\n\n« Position de la vidéo » aligne Ajuster ou Pixels 1:1 en haut. Le zoom par pincement fonctionne dans chaque mode.</string>
+    <string name="title_video_alignment">Position de la vidéo</string>
+    <string name="summary_video_alignment">Place la vidéo en mode Ajuster ou 1:1 au centre ou alignée en haut de l’écran.</string>
+    <string-array name="video_alignment_names">
+        <item>Au centre</item>
+        <item>En haut</item>
+    </string-array>
+    <string name="picture_position_title">Position de l’image</string>
+    <string name="picture_position_horizontal">Gauche / droite</string>
+    <string name="picture_position_vertical">Haut / bas</string>
+    <string name="picture_position_center">Au centre</string>
+    <string name="summary_picture_position">Décale la vidéo pour éviter l’encoche de la caméra ou les bords incurvés (enregistré par écran). Laissez centré, sauf si une partie de l’image est coupée.</string>
 </resources>

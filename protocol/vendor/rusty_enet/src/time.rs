@@ -8,7 +8,7 @@ use core::time::Duration;
 /// Panics if the resulting time would somehow be negative.
 #[must_use]
 pub fn time_since_epoch() -> Duration {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     {
         #[cfg(not(feature = "std"))]
         {
@@ -21,7 +21,7 @@ pub fn time_since_epoch() -> Duration {
                 .expect("Time went backwards")
         }
     }
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
     {
         Duration::from_millis(js_sys::Date::now() as u64)
     }
@@ -37,12 +37,12 @@ pub fn time_since_epoch() -> Duration {
 /// Where no monotonic clock is available (wasm, `no_std`) this is [`time_since_epoch`].
 #[must_use]
 pub fn monotonic_time() -> Duration {
-    #[cfg(all(feature = "std", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "std", not(all(target_arch = "wasm32", target_os = "unknown"))))]
     {
         static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
         START.get_or_init(std::time::Instant::now).elapsed()
     }
-    #[cfg(not(all(feature = "std", not(target_arch = "wasm32"))))]
+    #[cfg(not(all(feature = "std", not(all(target_arch = "wasm32", target_os = "unknown")))))]
     {
         time_since_epoch()
     }

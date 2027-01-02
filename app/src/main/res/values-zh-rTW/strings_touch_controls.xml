@@ -42,4 +42,27 @@
     <string name="library_import_controls_title">%1$s 的控制項</string>
     <string name="library_import_controls_replace">要取代這部電腦上這款遊戲的虛擬控制項嗎？</string>
     <string name="library_import_controls_error">無法讀取檔案。</string>
+
+<string name="touch_gyro">陀螺儀瞄準</string>
+    <string name="touch_gyro_off">關閉</string>
+    <string name="touch_gyro_always">遊玩時一律開啟</string>
+    <string name="touch_gyro_hold">任一所選按鈕按住或切換為開啟時</string>
+    <string name="touch_gyro_move">要將陀螺儀瞄準移至此區域嗎？</string>
+    <string name="touch_gyro_add">請先新增自訂按鈕。</string>
+    <string name="touch_gyro_sensitivity">陀螺儀靈敏度</string>
+    <string name="touch_gyro_accel">陀螺儀加速</string>
+    <string name="touch_gyro_forwarded">裝置陀螺儀正用於控制器體感輸入，已暫停陀螺儀瞄準。</string>
+    <string name="touch_gyro_unavailable">這部裝置沒有可用來瞄準的陀螺儀。</string>
+
+<string name="touch_presets_export">匯出已儲存的觸控預設</string>
+    <string name="touch_presets_import">匯入觸控預設</string>
+    <string name="touch_presets_preview">將新增的預設組合：%1$d。同名者會自動編號。現有的版面配置維持不變。</string>
+    <string name="touch_presets_added">已新增觸控預設</string>
+    <string name="touch_presets_invalid">預設資料無效、不受支援或過大。</string>
+    <string name="touch_presets_failed">無法儲存預設。請檢查已儲存的預設和剩餘空間後再試一次。</string>
+    <string name="touch_presets_missing">有按鈕指向缺少的預設（%1$s）。請在來源裝置上還原該預設或編輯按鈕。</string>
+
+<string name="touch_presets_send_pc">傳送觸控預設至電腦</string>
+    <string name="touch_presets_from_pc">從電腦匯入觸控預設</string>
+    <string name="touch_presets_none_pc">電腦的傳輸資料夾中沒有 .njpresets 檔案。</string>
 </resources>

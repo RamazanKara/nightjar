@@ -4,7 +4,6 @@ import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Activity;
 import android.content.Context;
-import android.content.pm.PackageManager;
 import android.hardware.SensorManager;
 import android.hardware.input.InputManager;
 import android.hardware.lights.LightsManager;
@@ -265,11 +264,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         this.deviceFallbackSlot = (short) (onscreenOwnPlayerSession ? 1 : 0);
         this.rumbleAllowed = RumblePolicy.allows(prefConfig.disableRumble);
         this.rumbleFeel = RumblePolicy.Feel.fromKey(prefConfig.rumbleFeel);
-        PackageManager packageManager = activityContext.getPackageManager();
-        this.throttleInputRumble = InputRumbleThrottle.throttlesTvRumble(
-                Build.VERSION.SDK_INT,
-                packageManager.hasSystemFeature(PackageManager.FEATURE_TELEVISION)
-                        || packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK));
+        this.throttleInputRumble = InputRumbleThrottle.isAndroid14Tv(activityContext);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             this.deviceVibratorManager = (VibratorManager) activityContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
@@ -557,6 +552,127 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         resendControllerArrivals();
     }
 
+    /**
+     * Registers a Bluetooth HID fallback sink for a player slot without displacing an existing
+     * USB/GameSir companion sink. Returns false if another non-Bluetooth companion already owns the slot.
+     */
+    public synchronized boolean registerBluetoothRumbleSink(short controllerNumber, UsbRumbleSink sink) {
+        if (controllerNumber < 0 || sink == null || stopped) {
+            return false;
+        }
+        UsbRumbleSink existing = companionRumbleSinks.get(controllerNumber);
+        if (existing != null
+                && existing != sink
+                && !com.limelight.binding.input.haptics.BluetoothHidRumbleCompanion.isBluetoothHidSink(existing)) {
+            return false;
+        }
+        if (!usb.usbPadsOf(controllerNumber).isEmpty()) {
+            return false;
+        }
+        companionRumbleSinks.put(controllerNumber, sink);
+        resendControllerArrivals();
+        return true;
+    }
+
+    /** Whether a connected Bluetooth controller lacks only Android's permission for nearby devices to vibrate. */
+    public boolean rumbleNeedsBluetoothPermission() {
+        if (stopped) {
+            return false;
+        }
+        for (InputDeviceContext ctx : inputDeviceContexts.valuesSnapshot()) {
+            if (ctx.btNeedsPermission) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Android allows nearby devices now: update waiting controllers' diagnostics and refresh the BT HID companion. */
+    public void bluetoothPermissionGranted() {
+        if (stopped) {
+            return;
+        }
+        com.limelight.LimeLog.info("Controller rumble: nearby devices are allowed");
+        for (InputDeviceContext ctx : inputDeviceContexts.valuesSnapshot()) {
+            if (ctx.btNeedsPermission && ctx.inputDevice != null) {
+                ctx.btNeedsPermission = false;
+                if (PadRumbleRoute.of(activityContext, ctx.inputDevice) == PadRumbleRoute.Way.BLUETOOTH) {
+                    if (ctx.vibratorManager != null || ctx.vibrator != null) {
+                        // Drop Android vibrator references without calling cancel(): on Android 14
+                        // cancelVibrate() enters the same InputReader queued-listener race.
+                        ctx.vibratorManager = null;
+                        ctx.vibrator = null;
+                        ctx.quadVibrators = false;
+                        ctx.vibratorThrottle.clearPending();
+                    }
+                    ctx.btDirectPreferred = true;
+                    ctx.btDirectFailed = false;
+                    ControllerDeviceClassifier.reportRumbleRoute(ctx, ctx.inputDevice, "bt-hid-waiting");
+                }
+            }
+        }
+        notifySlotTopologyChanged();
+    }
+
+    /**
+     * Falls back to the paced Android vibrator path when direct Bluetooth HID rumble fails or
+     * never gets going on a controller that had Android vibrators. When {@code allowTakeover} is
+     * true (service unavailable / lookup exhausted), a later BT HID match may take over again.
+     */
+    public void fallbackToAndroidRumble(int deviceId, boolean allowTakeover) {
+        if (stopped) {
+            return;
+        }
+        InputDeviceContext ctx = inputDeviceContexts.getInt(deviceId);
+        if (ctx == null || ctx.destroyed || ctx.inputDevice == null || !ctx.btDirectPreferred
+                || ctx.vibratorManager != null || ctx.vibrator != null) {
+            return;
+        }
+        String route = classifier.attachAndroidVibrators(ctx, ctx.inputDevice);
+        if (!"none".equals(route)) {
+            if (!allowTakeover) {
+                ctx.btDirectPreferred = false;
+                ctx.btDirectFailed = true;
+            }
+            ControllerDeviceClassifier.reportRumbleRoute(
+                    ctx, ctx.inputDevice, (allowTakeover ? "bt-hid-off," : "bt-hid-lost,") + route);
+            resendControllerArrivals();
+        }
+    }
+
+    /** Direct BT HID attached (possibly taking over after a temporary Android fallback): drop Android refs without cancel(). */
+    public void directBluetoothAttached(int deviceId) {
+        if (stopped) {
+            return;
+        }
+        InputDeviceContext ctx = inputDeviceContexts.getInt(deviceId);
+        if (ctx == null || ctx.destroyed) {
+            return;
+        }
+        if (ctx.vibratorManager != null || ctx.vibrator != null) {
+            ctx.vibratorManager = null;
+            ctx.vibrator = null;
+            ctx.quadVibrators = false;
+            ctx.vibratorThrottle.clearPending();
+        }
+    }
+
+    /** Updates the problem-report and log rumble route for an active controller after BT HID attaches or drops. */
+    public void reportBluetoothRumbleRoute(int deviceId, String route) {
+        if (stopped) {
+            return;
+        }
+        InputDeviceContext ctx = inputDeviceContexts.getInt(deviceId);
+        if (ctx != null && ctx.inputDevice != null) {
+            ControllerDeviceClassifier.reportRumbleRoute(ctx, ctx.inputDevice, route);
+        }
+    }
+
+    /** Records privacy-safe controller vibrator diagnostics and rumble route from outside a stream (e.g. Controller test). */
+    public static void recordRumbleRoute(InputDevice device, String route) {
+        ControllerDeviceClassifier.recordRumbleRoute(device, route);
+    }
+
     /** Unregisters an output-only USB rumble companion for a player slot. */
     public synchronized void unregisterCompanionRumbleSink(short controllerNumber, UsbRumbleSink sink) {
         if (controllerNumber < 0 || sink == null) {
@@ -588,6 +704,79 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             if (!stopped) {
                 resendControllerArrivals();
             }
+        }
+    }
+
+    /** Snapshot of an assigned external InputDevice lacking Android kernel vibrators. */
+    public static final class BtHidSlotCandidate {
+        public final short controllerNumber;
+        public final int deviceId;
+        public final int vendorId;
+        public final int productId;
+        public final String name;
+        public final String descriptor;
+        public final String deviceDetails;
+        public final String bluetoothAddress;
+
+        public BtHidSlotCandidate(short controllerNumber, int vendorId, int productId,
+                           String name, String descriptor, String deviceDetails) {
+            this(controllerNumber, -1, vendorId, productId, name, descriptor, deviceDetails, null);
+        }
+
+        public BtHidSlotCandidate(short controllerNumber, int deviceId, int vendorId, int productId,
+                           String name, String descriptor, String deviceDetails, String bluetoothAddress) {
+            this.controllerNumber = controllerNumber;
+            this.deviceId = deviceId;
+            this.vendorId = vendorId;
+            this.productId = productId;
+            this.name = name;
+            this.descriptor = descriptor;
+            this.deviceDetails = deviceDetails;
+            this.bluetoothAddress = bluetoothAddress;
+        }
+    }
+
+    /** Collects assigned external non-USB InputDevices with zero Android vibrators for Bluetooth HID rumble fallback. */
+    public synchronized void collectVibrationlessBtHidSlots(java.util.List<BtHidSlotCandidate> out) {
+        if (out == null || stopped) {
+            return;
+        }
+        for (InputDeviceContext ctx : inputDeviceContexts.values()) {
+            if (!ctx.assignedControllerNumber || ctx.inputDevice == null) {
+                continue;
+            }
+            if (ctx.btDirectFailed
+                    || sceManager.isRecognizedDevice(ctx.inputDevice)
+                    || (!ctx.btDirectPreferred
+                        && (ctx.vibratorManager != null || ctx.vibrator != null
+                            || PadRumbleRoute.androidVibrates(ctx.inputDevice)))) {
+                continue;
+            }
+            if (!PadRumbleRoute.isBluetoothFallbackCandidate(activityContext, ctx.inputDevice)) {
+                continue;
+            }
+            if (!usb.usbPadsOf(ctx.controllerNumber).isEmpty()) {
+                continue;
+            }
+            UsbRumbleSink existing = companionRumbleSinks.get(ctx.controllerNumber);
+            if (existing != null
+                    && !com.limelight.binding.input.haptics.BluetoothHidRumbleCompanion.isBluetoothHidSink(existing)) {
+                continue;
+            }
+            String details = "";
+            try {
+                details = ctx.inputDevice.toString();
+            } catch (RuntimeException ignored) {
+            }
+            out.add(new BtHidSlotCandidate(
+                    ctx.controllerNumber,
+                    ctx.inputDevice.getId(),
+                    ctx.vendorId,
+                    ctx.productId,
+                    ctx.inputDevice.getName(),
+                    ctx.inputDevice.getDescriptor(),
+                    details,
+                    com.limelight.binding.input.haptics.BluetoothHidMethodLookup.getBluetoothAddress(ctx.inputDevice)));
         }
     }
 
@@ -718,7 +907,13 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     boolean checksGyroLiveness(short controllerNumber, SensorManager controllerSensors) { return motion.checksGyroLiveness(controllerNumber, controllerSensors); }
     void fallBackToDeviceSensors(InputDeviceContext context) { motion.fallBackToDeviceSensors(context); }
     public void handleSetMotionEventState(final short controllerNumber, final byte motionType, short reportRateHz) { motion.handleSetMotionEventState(controllerNumber, motionType, reportRateHz); }
-    public synchronized void handleSetControllerLED(short controllerNumber, byte r, byte g, byte b) { usb.handleSetControllerLED(controllerNumber, r, g, b); }
+    public synchronized void handleSetControllerLED(short controllerNumber, byte r, byte g, byte b) {
+        usb.handleSetControllerLED(controllerNumber, r, g, b);
+        UsbRumbleSink companion = companionRumbleSinks.get(controllerNumber);
+        if (companion != null) {
+            companion.setLed(r, g, b);
+        }
+    }
     public boolean handleButtonUp(KeyEvent event) { return buttons.handleButtonUp(event); }
     public boolean handleButtonDown(KeyEvent event) { return buttons.handleButtonDown(event); }
 
@@ -1185,6 +1380,9 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         final AdaptiveTriggerPlayback adaptiveTriggers = new AdaptiveTriggerPlayback();
         final InputRumbleThrottle vibratorThrottle = new InputRumbleThrottle();
         boolean vibratorFlushArmed;
+        volatile boolean btNeedsPermission;
+        volatile boolean btDirectPreferred;
+        volatile boolean btDirectFailed;
         public SensorManager sensorManager;
         public SensorManager gyroSensorManager;
         SensorManager gyroListenerManager;

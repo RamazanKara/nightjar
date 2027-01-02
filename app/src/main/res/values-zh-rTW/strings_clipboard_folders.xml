@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="stream_clipboard_image_send">將剪貼簿圖片傳送到電腦</string>
     <string name="stream_clipboard_image_receive">複製電腦剪貼簿圖片</string>
     <string name="stream_clipboard_image_empty">剪貼簿中沒有圖片</string>
     <string name="stream_clipboard_image_sent">已將剪貼簿圖片傳送到電腦</string>

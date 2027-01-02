@@ -1,0 +1,10 @@
+1. On your Samsung TV, open Apps, enter 12345 on the remote, turn Developer Mode ON, enter your PC IP, and reboot the TV.
+2. Connect from your PC with SDB (`sdb connect <TV_IP>`) and read your TV DUID (`sdb shell 0 getduid`).
+3. Sign the unsigned `nightjar-tizen-probe-*.wgt` for your TV DUID using Apps2Samsung or the Tizen CLI.
+4. Install the signed package (`sdb install nightjar-tizen-probe-*.wgt`) and open "Nightjar Probe" from the TV Apps screen.
+5. Wait about five seconds while the probe checks tizentvwasm, hardware video/audio codecs, Web Workers, and WebAssembly.
+6. The probe makes no outbound network connections and records no personal data (no IP, DUID, serial, account, or names).
+7. Take one photo of the top summary box on screen (use Up/Down arrows on the remote to scroll the full JSON below).
+8. Optionally pull the saved report file (`sdb pull /opt/usr/home/owner/content/Documents/nightjar-tizen-probe-report.json .`).
+9. Press Back on the TV remote to exit cleanly; uninstall anytime from Apps Settings or `sdb uninstall ntjrProbe0`.
+10. Share the screen photo (or JSON file) along with your TV model year so we can verify real hardware support.

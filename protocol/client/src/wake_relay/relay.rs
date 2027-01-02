@@ -21,6 +21,7 @@ use rubylight_traverse::wake_relay::{Interface, is_lan};
 use super::saved::{self, Saved};
 
 /// This device's IPv4 interfaces that are up, without loopback, for magic packets.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn interfaces() -> Vec<Interface> {
     match if_addrs::get_if_addrs() {
         Ok(list) => list
@@ -33,6 +34,12 @@ pub fn interfaces() -> Vec<Interface> {
             .collect(),
         Err(_) => Vec::new(),
     }
+}
+
+/// This device's IPv4 interfaces that are up, without loopback, for magic packets.
+#[cfg(target_arch = "wasm32")]
+pub fn interfaces() -> Vec<Interface> {
+    Vec::new()
 }
 
 /// An interface from its address and netmask; `None` for loopback, unspecified, or non-prefix masks.

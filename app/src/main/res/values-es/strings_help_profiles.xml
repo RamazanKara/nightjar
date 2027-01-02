@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="help_profiles_title">Perfiles y ajustes por juego</string>
-    <string name="help_profiles_body">Los perfiles son conjuntos con nombre de ajustes de transmisión (como Casa 4K120 u Hotel). Créalos en Ajustes › Perfiles y elige uno manualmente o de forma automática según la red. Orden de prioridad: juego › PC › perfil › ajustes principales. Límite de tasa de bits en datos móviles limita la tasa de bits en datos móviles.</string>
-    <string name="help_profiles_link">Guía de perfiles</string>
-</resources>

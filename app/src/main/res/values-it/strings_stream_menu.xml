@@ -182,4 +182,57 @@
     <string name="stream_programs_keep_running">I programmi aperti restano in esecuzione sul PC.</string>
     <string name="stream_end_session_desktop_confirm">Uscire e ripristinare il PC?\nIl PC riprende il suo schermo e l’audio. I programmi aperti restano in esecuzione lì.</string>
     <string name="stream_menu_hint_first">Per aprire il menu o uscire, %1$s.</string>
+
+<string name="control_center_quick">Rapido</string>
+    <string name="control_center_picture">Immagine</string>
+    <string name="control_center_audio">Audio</string>
+    <string name="control_center_clips">Clip</string>
+    <string name="control_center_pc">PC</string>
+    <string name="control_center_controller">Controller</string>
+    <string name="control_center_guests">Ospiti</string>
+    <string name="control_center_power">Energia</string>
+    <string name="control_center_auto_bitrate">Usa bitrate automatico</string>
+    <string name="control_center_battery">Batteria: %1$d%%</string>
+
+<string name="stream_touch_mode">Modalità touch</string>
+    <string name="stream_controls_show">Mostra controlli a schermo</string>
+    <string name="stream_controls_hide">Nascondi controlli a schermo</string>
+    <string name="stream_controls_layout">Modifica layout del controller</string>
+    <string name="stream_reconnect">Riconnetti stream</string>
+    <string name="stream_reconnecting">Riconnessione all’app in esecuzione…</string>
+    <string name="stream_native_touch_help">Il tocco controlla direttamente il PC.\nApri il Centro di controllo per la tastiera.</string>
+    <string name="stream_native_touch_fallback">Il PC non accetta il multi-touch, quindi il tocco muove il mouse.</string>
+    <string-array name="stream_touch_modes">
+        <item>Trackpad</item>
+        <item>Mouse diretto</item>
+        <item>Multi-touch</item>
+        <item>Cursore locale</item>
+        <item>Touch disattivato</item>
+        <item>Trackpad (gesti touchpad)</item>
+    </string-array>
+    <string name="cover_controls">Comandi sullo schermo esterno</string>
+    <string name="cover_hint">Usa lo schermo esterno come quattro pulsanti mentre giochi su quello interno. Lascialo spento per risparmiare batteria.</string>
+    <string name="cover_unavailable">Comandi esterni non disponibili. Apri completamente il telefono e riprova.</string>
+
+<string name="title_stream_orientation">Orientamento</string>
+    <string name="summary_stream_orientation">Controlla la rotazione dello schermo durante lo stream. Automatico blocca i telefoni in orizzontale e permette ai tablet di ruotare.</string>
+    <string-array name="stream_orientation_names">
+        <item>Automatico</item>
+        <item>Orizzontale</item>
+        <item>Verticale</item>
+        <item>Ruota con il dispositivo</item>
+        <item>Orizzontale invertito</item>
+        <item>Orizzontale (entrambi i versi)</item>
+    </string-array>
+    <string name="stream_orientation_scaled">Questo PC mantiene la forma dello stream finché è attivo, quindi l’immagine viene adattata allo schermo ruotato.</string>
+    <string name="stream_orientation_decoder_limit">Il decoder di questo dispositivo non supporta la dimensione ruotata, quindi lo stream mantiene la sua forma e viene adattato.</string>
+    <string name="stream_flip_screen">Capovolgi schermo di 180°</string>
+    <string name="stream_flip_unavailable">Il capovolgimento non è disponibile in finestra o su uno schermo esterno.</string>
+    <string name="title_screen_timeout">Schermo durante lo streaming</string>
+    <string name="summary_screen_timeout">«Sempre acceso» tiene acceso lo schermo per tutto lo streaming. Con un tempo, dopo quell\'intervallo senza tasti, tocchi, mouse o controller valgono lo spegnimento dello schermo o il salvaschermo del dispositivo, e qualsiasi input lo tiene di nuovo acceso. I movimenti del giroscopio di un controller non contano.</string>
+    <string name="screen_timeout_never">Sempre acceso</string>
+    <string name="screen_timeout_5">Spegni dopo 5 minuti senza input</string>
+    <string name="screen_timeout_10">Spegni dopo 10 minuti senza input</string>
+    <string name="screen_timeout_20">Spegni dopo 20 minuti senza input</string>
+    <string name="screen_timeout_30">Spegni dopo 30 minuti senza input</string>
 </resources>

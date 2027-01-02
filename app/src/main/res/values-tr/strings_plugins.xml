@@ -6,7 +6,6 @@
     <string name="plugin_own">Nightjar’ın kendi görünümü</string>
     <string name="plugin_own_summary">Nightjar’ın ilk açılıştaki görünümü.</string>
     <string name="plugin_active">Kullanımda</string>
-    <string name="plugin_new">Yeni</string>
     <string name="plugin_needs">Daha yeni bir Nightjar sürümü gerekiyor</string>
     <string name="plugin_try">Dene</string>
     <string name="plugin_use">%1$s görünümünü kullan</string>
@@ -40,7 +39,6 @@
     <string name="plugin_dark">%1$s her zaman koyu renktedir.</string>
     <string name="plugin_android">Eklentiler için Android 11 veya üzeri gerekir.</string>
     <string name="plugin_invalid">Nightjar bu eklentiyi okuyamıyor.</string>
-    <string name="plugin_too_large">Eklenti boyutu en fazla 16 KB olabilir.</string>
     <string name="plugin_correction">Kontrast için %1$s rengi %2$s yerine %3$s oldu.</string>
     <string name="plugin_alike">Kütüphanenizdeki benzer oyunlar</string>
     <string name="plugin_yours">Oyunlarınız</string>
