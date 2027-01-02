@@ -1,10 +1,11 @@
 /**
- * Opt-in OpenXR stream presenter connecting Nightjar's {@code MediaCodecDecoderRenderer} and
- * {@code NvConnection} to {@link OpenXrScreenBridge}.
+ * Single-owner OpenXR render thread connecting Nightjar's stream to {@link OpenXrScreenBridge}.
  *
- * <p><strong>Single-thread ownership (C2):</strong> {@link OpenXrScreenBridge},
+ * <p><strong>Ownership &amp; concurrency:</strong> {@link OpenXrScreenBridge},
  * {@link GlSurfaceTextureFallback}, and {@link OpenXrBarRenderer} are created, driven, and
- * destroyed exclusively on the {@code Nightjar-OpenXR} render thread.
+ * destroyed exclusively on {@code Nightjar-OpenXR}. During the session the UI thread never blocks
+ * on the render thread: swapchain recreation is a non-blocking command whose fresh {@link Surface}
+ * is posted back asynchronously via {@link LifecycleListener#onXrVideoSurfaceRecreated}.
  */
 package com.limelight.xr;
 
@@ -16,6 +17,7 @@ import com.limelight.nvstream.NvConnection;
 import com.limelight.nvstream.input.MouseButtonPacket;
 import com.limelight.utils.ProblemReport;
 
+import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -45,24 +47,13 @@ public final class OpenXrScreenHost implements AutoCloseable {
         void onXrSessionStopping();
         void onXrSessionExited();
         default void onXrStreamRebindNeeded(Surface streamSurface) {}
+        default void onXrVideoSurfaceRecreated(int generation, Surface freshSurface) {}
     }
 
     public interface InputCallbacks {
         NvConnection getActiveConnection();
         boolean hasExternalHardwareGamepad();
         void onBarExitRequested();
-    }
-
-    private static final class RecreateRequest {
-        final int width;
-        final int height;
-        final CountDownLatch done = new CountDownLatch(1);
-        volatile Surface surface;
-
-        RecreateRequest(int width, int height) {
-            this.width = Math.max(1, width);
-            this.height = Math.max(1, height);
-        }
     }
 
     private final Activity activity;
@@ -73,7 +64,7 @@ public final class OpenXrScreenHost implements AutoCloseable {
     private final InputCallbacks inputCallbacks;
     private final CountDownLatch decoderDetachedLatch = new CountDownLatch(1);
     private final AtomicBoolean releaseInputsRequested = new AtomicBoolean(false);
-    private final AtomicReference<RecreateRequest> pendingRecreate = new AtomicReference<>();
+    private final AtomicReference<int[]> pendingRecreate = new AtomicReference<>();
     private final AtomicReference<int[]> pendingVideoSize = new AtomicReference<>();
     private final AtomicInteger glesFramesDrawn = new AtomicInteger();
 
@@ -89,7 +80,6 @@ public final class OpenXrScreenHost implements AutoCloseable {
     private volatile boolean glesFallbackActive;
     private volatile boolean reconnecting;
     private volatile long framesSubmitted;
-    private volatile int cachedLifecycleCode = OpenXrScreenBridge.LIFECYCLE_IDLE;
     private Surface activeBarSurface;
     private int lastLifecycleCode = OpenXrScreenBridge.LIFECYCLE_IDLE;
 
@@ -98,12 +88,7 @@ public final class OpenXrScreenHost implements AutoCloseable {
     private boolean prevLeftDown;
     private boolean prevRightDown;
     private boolean prevMiddleDown;
-    private int lastBarHover = Integer.MIN_VALUE;
-    private int lastBarWidthCm = -1;
-    private int lastBarDistCm = -1;
-    private int lastBarCurvePct = -1;
-    private int lastBarRoomOn = -1;
-    private boolean lastBarReconnecting;
+    private final int[] lastBarState = {Integer.MIN_VALUE, -1, -1, -1, -1, -1};
     private boolean videoSwapchainSeeded;
 
     public OpenXrScreenHost(
@@ -118,62 +103,45 @@ public final class OpenXrScreenHost implements AutoCloseable {
     }
 
     public boolean start(float widthMeters, float distanceMeters, float curve, boolean passthrough) {
-        final Object readyLock = new Object();
-        final boolean[] ready = new boolean[2]; // [0]=done, [1]=ok
+        final CountDownLatch started = new CountDownLatch(1);
+        final AtomicBoolean ok = new AtomicBoolean(false);
         running = true;
         renderFuture = XR_RENDER_EXECUTOR.submit(() -> {
             renderThread = Thread.currentThread();
             glFallback = new GlSurfaceTextureFallback();
             barRenderer = new OpenXrBarRenderer();
             try {
-                if (!glFallback.initEgl()) {
-                    signalReady(readyLock, ready, false);
-                    return;
-                }
+                if (!glFallback.initEgl()) return;
                 bridge = OpenXrScreenBridge.open(
                         activity, glFallback.getEglDisplayHandle(), glFallback.getEglConfigHandle(),
                         glFallback.getEglContextHandle(), videoWidth, videoHeight,
                         widthMeters, distanceMeters, curve);
-                if (bridge == null) {
-                    signalReady(readyLock, ready, false);
-                    return;
-                }
+                if (bridge == null) return;
                 bridge.setScreenLayout(widthMeters, distanceMeters, curve, 0.0f, false, passthrough);
                 bridge.requestStreamRefreshRate(streamFps, passthrough);
                 publishDiagnostics();
 
-                Surface targetSurface;
                 glesFallbackActive = bridge.isGlesFallback();
-                if (glesFallbackActive) {
-                    if (!glFallback.initSurfaceTexture(videoWidth, videoHeight)) {
-                        signalReady(readyLock, ready, false);
-                        return;
-                    }
-                    targetSurface = glFallback.getInputSurface();
-                } else {
-                    targetSurface = bridge.getSurface();
-                }
-                if (targetSurface == null) {
-                    signalReady(readyLock, ready, false);
-                    return;
-                }
-                activeVideoSurface = targetSurface;
-                activeBarSurface = bridge.ensureBarSurface(
-                        OpenXrBarRenderer.BAR_WIDTH, OpenXrBarRenderer.BAR_HEIGHT);
+                Surface target = glesFallbackActive
+                        ? (glFallback.initSurfaceTexture(videoWidth, videoHeight) ? glFallback.getInputSurface() : null)
+                        : bridge.getSurface();
+                if (target == null) return;
+                activeVideoSurface = target;
+                activeBarSurface = bridge.ensureBarSurface(OpenXrBarRenderer.BAR_WIDTH, OpenXrBarRenderer.BAR_HEIGHT);
                 surfaceExposedToDecoder = true;
-                signalReady(readyLock, ready, true);
+                ok.set(true);
+                started.countDown();
                 runFrameLoop();
             } catch (Throwable ignored) {
-                signalReady(readyLock, ready, false);
+                // Handled below via ok=false / shutdown cleanup.
             } finally {
-                RecreateRequest abandoned = pendingRecreate.getAndSet(null);
-                if (abandoned != null) abandoned.done.countDown();
+                running = false;
+                pendingRecreate.set(null);
+                started.countDown();
                 releaseAllHeldInputsOnRenderThread();
                 publishDiagnostics();
                 runShutdownSequence(
-                        surfaceExposedToDecoder,
-                        decoderDetachedLatch,
-                        SHUTDOWN_WAIT_MS,
+                        surfaceExposedToDecoder, decoderDetachedLatch, SHUTDOWN_WAIT_MS,
                         () -> { if (listener != null) listener.onXrSessionExited(); },
                         () -> { if (bridge != null) { bridge.close(); bridge = null; } },
                         () -> {
@@ -187,24 +155,9 @@ public final class OpenXrScreenHost implements AutoCloseable {
             }
         });
 
-        synchronized (readyLock) {
-            long deadline = System.currentTimeMillis() + SHUTDOWN_WAIT_MS;
-            while (!ready[0]) {
-                long left = deadline - System.currentTimeMillis();
-                if (left <= 0) break;
-                try {
-                    readyLock.wait(left);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
-            }
-        }
-        if (!ready[1]) {
-            notifyDecoderDetached();
-            close();
-            return false;
-        }
+        try { started.await(SHUTDOWN_WAIT_MS, TimeUnit.MILLISECONDS); }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        if (!ok.get()) { close(); return false; }
         return true;
     }
 
@@ -213,9 +166,10 @@ public final class OpenXrScreenHost implements AutoCloseable {
     public boolean isGlesFallbackActive() { return glesFallbackActive; }
     public int getGlesFramesDrawn() { return glesFramesDrawn.get(); }
     public long getFramesSubmitted() { return framesSubmitted; }
-    public int getLifecycleCode() { return cachedLifecycleCode; }
     public void setReconnecting(boolean reconnecting) { this.reconnecting = reconnecting; }
-    /** Queues a picture size/aspect update (e.g. 16:9, 16:10, 21:9, 32:9 or mid-stream resize) on the render thread. */
+    public void requestReleaseHeldInputs() { releaseInputsRequested.set(true); }
+
+    /** Queues a picture size/aspect update (16:9..32:9 or mid-stream resize) on the render thread. */
     public void updateVideoSize(int width, int height) {
         if (width > 0 && height > 0) {
             videoWidth = width;
@@ -223,96 +177,67 @@ public final class OpenXrScreenHost implements AutoCloseable {
             pendingVideoSize.set(new int[] {width, height});
         }
     }
-    public void requestReleaseHeldInputs() { releaseInputsRequested.set(true); }
-    public void notifyDecoderDetached() { decoderDetachedLatch.countDown(); }
 
     /**
-     * Recreates the OpenXR video swapchain on the single-owner render thread after {@code MediaCodec}
-     * has detached from the previous surface (for headset wake recovery or a mid-stream resize).
+     * Non-blocking request for the render thread to recreate the video swapchain once the caller
+     * has detached or stopped {@code MediaCodec}. Result arrives via
+     * {@link LifecycleListener#onXrVideoSurfaceRecreated(int, Surface)}.
      */
-    public Surface recreateVideoSwapchain(int width, int height) {
-        if (!running) return null;
-        RecreateRequest req = new RecreateRequest(width, height);
-        RecreateRequest prev = pendingRecreate.getAndSet(req);
-        if (prev != null) prev.done.countDown();
-        try {
-            req.done.await(1500L, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        return req.surface;
+    public boolean requestRecreateVideoSwapchain(int generation, int width, int height) {
+        if (!running) return false;
+        pendingRecreate.set(new int[] {generation, Math.max(1, width), Math.max(1, height)});
+        return true;
     }
 
     @Override
     public void close() {
         running = false;
+        pendingRecreate.set(null);
         decoderDetachedLatch.countDown();
         Future<?> future = renderFuture;
         renderFuture = null;
         if (future != null && renderThread != Thread.currentThread()) {
-            try {
-                future.get(SHUTDOWN_WAIT_MS, TimeUnit.MILLISECONDS);
-            } catch (Exception ignored) {
-                if (Thread.currentThread().isInterrupted()) Thread.currentThread().interrupt();
-            }
+            try { future.get(SHUTDOWN_WAIT_MS, TimeUnit.MILLISECONDS); }
+            catch (Exception ignored) { if (Thread.currentThread().isInterrupted()) Thread.currentThread().interrupt(); }
         }
         renderThread = null;
     }
 
     /**
-     * Authoritative shutdown order of events for BOTH XR-initiated exit ({@code BAR_EXIT} /
-     * {@code TICK_EXIT}) and Activity-initiated exit ({@code onDestroy}):
+     * Authoritative teardown order for both XR-initiated exit ({@code BAR_EXIT} / {@code TICK_EXIT})
+     * and Activity-initiated exit ({@code onDestroy}):
      * 1) Render thread stops submitting frames and releases held inputs.
      * 2) If {@code surfaceExposed}, render thread notifies Activity ({@code onXrSessionExited} ->
-     *    {@code finish()}) and waits on {@code decoderDetachedLatch} while {@code onDestroy()} runs
-     *    {@code hideXrStreamOutput()} + {@code super.onDestroy()} + {@link #notifyDecoderDetached()}.
-     * 3) Only AFTER {@code MediaCodec} detaches does the render thread close OpenXR swapchains,
-     *    clean up {@code SurfaceTexture}/{@code Surface}, and release EGL.
+     *    {@code finish()}) and waits on {@code decoderDetachedLatch} while {@code onDestroy()} stops
+     *    {@code MediaCodec} + joins the stop thread boundedly before counting down the latch.
+     * 3) Only AFTER {@code MediaCodec} has released the surface does the render thread destroy
+     *    OpenXR swapchains, clean up {@code SurfaceTexture}/{@code Surface}, and release EGL.
      */
     static void runShutdownSequence(
             boolean surfaceExposed, CountDownLatch decoderDetachedLatch, long timeoutMs,
             Runnable notifyActivityExit, Runnable closeBridge, Runnable cleanupSurface, Runnable releaseEgl) {
         if (notifyActivityExit != null) notifyActivityExit.run();
         if (surfaceExposed && decoderDetachedLatch != null) {
-            try {
-                decoderDetachedLatch.await(timeoutMs, TimeUnit.MILLISECONDS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+            try { decoderDetachedLatch.await(timeoutMs, TimeUnit.MILLISECONDS); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         }
         if (closeBridge != null) closeBridge.run();
         if (cleanupSurface != null) cleanupSurface.run();
         if (releaseEgl != null) releaseEgl.run();
     }
 
-    /**
-     * Authoritative GLES fallback video frame order of events (single owner):
-     * 1) {@code latchPending} checks {@code framePending}, calls {@code updateTexImage()}, and
-     *    rejects duplicate {@code ts == lastDrawnTimestamp} BEFORE acquiring any swapchain image.
-     * 2) Only when a fresh frame is latched: acquire -> blit latched OES -> release.
-     * 3) Before first video frame ({@code !seeded}): acquire once -> clear opaque black -> release.
-     */
+    /** Single-owner GLES fallback video frame order: latch first, acquire/draw/release only if fresh. */
     static boolean stepGlesVideoFrame(
             BooleanSupplier latchPending, boolean seeded, IntSupplier acquireTex,
             IntConsumer blitLatched, IntConsumer clearTex, Runnable releaseTex) {
-        if (latchPending.getAsBoolean()) {
-            int texId = acquireTex.getAsInt();
-            if (texId != 0) {
-                blitLatched.accept(texId);
-                releaseTex.run();
-                return true;
-            }
-            return seeded;
-        }
-        if (!seeded) {
-            int texId = acquireTex.getAsInt();
-            if (texId != 0) {
-                clearTex.accept(texId);
-                releaseTex.run();
-                return true;
-            }
-        }
-        return seeded;
+        boolean fresh = latchPending.getAsBoolean();
+        if (!fresh && seeded) return true;
+        int texId = acquireTex.getAsInt();
+        if (texId == 0) return seeded;
+        if (fresh) blitLatched.accept(texId);
+        else clearTex.accept(texId);
+        releaseTex.run();
+        return true;
     }
 
     private void publishDiagnostics() {
@@ -325,18 +250,17 @@ public final class OpenXrScreenHost implements AutoCloseable {
     private void runFrameLoop() {
         final int[] inputBuf = new int[OpenXrScreenBridge.INPUT_BUF_LEN];
         while (running && bridge != null) {
-            drainPendingRecreateOnRenderThread();
+            drainPendingCommandsOnRenderThread();
             if (releaseInputsRequested.getAndSet(false)) releaseAllHeldInputsOnRenderThread();
             int tick = bridge.beginTick();
-            if (tick == OpenXrScreenBridge.TICK_EXIT) break;
-            drainPendingRecreateOnRenderThread();
+            if (tick == OpenXrScreenBridge.TICK_EXIT) { running = false; break; }
+            drainPendingCommandsOnRenderThread();
 
             if (bridge.takeStoppingEvent()) {
                 releaseAllHeldInputsOnRenderThread();
                 if (listener != null) listener.onXrSessionStopping();
             }
             int code = bridge.getLifecycleCode();
-            cachedLifecycleCode = code;
             if (code != lastLifecycleCode) {
                 if (lastLifecycleCode == OpenXrScreenBridge.LIFECYCLE_FOCUSED
                         && code != OpenXrScreenBridge.LIFECYCLE_FOCUSED) {
@@ -346,78 +270,56 @@ public final class OpenXrScreenHost implements AutoCloseable {
                 publishDiagnostics();
             }
             if (bridge.takeStreamRebindNeeded()) {
-                // Immediately switch the slim bar to "Reconnecting" on the first resumed frame
-                // while the UI thread recreates the swapchain and reattaches MediaCodec.
                 reconnecting = true;
                 if (listener != null) listener.onXrStreamRebindNeeded(activeVideoSurface);
             }
             if (tick == OpenXrScreenBridge.TICK_NOT_RUNNING) {
                 sessionRunning = false;
-                try {
-                    Thread.sleep(IDLE_SLEEP_MS);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
+                try { Thread.sleep(IDLE_SLEEP_MS); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
                 continue;
             }
             sessionRunning = true;
             boolean shouldRender = tick == OpenXrScreenBridge.TICK_SHOULD_RENDER;
             if (shouldRender) {
                 boolean externalPad = inputCallbacks != null && inputCallbacks.hasExternalHardwareGamepad();
-                if (bridge.pollInputInto(externalPad, System.nanoTime(), inputBuf)) {
-                    dispatchPolledInput(inputBuf);
-                }
-                if (!running) {
-                    bridge.endTick(false);
-                    break;
-                }
+                if (bridge.pollInputInto(externalPad, System.nanoTime(), inputBuf)) dispatchPolledInput(inputBuf);
+                if (!running) { bridge.endTick(false); break; }
                 renderVideoSwapchain();
             }
-            if (!bridge.endTick(shouldRender)) break;
+            if (!bridge.endTick(shouldRender)) { running = false; break; }
             framesSubmitted = bridge.getFramesSubmitted();
         }
     }
 
-    private void drainPendingRecreateOnRenderThread() {
+    private void drainPendingCommandsOnRenderThread() {
         int[] resize = pendingVideoSize.getAndSet(null);
-        if (resize != null && bridge != null) {
-            bridge.setVideoSize(resize[0], resize[1]);
-        }
-        RecreateRequest req = pendingRecreate.getAndSet(null);
-        if (req == null || bridge == null) return;
+        if (resize != null && bridge != null) bridge.setVideoSize(resize[0], resize[1]);
+        int[] cmd = pendingRecreate.getAndSet(null);
+        if (cmd == null || bridge == null || !running) return;
+        Surface fresh = null;
         try {
-            Surface direct = bridge.recreateVideoSwapchain(req.width, req.height);
-            videoWidth = req.width;
-            videoHeight = req.height;
+            Surface direct = bridge.recreateVideoSwapchain(cmd[1], cmd[2]);
+            videoWidth = cmd[1];
+            videoHeight = cmd[2];
             if (glesFallbackActive && glFallback != null) {
                 videoSwapchainSeeded = false;
-                req.surface = glFallback.getInputSurface();
+                fresh = glFallback.getInputSurface();
             } else if (direct != null) {
                 activeVideoSurface = direct;
-                req.surface = direct;
+                fresh = direct;
             }
-        } catch (Throwable ignored) {
-            req.surface = null;
-        } finally {
-            req.done.countDown();
-        }
+        } catch (Throwable ignored) {}
+        if (listener != null) listener.onXrVideoSurfaceRecreated(cmd[0], fresh);
     }
 
     private void renderVideoSwapchain() {
         if (bridge == null || !glesFallbackActive || glFallback == null) return;
         final boolean srgb = bridge.isSrgbSwapchain();
-        final int w = videoWidth;
-        final int h = videoHeight;
+        final int w = videoWidth, h = videoHeight;
         videoSwapchainSeeded = stepGlesVideoFrame(
-                glFallback::latchPendingFrame,
-                videoSwapchainSeeded,
-                bridge::acquireFallbackTexture,
-                texId -> {
-                    if (glFallback.blitLatchedToTexture(texId, w, h, srgb)) {
-                        glesFramesDrawn.incrementAndGet();
-                    }
-                },
+                glFallback::latchPendingFrame, videoSwapchainSeeded, bridge::acquireFallbackTexture,
+                texId -> { if (glFallback.blitLatchedToTexture(texId, w, h, srgb)) glesFramesDrawn.incrementAndGet(); },
                 texId -> glFallback.clearTexture(texId, w, h, 0.0f, 0.0f, 0.0f, 1.0f),
                 bridge::releaseFallbackTexture);
     }
@@ -425,17 +327,10 @@ public final class OpenXrScreenHost implements AutoCloseable {
     private void dispatchPolledInput(int[] out) {
         int target = out[0], barHover = out[2], barClick = out[3];
         int widthCm = out[16], distCm = out[17], curvePct = out[18], roomOn = out[19];
-        boolean nowReconnecting = reconnecting;
-        if (barHover != lastBarHover || widthCm != lastBarWidthCm || distCm != lastBarDistCm
-                || curvePct != lastBarCurvePct || roomOn != lastBarRoomOn
-                || nowReconnecting != lastBarReconnecting) {
-            lastBarHover = barHover;
-            lastBarWidthCm = widthCm;
-            lastBarDistCm = distCm;
-            lastBarCurvePct = curvePct;
-            lastBarRoomOn = roomOn;
-            lastBarReconnecting = nowReconnecting;
-            redrawSlimBar(barHover, widthCm, distCm, curvePct, roomOn != 0, nowReconnecting);
+        int[] barState = {barHover, widthCm, distCm, curvePct, roomOn, reconnecting ? 1 : 0};
+        if (!Arrays.equals(lastBarState, barState)) {
+            System.arraycopy(barState, 0, lastBarState, 0, barState.length);
+            redrawSlimBar(barHover, widthCm, distCm, curvePct, roomOn != 0, reconnecting);
         }
         if (barClick == OpenXrScreenBridge.BAR_EXIT) {
             releaseAllHeldInputsOnRenderThread();
@@ -458,9 +353,8 @@ public final class OpenXrScreenHost implements AutoCloseable {
             if (conn != null && conn.canSendInput()) {
                 boolean onScreen = out[11] != 0;
                 int mask = out[14];
-                boolean left = onScreen && (mask & 1) != 0;
-                boolean right = onScreen && (mask & 2) != 0;
-                boolean middle = onScreen && (mask & 4) != 0;
+                boolean left = onScreen && (mask & 1) != 0, right = onScreen && (mask & 2) != 0,
+                        middle = onScreen && (mask & 4) != 0;
                 if (onScreen) {
                     conn.sendMousePosition((short) out[12], (short) out[13],
                             (short) Math.min(videoWidth, Short.MAX_VALUE),
@@ -469,9 +363,7 @@ public final class OpenXrScreenHost implements AutoCloseable {
                 updateMouseButton(conn, MouseButtonPacket.BUTTON_LEFT, left, prevLeftDown);
                 updateMouseButton(conn, MouseButtonPacket.BUTTON_RIGHT, right, prevRightDown);
                 updateMouseButton(conn, MouseButtonPacket.BUTTON_MIDDLE, middle, prevMiddleDown);
-                prevLeftDown = left;
-                prevRightDown = right;
-                prevMiddleDown = middle;
+                prevLeftDown = left; prevRightDown = right; prevMiddleDown = middle;
                 if (onScreen && out[15] != 0) conn.sendMouseHighResScroll((short) out[15]);
             }
             return;
@@ -485,14 +377,12 @@ public final class OpenXrScreenHost implements AutoCloseable {
         if (glesFallbackActive) {
             int barTexId = bridge.acquireBarFallbackTexture();
             if (barTexId != 0) {
-                Bitmap bmp = barRenderer.drawToBitmap(
-                        hoveredSlot, widthCm, distCm, curvePct, roomOn, reconnectingNow);
+                Bitmap bmp = barRenderer.drawToBitmap(hoveredSlot, widthCm, distCm, curvePct, roomOn, reconnectingNow);
                 if (glFallback != null) glFallback.uploadBitmapToTexture(bmp, barTexId);
                 bridge.releaseBarFallbackTexture();
             }
         } else if (activeBarSurface != null) {
-            barRenderer.drawToSurface(
-                    activeBarSurface, hoveredSlot, widthCm, distCm, curvePct, roomOn, reconnectingNow);
+            barRenderer.drawToSurface(activeBarSurface, hoveredSlot, widthCm, distCm, curvePct, roomOn, reconnectingNow);
         }
     }
 
@@ -505,10 +395,7 @@ public final class OpenXrScreenHost implements AutoCloseable {
     private void releaseHeldGamepad(NvConnection conn) {
         if (!gamepadActive) return;
         gamepadActive = false;
-        if (conn != null) {
-            conn.sendControllerInput((short) 0, (short) 1, 0, (byte) 0, (byte) 0,
-                    (short) 0, (short) 0, (short) 0, (short) 0);
-        }
+        if (conn != null) conn.sendControllerInput((short) 0, (short) 1, 0, (byte) 0, (byte) 0, (short) 0, (short) 0, (short) 0, (short) 0);
     }
 
     private void releaseHeldPointerButtons(NvConnection conn) {
@@ -517,23 +404,11 @@ public final class OpenXrScreenHost implements AutoCloseable {
             updateMouseButton(conn, MouseButtonPacket.BUTTON_RIGHT, false, prevRightDown);
             updateMouseButton(conn, MouseButtonPacket.BUTTON_MIDDLE, false, prevMiddleDown);
         }
-        prevLeftDown = false;
-        prevRightDown = false;
-        prevMiddleDown = false;
+        prevLeftDown = prevRightDown = prevMiddleDown = false;
     }
 
     private static void updateMouseButton(NvConnection conn, byte button, boolean nowDown, boolean wasDown) {
         if (nowDown && !wasDown) conn.sendMouseButtonDown(button);
         else if (!nowDown && wasDown) conn.sendMouseButtonUp(button);
-    }
-
-    private static void signalReady(Object lock, boolean[] ready, boolean ok) {
-        synchronized (lock) {
-            if (!ready[0]) {
-                ready[0] = true;
-                ready[1] = ok;
-                lock.notifyAll();
-            }
-        }
     }
 }

@@ -1007,6 +1007,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     }
 
     public boolean canHideOutput() { return backgroundOutput.direct(); }
+    public boolean isOutputHidden() { return backgroundOutput.isHidden(); }
     public boolean hideOutput() { return backgroundOutput.hide(); }
     public boolean showOutput(Surface surface) { return backgroundOutput.show(surface); }
     public boolean reattachOutputSurface(Surface surface) { return backgroundOutput.reattachWithRestart(surface); }

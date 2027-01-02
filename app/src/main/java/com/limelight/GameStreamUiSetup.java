@@ -372,53 +372,8 @@ final class GameStreamUiSetup {
             game.overlays.updatePerformanceOverlay();
         }
 
-        game.decoderRenderer = new MediaCodecDecoderRenderer(
-                game, game.prefConfig, new CrashListener() {
-                    @Override public void notifyCrash(Exception e) {
-                        CrashAccounting.Verdict verdict = CrashAccounting.classify(
-                                conn.streamEnding(), conn.isAndroidTv(), game.videoDisplayOff);
-                        if (verdict != CrashAccounting.Verdict.COUNT) {
-                            LimeLog.warning("Decoder failure not counted as a crash ("
-                                    + (verdict == CrashAccounting.Verdict.DISPLAY_LOST ? "display lost" : "stream ending")
-                                    + "): " + e);
-                            return;
-                        }
-                        LimeLog.severe("Decoder crash counted: " + e);
-                        synchronized (game.tombstonePrefs) {
-                            if (game.reportedCrash) return;
-                            game.reportedCrash = true;
-                            CrashAccounting.recordGiveUp(game.tombstonePrefs, game.getIntent().getStringExtra(Game.EXTRA_PC_UUID));
-                        }
-                    }
-                },
-                game.tombstonePrefs.getInt("CrashCount", 0), connMgr.isActiveNetworkMetered(),
-                willStreamHdr, glPrefs.glRenderer, game, game.videoOutput.getVideoDisplay(),
-                willStreamHdr ? game.videoOutput.refresh.modeHdrTypes(game.videoOutput.getVideoDisplay()) : null);
-        game.decoderRenderer.setPackedFailureListener(game.streamRecovery::onPackedChromaFailure);
-        if (game.usesExternalXrSurface()) {
-            game.decoderRenderer.setExternalXrSurface(true);
-        }
-        if (mediaStream) game.decoderRenderer.setCoveringSize(game.videoOutput.coveringStreamSize());
-        game.decoderRenderer.setStreamSizeListener(new MediaCodecDecoderRenderer.StreamSizeListener() {
-            @Override public void onStreamSizeChanged(int width, int height) {
-                game.runOnUiThread(() -> {
-                    game.videoOutput.applyStreamSize(width, height);
-                    if (game.usesExternalXrSurface()) {
-                        game.onXrVideoSizeChanged(width, height);
-                    }
-                });
-            }
-            @Override public void onDecodedSize(int decodedWidth, int decodedHeight, int shownWidth, int shownHeight) {
-                game.runOnUiThread(() -> {
-                    if (!game.isFinishing() && !game.isDestroyed()) {
-                        game.streamView.setDecodedPadding(decodedWidth, decodedHeight, shownWidth, shownHeight);
-                        if (game.usesExternalXrSurface() && shownWidth > 0 && shownHeight > 0) {
-                            game.onXrVideoSizeChanged(shownWidth, shownHeight);
-                        }
-                    }
-                });
-            }
-        });
+        game.decoderRenderer = createDecoderRenderer(
+                game, conn, connMgr, willStreamHdr, glPrefs.glRenderer, mediaStream);
 
         if (willStreamHdr) {
             HdrPolicy.Refusal refusal = HdrPolicy.decoderRefusal(
@@ -596,6 +551,32 @@ final class GameStreamUiSetup {
                     game.getIntent().getStringExtra(Game.EXTRA_PC_UUID), game.app, game.conn.getHostDetails()));
             return game.controllerHandler.prepareControllersForLaunch();
         });
+        if (game.usesExternalXrSurface()) {
+            final X509Certificate certRef = serverCert;
+            final boolean hdrRef = willStreamHdr;
+            final String glRendererRef = glPrefs.glRenderer;
+            final boolean mediaRef = mediaStream;
+            game.xrReconnectFactory = () -> {
+                game.decoderRenderer = createDecoderRenderer(
+                        game, conn, connMgr, hdrRef, glRendererRef, mediaRef);
+                game.conn = new NvConnection(
+                        game.getApplicationContext().createConfigurationContext(game.getResources().getConfiguration()),
+                        new ComputerDetails.AddressTuple(host, port), httpsPort, uniqueId, config,
+                        PlatformBinding.getCryptoProvider(game), certRef);
+                game.conn.setBeforeLaunch(game.usb::bringAhead);
+                game.conn.prefetch();
+                game.conn.setMicrophoneNoticeListener(() -> game.runOnUiThread(game.menuActions::showMicrophoneNotice));
+                if (game.controllerHandler != null) game.controllerHandler.stop();
+                game.controllerHandler = new ControllerHandler(game, game.conn, game, game.prefConfig,
+                        ControllerMapLayers.Scope.of(game.getIntent().getStringExtra(Game.EXTRA_PC_UUID), game.app));
+                game.controllerHandler.setPresenceListener(game::setPhysicalControllerConnected);
+                game.conn.setControllerPreparation(() -> {
+                    game.controllerHandler.setMapScope(ControllerMapLayers.Scope.played(
+                            game.getIntent().getStringExtra(Game.EXTRA_PC_UUID), game.app, game.conn.getHostDetails()));
+                    return game.controllerHandler.prepareControllersForLaunch();
+                });
+            };
+        }
         ((android.hardware.display.DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE))
                 .registerDisplayListener(game.inputDisplayListener, game.bitrateHandler);
         game.videoOutput.registerExternalDisplayListener();
@@ -736,6 +717,59 @@ final class GameStreamUiSetup {
     }
 
     /** Reads the game's cover for {@code screen}, and a small copy for the menu; without a screen only the copy. */
+    private static MediaCodecDecoderRenderer createDecoderRenderer(
+            Game game, GameConnection conn, ConnectivityManager connMgr,
+            boolean willStreamHdr, String glRenderer, boolean mediaStream) {
+        MediaCodecDecoderRenderer dr = new MediaCodecDecoderRenderer(
+                game, game.prefConfig, new CrashListener() {
+                    @Override public void notifyCrash(Exception e) {
+                        CrashAccounting.Verdict verdict = CrashAccounting.classify(
+                                conn.streamEnding(), conn.isAndroidTv(), game.videoDisplayOff);
+                        if (verdict != CrashAccounting.Verdict.COUNT) {
+                            LimeLog.warning("Decoder failure not counted as a crash ("
+                                    + (verdict == CrashAccounting.Verdict.DISPLAY_LOST ? "display lost" : "stream ending")
+                                    + "): " + e);
+                            return;
+                        }
+                        LimeLog.severe("Decoder crash counted: " + e);
+                        synchronized (game.tombstonePrefs) {
+                            if (game.reportedCrash) return;
+                            game.reportedCrash = true;
+                            CrashAccounting.recordGiveUp(game.tombstonePrefs, game.getIntent().getStringExtra(Game.EXTRA_PC_UUID));
+                        }
+                    }
+                },
+                game.tombstonePrefs.getInt("CrashCount", 0), connMgr.isActiveNetworkMetered(),
+                willStreamHdr, glRenderer, game, game.videoOutput.getVideoDisplay(),
+                willStreamHdr ? game.videoOutput.refresh.modeHdrTypes(game.videoOutput.getVideoDisplay()) : null);
+        dr.setPackedFailureListener(game.streamRecovery::onPackedChromaFailure);
+        if (game.usesExternalXrSurface()) {
+            dr.setExternalXrSurface(true);
+        }
+        if (mediaStream) dr.setCoveringSize(game.videoOutput.coveringStreamSize());
+        dr.setStreamSizeListener(new MediaCodecDecoderRenderer.StreamSizeListener() {
+            @Override public void onStreamSizeChanged(int width, int height) {
+                game.runOnUiThread(() -> {
+                    game.videoOutput.applyStreamSize(width, height);
+                    if (game.usesExternalXrSurface()) {
+                        game.onXrVideoSizeChanged(width, height);
+                    }
+                });
+            }
+            @Override public void onDecodedSize(int decodedWidth, int decodedHeight, int shownWidth, int shownHeight) {
+                game.runOnUiThread(() -> {
+                    if (!game.isFinishing() && !game.isDestroyed()) {
+                        game.streamView.setDecodedPadding(decodedWidth, decodedHeight, shownWidth, shownHeight);
+                        if (game.usesExternalXrSurface() && shownWidth > 0 && shownHeight > 0) {
+                            game.onXrVideoSizeChanged(shownWidth, shownHeight);
+                        }
+                    }
+                });
+            }
+        });
+        return dr;
+    }
+
     static void readCoverInto(Game game, GameConnection conn, ConnectingScreen screen) {
         if (screen != null && conn.connectingCover != null) { screen.showCover(conn.connectingCover); return; }
         Intent intent = game.getIntent();

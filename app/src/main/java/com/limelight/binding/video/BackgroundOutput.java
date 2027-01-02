@@ -53,15 +53,23 @@ final class BackgroundOutput {
      * <p>The draining {@link ImageReader} sink stays alive until {@link MediaCodecRecovery}
      * stops the codec and detaches it, then {@link #closeIfDetached()} frees the sink cleanly.
      */
+    synchronized boolean isHidden() {
+        return sink != null && renderer.renderTarget == sink.getSurface();
+    }
+
     synchronized boolean reattachWithRestart(Surface surface) {
         if (surface == null || !surface.isValid() || renderer.videoDecoder == null || renderer.stopping
                 || renderer.vulkanRenderer != null || renderer.upscaler != null || renderer.packing != null) {
             return false;
         }
+        Surface previous = renderer.renderTarget;
         renderer.renderTarget = surface;
         renderer.codecRecoveryAttempts = 0;
-        renderer.session.requestRestart("headset wake surface reattach");
-        return true;
+        if (renderer.session.requestRestart("headset wake surface reattach")) {
+            return true;
+        }
+        renderer.renderTarget = previous;
+        return false;
     }
 
     synchronized void closeIfDetached() {

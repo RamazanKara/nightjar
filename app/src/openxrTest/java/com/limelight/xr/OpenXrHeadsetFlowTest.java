@@ -183,54 +183,67 @@ public final class OpenXrHeadsetFlowTest {
     }
 
     @Test
-    public void wakeCoordinatorHandlesShortSleepLongSleepDoubleSleepAndLeave() {
+    public void wakeCoordinatorHandlesSleepWakeDropInPlaceReconnectAndLeave() {
         OpenXrWakeCoordinator wc = new OpenXrWakeCoordinator();
         assertEquals(OpenXrWakeCoordinator.State.LIVE, wc.state());
-        assertFalse(wc.isReconnecting());
+        assertFalse(wc.isRecovering());
 
-        // 1. Short sleep (5 s): sleep -> wake shows Reconnecting -> first rendered frame clears it.
-        wc.onSleep();
+        // 1. Short sleep (5 s): duplicate sleep & duplicate wake are both deduplicated cleanly.
+        assertEquals(OpenXrWakeCoordinator.Action.PARK_FOR_SLEEP, wc.onSleep());
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onSleep());
+        assertEquals(OpenXrWakeCoordinator.Action.REQUEST_SURFACE_RECREATE, wc.onWake(1000L));
+        int gen1 = wc.generation();
+        assertEquals("Duplicate wake while recreating must be ignored",
+                OpenXrWakeCoordinator.Action.NONE, wc.onWake(1050L));
+        assertEquals(OpenXrWakeCoordinator.Action.REATTACH_DECODER, wc.onSurfaceRecreated(gen1, true, 100, 1100L));
+        assertEquals(OpenXrWakeCoordinator.State.REATTACHING, wc.state());
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onTick(gen1, 100, 1500L, true));
+        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onTick(gen1, 101, 1600L, true));
+        assertEquals(OpenXrWakeCoordinator.State.LIVE, wc.state());
+
+        // 2. Rapid double sleep: stale surface callback & stale poll ticks are ignored.
+        assertEquals(OpenXrWakeCoordinator.Action.PARK_FOR_SLEEP, wc.onSleep());
+        assertEquals(OpenXrWakeCoordinator.Action.REQUEST_SURFACE_RECREATE, wc.onWake(5000L));
+        int staleGen = wc.generation();
+        assertEquals(OpenXrWakeCoordinator.Action.PARK_FOR_SLEEP, wc.onSleep());
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onSurfaceRecreated(staleGen, true, 200, 5100L));
+        assertEquals(OpenXrWakeCoordinator.Action.REQUEST_SURFACE_RECREATE, wc.onWake(5200L));
+        int gen2 = wc.generation();
+        assertEquals(OpenXrWakeCoordinator.Action.REATTACH_DECODER, wc.onSurfaceRecreated(gen2, true, 205, 5250L));
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onTick(staleGen, 210, 5300L, true));
+        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onTick(gen2, 206, 5350L, true));
+        assertEquals(OpenXrWakeCoordinator.State.LIVE, wc.state());
+
+        // 3. Stream drops while asleep -> wake -> fresh surface -> in-place reconnect + retry -> live!
+        assertEquals(OpenXrWakeCoordinator.Action.PARK_FOR_SLEEP, wc.onSleep());
+        assertEquals(OpenXrWakeCoordinator.Action.STOP_DEAD_STREAM, wc.onStreamEnded(10_000L));
         assertEquals(OpenXrWakeCoordinator.State.SLEEPING, wc.state());
-        int gen1 = wc.onWakeStart(100, 1000L);
+        assertEquals(OpenXrWakeCoordinator.Action.REQUEST_SURFACE_RECREATE, wc.onWake(12_000L));
+        int gen3 = wc.generation();
+        assertEquals(OpenXrWakeCoordinator.Action.START_IN_PLACE_RECONNECT, wc.onSurfaceRecreated(gen3, true, 300, 12_100L));
         assertEquals(OpenXrWakeCoordinator.State.RECONNECTING, wc.state());
-        assertTrue(wc.isReconnecting());
-        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onWakeTick(gen1, 100, 1500L, true));
-        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onWakeTick(gen1, 101, 1600L, true));
-        assertEquals(OpenXrWakeCoordinator.State.LIVE, wc.state());
-        assertFalse(wc.isReconnecting());
-
-        // 2. Rapid double sleep (sleep -> wake -> sleep -> wake): stale wake gen is ignored.
-        wc.onSleep();
-        int gen2a = wc.onWakeStart(200, 5000L);
-        wc.onSleep();
-        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onWakeTick(gen2a, 205, 5100L, true));
-        int gen2b = wc.onWakeStart(205, 5200L);
-        assertTrue(gen2b > gen2a);
-        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onWakeTick(gen2a, 210, 5300L, true));
+        // Host still restarting: stageFailed schedules an in-place retry without leaving!
+        assertEquals(OpenXrWakeCoordinator.Action.SCHEDULE_IN_PLACE_RETRY, wc.onStreamEnded(12_500L));
+        int gen3b = wc.generation();
         assertEquals(OpenXrWakeCoordinator.State.RECONNECTING, wc.state());
-        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onWakeTick(gen2b, 206, 5400L, true));
+        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onTick(gen3b, 1, 14_000L, true));
         assertEquals(OpenXrWakeCoordinator.State.LIVE, wc.state());
 
-        // 3. Long sleep (60 s) where no post-wake frame arrives: escalates once after watchdog timeout.
-        wc.onSleep();
-        int gen3 = wc.onWakeStart(300, 65_000L);
-        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onWakeTick(gen3, 300, 67_000L, true));
-        assertEquals(OpenXrWakeCoordinator.Action.ESCALATE_FULL_RECONNECT,
-                wc.onWakeTick(gen3, 300, 65_000L + OpenXrWakeCoordinator.RECONNECT_WATCHDOG_MS, true));
-        assertEquals("Escalation fires at most once per wake",
-                OpenXrWakeCoordinator.Action.NONE,
-                wc.onWakeTick(gen3, 300, 70_000L, true));
+        // 4. Reattach watchdog (2.5 s) escalates to in-place reconnect (no second Activity).
+        assertEquals(OpenXrWakeCoordinator.Action.PARK_FOR_SLEEP, wc.onSleep());
+        assertEquals(OpenXrWakeCoordinator.Action.REQUEST_SURFACE_RECREATE, wc.onWake(30_000L));
+        int gen4 = wc.generation();
+        assertEquals(OpenXrWakeCoordinator.Action.REATTACH_DECODER, wc.onSurfaceRecreated(gen4, true, 400, 30_100L));
+        assertEquals(OpenXrWakeCoordinator.Action.START_IN_PLACE_RECONNECT,
+                wc.onTick(gen4, 400, 30_100L + OpenXrWakeCoordinator.REATTACH_WATCHDOG_MS, true));
+        assertEquals(OpenXrWakeCoordinator.State.RECONNECTING, wc.state());
 
-        // 4. Long sleep where stream already disconnected: escalates immediately on first tick.
-        wc.onSleep();
-        int gen4 = wc.onWakeStart(300, 80_000L);
-        assertEquals(OpenXrWakeCoordinator.Action.ESCALATE_FULL_RECONNECT,
-                wc.onWakeTick(gen4, 300, 80_100L, false));
-
-        // 5. Leave after/during wake cancels pending state cleanly.
+        // 5. Leave during Reconnecting cancels cleanly and ignores all subsequent events.
         wc.onLeave();
         assertEquals(OpenXrWakeCoordinator.State.EXITED, wc.state());
-        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onWakeTick(gen4, 305, 80_200L, true));
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onSleep());
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onWake(40_000L));
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onStreamEnded(40_100L));
     }
 
     @Test
