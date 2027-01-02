@@ -296,6 +296,7 @@ impl<'a> App<'a> {
         let swap = self.pads.swap_face_buttons();
         let go_hint = self.input_source.go(swap);
         let cancel_hint = self.input_source.back(swap);
+        let kept = self.launcher.kept_start();
         let pressed = nightjar_desktop_ui::ui::launch_curtain::show(
             ui,
             &nightjar_desktop_ui::ui::launch_curtain::Scene {
@@ -304,6 +305,8 @@ impl<'a> App<'a> {
                 host_id,
                 app_id,
                 art: host.and_then(|h| h.art.get(&app_id)),
+                kept: kept.as_ref(),
+                wide: host.and_then(|h| h.hero_art.get(&app_id)),
                 view: &view,
                 go_hint: &go_hint,
                 cancel_hint: &cancel_hint,

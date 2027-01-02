@@ -2,6 +2,7 @@
 //! of them.
 
 use super::*;
+use nightjar_policy::plugin::PLAIN_HEAD;
 
 /// Between two shelves.
 const SHELF_GAP: f32 = 32.0;
@@ -25,6 +26,8 @@ pub(super) struct Heading<'a> {
     pub said: String,
     /// Home's own view (its layout, order and cover size) is set from this one.
     pub view: bool,
+    /// Only its name: nothing to press, and no stop for the focus.
+    pub plain: bool,
 }
 
 /// How wide a cover on a shelf is, before the player's own size for covers.
@@ -66,6 +69,12 @@ pub(super) fn shelf_gap(ctx: &egui::Context, under_stage: bool) -> f32 {
         (true, false) => 8.0,
     };
     gap - HEAD_RISE
+}
+
+/// The air that puts what comes next under the window while the page is at its top, so no covers look in at its foot.
+pub(super) fn below_the_window(ui: &Ui) -> f32 {
+    let down = ui.cursor().top() - ui.max_rect().top();
+    ui.ctx().content_rect().height() - down
 }
 
 /// Between the covers of a shelf.
@@ -228,6 +237,21 @@ fn button_place(ui: &Ui, rect: Rect, id: Id, drawn: bool) -> Response {
     }
 }
 
+/// A heading that is no button. Its words are as far over the covers as those of one that is.
+fn plain_heading(ui: &mut Ui, name: &str) {
+    let size = vec2(ui.available_width(), HEAD_H - PLAIN_HEAD);
+    let (row, words) = ui.allocate_exact_size(size, Sense::hover());
+    words.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, name));
+    let job = egui::text::LayoutJob::simple_singleline(
+        name.to_owned(),
+        semibold(t::TYPE_SECTION_SIZE),
+        *ON_SURFACE,
+    );
+    let name = ui.painter().layout_job(job);
+    let at = pos2(row.left(), row.bottom() - (HEAD_H + name.size().y) / 2.0);
+    ui.painter().galley(at, name, *ON_SURFACE);
+}
+
 impl Launcher {
     /// A shelf's heading: its name, how many there are and a quiet chevron, all one button that opens them.
     /// `gap` is the air over it. One that a TV's button hints would cut keeps its place without its words
@@ -237,6 +261,10 @@ impl Launcher {
         const CHEVRON: f32 = 18.0;
         const CHEVRON_GAP: f32 = 4.0;
         ui.add_space(gap);
+        if heading.plain {
+            plain_heading(ui, heading.name);
+            return;
+        }
         let width = ui.available_width();
         let (row, _) = ui.allocate_exact_size(vec2(width, HEAD_H), Sense::hover());
         let ink = *ON_SURFACE;
@@ -347,7 +375,8 @@ impl Launcher {
             let top = ui.min_rect().left_top();
             if under_stage
                 && self.stage_is_ground()
-                && shelf.bottom() - top.y <= frame::page_rect(ui.ctx()).height()
+                && (self.slims(ui.ctx())
+                    || shelf.bottom() - top.y <= frame::page_rect(ui.ctx()).height())
             {
                 ui.scroll_to_rect(Rect::from_min_size(top, Vec2::splat(1.0)), Some(Align::TOP));
                 return;
@@ -369,6 +398,19 @@ impl Launcher {
         if self.tv && self.focused_key.as_deref() != before {
             let row = ui.min_rect();
             centre(ui, row.with_min_y(head.unwrap_or(row.top())));
+        }
+    }
+
+    /// [`Self::centre_line`] for the first line of a grid under a row: its heading goes to the top, and the row, which ends at
+    /// `over`, just out of sight.
+    pub(super) fn lift_line(&self, ui: &Ui, before: Option<&str>, over: f32) {
+        if self.tv && self.focused_key.as_deref() != before {
+            // As high as the page, so its middle is the page's: egui keeps the page's spacing over what goes to the top.
+            let page = Rect::from_min_size(
+                pos2(ui.min_rect().left(), over),
+                frame::page_rect(ui.ctx()).size(),
+            );
+            ui.scroll_to_rect(page, Some(Align::Center));
         }
     }
 

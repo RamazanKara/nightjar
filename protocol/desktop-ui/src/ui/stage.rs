@@ -11,6 +11,7 @@ mod buttons;
 mod foot;
 mod movement;
 mod plugins;
+pub use art::release_art;
 #[cfg(test)]
 pub(super) use art::words_scrim;
 use art::{Above, FOCUS_UPRIGHT, Fade, fill_uv};
@@ -19,7 +20,7 @@ pub(super) use buttons::{Fit, Offer, Round, action_gap, icon_row};
 pub(super) use movement::selected;
 #[cfg(test)]
 pub(super) use plugins::sharp_size;
-pub(super) use plugins::{Ask, cells, docks, strip};
+pub(super) use plugins::{Ask, cells, docks, fronts, grid_cells, slims, strip};
 
 /// Between a stage's buttons: the ring around one stays clear of the next.
 pub(super) const ACTION_GAP: f32 = 12.0;
@@ -82,6 +83,7 @@ impl Line {
 }
 
 /// What a stage shows.
+#[derive(Clone)]
 pub(super) struct Stage<'a> {
     /// Home's stage or one game's page: each fades for itself.
     pub id: Id,
@@ -114,6 +116,8 @@ pub(super) struct Placed {
     pub stage: Rect,
     /// The title as drawn.
     pub title: Rect,
+    /// With the lines around it. In the title's place alone where no page asks for more.
+    pub words: Rect,
     /// The room of the actions: from the start side to as far as they may go.
     pub actions: Rect,
     /// The sharp cover.
@@ -127,7 +131,7 @@ pub(super) struct Placed {
     pub offer: f32,
     /// Play takes what its row has left.
     pub wide: bool,
-    /// Play is round and in the middle.
+    /// Play is round, in the middle or at the end of a strip.
     pub round: Option<Round>,
     /// The row of games under a stage at the foot of its artwork, and where the choice of it stands.
     pub strip: Option<(nightjar_policy::plugin::Strip, Rect)>,
@@ -743,6 +747,7 @@ impl Stage<'_> {
         Placed {
             stage,
             title: title_rect,
+            words: title_rect,
             actions,
             cover,
             upright: plan.upright,

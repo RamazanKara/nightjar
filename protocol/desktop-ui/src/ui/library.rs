@@ -329,8 +329,11 @@ impl Launcher {
     /// (Android's `checkbox_small_icon_mode`): what it is on a shelf. At the default size three stand side by
     /// side on a phone and seven on a TV.
     pub(super) fn grid_cover(&self, ctx: &egui::Context) -> f32 {
-        if let Some(cells) = self.look_cells(ctx) {
-            return cells.width.floor();
+        if crate::theme::plugin::active().is_some()
+            && let Some(look) = self.plugins.look.as_deref()
+        {
+            let size = self.home_view().size.scale();
+            return stage::grid_cells(ctx, look, size).width.floor();
         }
         let shelf = home::cover_width(ctx);
         let least = match frame::Form::of(ctx) {

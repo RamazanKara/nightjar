@@ -1285,7 +1285,7 @@ fn hero_art_textures_are_bounded_by_lru_cap() {
             "oldest hero {evicted} should be LRU-evicted"
         );
     }
-    hosts.trim_for_stream(&ctx, id, total);
+    hosts.trim_for_stream(&ctx, id, total, false);
     for app in 1..total {
         assert!(matches!(
             hosts.list[0].hero_art.get(&app),
@@ -1569,6 +1569,47 @@ fn small_memory_desktops_release_offscreen_art_for_playback() {
     assert!(trim_stream_art(1950));
 }
 
+/// The wide art of the game that starts stays for the curtain in a small memory, whatever page it started from, and goes
+/// with it. So does wide art no page shows once another look is chosen.
+#[test]
+fn wide_art_stays_for_the_curtain_and_goes_as_it_lifts() {
+    let ctx = egui::Context::default();
+    let (store, dir) = art_store("curtain-wide");
+    let (waker, _) = telling_waker();
+    let mut hosts = Hosts::without_discovery(vec![paired_record("uid")], waker);
+    let id = hosts.list[0].id;
+    let image = egui::ColorImage::filled([64, 20], egui::Color32::RED);
+    let add = |hosts: &mut Hosts, app: i32| {
+        let texture = ctx.load_texture("wide", image.clone(), egui::TextureOptions::LINEAR);
+        let prepared = crate::ambient::PreparedCover::from_cover(&image);
+        crate::ambient::register_prepared(&ctx, texture.id(), prepared);
+        let held = texture.id();
+        Arc::make_mut(&mut hosts.list[0].hero_art).insert(app, Art::Ready(texture));
+        held
+    };
+    let held = |texture| ctx.tex_manager().read().meta(texture).is_some();
+    let (playing, other) = (add(&mut hosts, 1), add(&mut hosts, 2));
+    hosts.covers_shown(&ctx, &store);
+    hosts.trim_for_stream(&ctx, id, 1, true);
+    assert!(held(playing) && !held(other));
+    assert!(crate::ambient::soft_texture(&ctx, playing).is_some());
+    hosts.release_wide(&ctx, id, 1);
+    assert!(!held(playing));
+    assert!(crate::ambient::soft_texture(&ctx, playing).is_none());
+    assert!(matches!(hosts.list[0].hero_art[&1], Art::Dropped));
+
+    let (shown, unseen) = (add(&mut hosts, 1), add(&mut hosts, 2));
+    nightjar_desktop_ui::hosts_model::let_wide_go(&ctx);
+    let Art::Ready(texture) = &hosts.list[0].hero_art[&1] else {
+        unreachable!()
+    };
+    cover_used(&ctx, texture);
+    hosts.covers_shown(&ctx, &store);
+    assert!(held(shown) && !held(unseen));
+    end_pass(&ctx);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn stream_keeps_the_curtain_and_last_page_but_releases_other_posters_and_soft_copies() {
     let (mut hosts, ctx, _store, dir) = covers_shown_in("stream", &[&[1, 2, 3, 4, 5], &[4, 5]]);
@@ -1578,7 +1619,7 @@ fn stream_keeps_the_curtain_and_last_page_but_releases_other_posters_and_soft_co
     };
     let other = other.id();
     let soft = crate::ambient::soft_texture(&ctx, other).unwrap().id();
-    hosts.trim_for_stream(&ctx, pc.id, 1);
+    hosts.trim_for_stream(&ctx, pc.id, 1, false);
     let pc = &mut hosts.list[0];
     assert!(matches!(pc.art[&1], Art::Ready(_)));
     assert!(matches!(pc.art[&4], Art::Ready(_)));

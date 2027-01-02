@@ -1,6 +1,7 @@
 //! Launcher-owned look selection, author preview and the two recovery paths. Only the
 //! launcher drives this state. A running game keeps its precomputed drawing resources.
 
+use super::launch_scene::front::keeps_stage;
 use super::*;
 use crate::{config::Store, strings::Lang, theme::plugin as paint};
 use nightjar_desktop_config::plugin_text as words;
@@ -24,7 +25,7 @@ pub(super) struct Plugins {
     pending: Option<p::Notice>,
     key: Option<Key>,
     pub(super) look: Option<Box<p::Look>>,
-    prepared: Option<paint::Prepared>,
+    pub(super) prepared: Option<paint::Prepared>,
     pub(super) background: Option<TextureHandle>,
     author: Option<Author>,
     view: Option<crate::config::PluginView>,
@@ -126,7 +127,7 @@ impl Plugins {
             .map_or(0, |time| time.elapsed().as_millis() as u64)
     }
 
-    fn change(&mut self, event: Event) {
+    pub(super) fn change(&mut self, event: Event) {
         let start = matches!(event, Event::Start);
         let keep = matches!(event, Event::Keep);
         let saved = self.state.saved.clone();
@@ -383,6 +384,7 @@ impl Launcher {
                 HomeLayout::Grid => p::Library::Grid,
             });
             plugins.key = Some(key);
+            let kept = keeps_stage(plugins.look.as_deref());
             plugins.look = match plugins.resolve(&key.options(library)) {
                 Ok(look) => look.map(Box::new),
                 Err(reason) => {
@@ -403,6 +405,10 @@ impl Launcher {
                     None
                 }
             };
+            if kept && !keeps_stage(plugins.look.as_deref()) {
+                super::release_stage_art(ctx);
+                crate::hosts_model::let_wide_go(ctx);
+            }
             plugins.prepared = plugins.look.as_deref().map(|look| {
                 let night = if look.day {
                     let mut options = key.options(library);
@@ -470,6 +476,13 @@ impl Launcher {
             };
             return self.plugins.view.unwrap_or_else(|| PluginView {
                 layout: match look.parts.home.library {
+                    // Under a stage in the middle all games are a grid here. Android's are what the file says of the library.
+                    p::Library::Rows
+                        if look.parts.home.stage == p::Stage::Center
+                            && look.parts.home.rows.contains(&p::Row::All) =>
+                    {
+                        HomeLayout::Grid
+                    }
                     p::Library::Rows => HomeLayout::Rows,
                     p::Library::List => HomeLayout::List,
                     p::Library::Grid => HomeLayout::Grid,
