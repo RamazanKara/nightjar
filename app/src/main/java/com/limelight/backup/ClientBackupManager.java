@@ -82,6 +82,18 @@ public final class ClientBackupManager {
     public static final String BACKUP_FILENAME = "nightjar-backup.njbackup";
     /** The folder backup before the last one, kept so that a failed or unwanted write leaves one to restore. */
     static final String PREVIOUS_BACKUP_FILENAME = "nightjar-backup.previous.njbackup";
+    static final String HEADSET_BACKUP_FILENAME = "nightjar-headset-backup.njbackup";
+    static final String HEADSET_PREVIOUS_BACKUP_FILENAME = "nightjar-headset-backup.previous.njbackup";
+
+    /** Default backup filename for this build so side-by-side Headset installs do not overwrite ordinary backups. */
+    public static String defaultBackupFilename() {
+        return com.limelight.update.UpdateFlow.isHeadsetAlphaBuild() ? HEADSET_BACKUP_FILENAME : BACKUP_FILENAME;
+    }
+
+    static String previousBackupFilename() {
+        return com.limelight.update.UpdateFlow.isHeadsetAlphaBuild()
+                ? HEADSET_PREVIOUS_BACKUP_FILENAME : PREVIOUS_BACKUP_FILENAME;
+    }
     public static final String BACKUP_MIME_TYPE = "application/octet-stream";
     /** Maximum accepted backup envelope size (8 MiB) to guard against OOM on huge accidental picks. */
     public static final int MAX_BACKUP_FILE_BYTES = 8 * 1024 * 1024;
@@ -652,11 +664,11 @@ public final class ClientBackupManager {
             throw new FolderPermissionRevokedException("Backup folder permission was revoked");
         }
         try {
-            Uri docUri = findDocument(treeUri, BACKUP_FILENAME);
+            Uri docUri = findDocument(treeUri, defaultBackupFilename());
             String backup = docUri == null ? null : readUtf8FromUri(docUri);
             if (BackupCrypto.isEncryptedEnvelope(backup)) return backup;
             // A write that was cut off: the one before it is still whole.
-            Uri previousUri = findDocument(treeUri, PREVIOUS_BACKUP_FILENAME);
+            Uri previousUri = findDocument(treeUri, previousBackupFilename());
             if (previousUri != null) {
                 String previous = readUtf8FromUri(previousUri);
                 if (BackupCrypto.isEncryptedEnvelope(previous)) return previous;
@@ -687,15 +699,15 @@ public final class ClientBackupManager {
 
     private Uri writeEncryptedToSafTree(Uri treeUri, String encrypted) throws IOException {
         synchronized (FOLDER_WRITE_LOCK) {
-            Uri target = findDocument(treeUri, BACKUP_FILENAME);
+            Uri target = findDocument(treeUri, defaultBackupFilename());
             if (target == null) {
-                target = createDocument(treeUri, BACKUP_FILENAME);
+                target = createDocument(treeUri, defaultBackupFilename());
             } else {
                 // Writing truncates first, so the last whole backup is kept aside before it.
                 String last = readUtf8FromUri(target);
                 if (BackupCrypto.isEncryptedEnvelope(last)) {
-                    Uri previous = findDocument(treeUri, PREVIOUS_BACKUP_FILENAME);
-                    writeUtf8ToUri(previous != null ? previous : createDocument(treeUri, PREVIOUS_BACKUP_FILENAME), last);
+                    Uri previous = findDocument(treeUri, previousBackupFilename());
+                    writeUtf8ToUri(previous != null ? previous : createDocument(treeUri, previousBackupFilename()), last);
                 }
             }
             writeUtf8ToUri(target, encrypted);

@@ -28,6 +28,6 @@
     <string name="first_run_transfer_action">Перенести мої ПК і налаштування</string>
     <string name="first_run_transfer_title">Уже користуєтеся Nightjar на іншому пристрої?</string>
     <string name="headset_alpha_title">Альфа для гарнітур</string>
-    <string name="headset_alpha_summary">Працюють великий екран зі стрімом і контролери гарнітури як геймпад. VR-ігри та відстеження рук ще не додані.</string>
+    <string name="headset_alpha_summary">Створено на емуляторах — можливі недоліки. Великий екран і контролери гарнітури як геймпад уже є; VR-ігор і відстеження рук ще немає.</string>
     <string name="headset_alpha_report">Надіслати звіт про проблему</string>
 </resources>

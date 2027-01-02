@@ -28,6 +28,6 @@
     <string name="first_run_transfer_action">PC’lerimi ve ayarlarımı getir</string>
     <string name="first_run_transfer_title">Nightjar’ı başka bir cihazda zaten kullanıyor musunuz?</string>
     <string name="headset_alpha_title">Başlık alfa</string>
-    <string name="headset_alpha_summary">Yayınınız için büyük ekran ve gamepad olarak başlık kumandaları çalışıyor. VR oyunları ve el takibi henüz yok.</string>
+    <string name="headset_alpha_summary">Öykünücülerle geliştirildi — pürüzler olabilir. Büyük ekran ve gamepad olarak başlık kumandaları eklendi; VR oyunları ve el takibi henüz yok.</string>
     <string name="headset_alpha_report">Sorun raporu gönder</string>
 </resources>

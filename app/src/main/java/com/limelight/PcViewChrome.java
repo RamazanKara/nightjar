@@ -215,7 +215,7 @@ final class PcViewChrome {
                 view.refreshVisibility();
             });
         }
-        for (int id : new int[] {R.id.discovery_settings, R.id.discovery_scan, R.id.discovery_add, R.id.discovery_help, R.id.discovery_vpn, R.id.first_run_transfer_action, R.id.first_run_headset_alpha_report}) {
+        for (int id : new int[] {R.id.discovery_settings, R.id.discovery_scan, R.id.discovery_add, R.id.discovery_help, R.id.discovery_vpn, R.id.first_run_transfer_action, R.id.first_run_headset_alpha_report, R.id.pc_head_headset_alpha_report}) {
             view.findViewById(id).setOnFocusChangeListener(back);
         }
         setUpTip();
@@ -441,8 +441,21 @@ final class PcViewChrome {
 
     /** A screen reader reads the page's head before its PCs. */
     private void orderForReader() {
-        if (pcList != null) pcList.setAccessibilityTraversalAfter(page == Page.FOUND ? R.id.first_run_transfer_action
-                : tip.getVisibility() == View.VISIBLE ? tip.last().getId() : R.id.manuallyAddPc);
+        if (pcList == null) return;
+        View firstRunAlpha = view.findViewById(R.id.first_run_headset_alpha_report);
+        View listAlpha = view.findViewById(R.id.pc_head_headset_alpha_report);
+        int afterId;
+        if (page == Page.FOUND) {
+            afterId = firstRunAlpha != null && firstRunAlpha.isShown()
+                    ? R.id.first_run_headset_alpha_report : R.id.first_run_transfer_action;
+        } else if (tip.getVisibility() == View.VISIBLE) {
+            afterId = tip.last().getId();
+        } else if (listAlpha != null && listAlpha.isShown()) {
+            afterId = R.id.pc_head_headset_alpha_report;
+        } else {
+            afterId = R.id.manuallyAddPc;
+        }
+        pcList.setAccessibilityTraversalAfter(afterId);
     }
 
     /** What the keys do on the selected PC. */
@@ -513,16 +526,22 @@ final class PcViewChrome {
     private boolean betweenWordsAndList(KeyEvent event) {
         if (page != Page.FOUND || pcList == null || event.getAction() != KeyEvent.ACTION_DOWN || !event.hasNoModifiers()) return false;
         View transfer = view.findViewById(R.id.first_run_transfer_action);
+        View alphaReport = view.findViewById(R.id.first_run_headset_alpha_report);
+        boolean alphaShown = alphaReport != null && alphaReport.isShown();
         if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN && noPcFoundLayout.hasFocus()) {
             View help = view.findViewById(R.id.discovery_help);
             // When the actions wrap, visit the next row before the transfer card and the PC cards.
             if (discoveryAdd.isFocused() && help.getTop() > discoveryAdd.getTop()) return help.requestFocus();
             View reveal = view.findViewById(R.id.discovery_reveal);
-            if (reveal.isShown() && !reveal.isFocused() && !transfer.isFocused() && reveal.getTop() > help.getTop()) {
+            if (reveal.isShown() && !reveal.isFocused() && !transfer.isFocused()
+                    && !(alphaShown && alphaReport.isFocused()) && reveal.getTop() > help.getTop()) {
                 return reveal.requestFocus();
             }
-            if (transfer.isShown() && !transfer.isFocused()) {
+            if (transfer.isShown() && !transfer.isFocused() && !(alphaShown && alphaReport.isFocused())) {
                 return transfer.requestFocus();
+            }
+            if (alphaShown && !alphaReport.isFocused()) {
+                return alphaReport.requestFocus();
             }
             if (!pcList.requestFocus()) return false;
             pcList.setSelection(0);
@@ -531,6 +550,10 @@ final class PcViewChrome {
         if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) {
             if (pcList.hasFocus() && pcList.getSelectedItemPosition() < Math.max(1, ((GridView) pcList).getNumColumns())) {
                 if (pcList instanceof AdaptiveGridView) ((AdaptiveGridView) pcList).clearMarkedAction();
+                if (alphaShown) return alphaReport.requestFocus();
+                return transfer.isShown() ? transfer.requestFocus() : discoveryAdd.requestFocus();
+            }
+            if (alphaShown && alphaReport.isFocused()) {
                 return transfer.isShown() ? transfer.requestFocus() : discoveryAdd.requestFocus();
             }
             if (transfer.isFocused()) {
@@ -597,7 +620,27 @@ final class PcViewChrome {
         int hidden = view.hiddenCount();
         updateReveal(view.findViewById(R.id.show_hidden_devices), hidden);
         updateReveal(view.findViewById(R.id.discovery_reveal), hidden);
-        view.findViewById(R.id.manuallyAddPc).setNextFocusDownId(hidden == 0 ? R.id.fragmentView : R.id.show_hidden_devices);
+        View listAlpha = view.findViewById(R.id.pc_head_headset_alpha_report);
+        boolean alphaShown = listAlpha != null && listAlpha.getVisibility() == View.VISIBLE
+                && view.findViewById(R.id.pc_head_headset_alpha).getVisibility() == View.VISIBLE;
+        int afterAdd = hidden > 0 ? R.id.show_hidden_devices
+                : alphaShown ? R.id.pc_head_headset_alpha_report : R.id.fragmentView;
+        view.findViewById(R.id.manuallyAddPc).setNextFocusDownId(afterAdd);
+        view.findViewById(R.id.show_hidden_devices).setNextFocusDownId(
+                alphaShown ? R.id.pc_head_headset_alpha_report : R.id.fragmentView);
+        if (listAlpha != null) {
+            listAlpha.setNextFocusUpId(hidden > 0 ? R.id.show_hidden_devices : R.id.manuallyAddPc);
+            listAlpha.setNextFocusDownId(R.id.fragmentView);
+        }
+        View listAlphaCard = view.findViewById(R.id.pc_head_headset_alpha);
+        if (listAlphaCard instanceof android.widget.LinearLayout && listAlphaCard.getVisibility() == View.VISIBLE && metrics != null) {
+            int avail = Math.max(1, view.getResources().getDisplayMetrics().widthPixels - left - right);
+            FirstRunView.fitHeadsetAlphaCard(
+                    (android.widget.LinearLayout) listAlphaCard,
+                    view.findViewById(R.id.pc_head_headset_alpha_text),
+                    listAlpha, avail, metrics.px(400),
+                    view.getResources().getDimensionPixelSize(R.dimen.space_m));
+        }
         boolean wasEmpty = page == null || page == Page.SEARCHING;
         showPage();
         updateOptionsHint();

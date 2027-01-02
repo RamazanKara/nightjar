@@ -641,6 +641,9 @@ final class StreamSettingsRowBindings {
         });
         // Google Play, or a build made for another store, updates the app itself.
         if (UpdateFlow.isAvailable(activity)) {
+            if (UpdateFlow.isHeadsetAlphaBuild()) {
+                fragment.removeSetting(UpdatePrefs.BETA_PREF_STRING);
+            }
             fragment.findPreference("check_updates_now").setOnPreferenceClickListener(preference -> {
                 UpdateFlow.checkNow(fragment.getActivity());
                 return true;

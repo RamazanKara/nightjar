@@ -299,6 +299,82 @@ public class UpdateFlowSafetyTest {
         }
     }
 
+    @Test
+    public void updateInstallerPinsPackageNameAndReleaseInfoRequiresHeadsetChecksums() {
+        Context app = org.robolectric.RuntimeEnvironment.getApplication();
+        android.content.pm.PackageInstaller.SessionParams params = UpdateInstaller.buildSessionParams(app);
+        String pinned = ReflectionHelpers.getField(params, "appPackageName");
+        assertEquals(app.getPackageName(), pinned);
+
+        // Task affinities for secondary/split activities must use ${applicationId} so side-by-side installs never collide.
+        android.content.pm.PackageManager pm = app.getPackageManager();
+        try {
+            String screen2 = pm.getActivityInfo(
+                    new android.content.ComponentName(app, com.limelight.GameSecondary.class), 0).taskAffinity;
+            String split = pm.getActivityInfo(
+                    new android.content.ComponentName(app, com.limelight.GameSplitFirst.class), 0).taskAffinity;
+            assertEquals(app.getPackageName() + ".screen2", screen2);
+            assertEquals(app.getPackageName() + ".split", split);
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            throw new AssertionError(e);
+        }
+
+        ReleaseInfo.Asset apk = new ReleaseInfo.Asset(
+                "nightjar-headset-alpha-8.3.2-beta.4.apk",
+                "https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/nightjar-headset-alpha-8.3.2-beta.4.apk",
+                24_000_000);
+        ReleaseInfo.Asset ordSums = new ReleaseInfo.Asset(
+                "SHA256SUMS-8.3.2-beta.4.txt",
+                "https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/SHA256SUMS-8.3.2-beta.4.txt",
+                400);
+        ReleaseInfo.Asset xrSums = new ReleaseInfo.Asset(
+                "SHA256SUMS-8.3.2-beta.4-headset.txt",
+                "https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/SHA256SUMS-8.3.2-beta.4-headset.txt",
+                200);
+        assertFalse("Must require SHA256SUMS-<v>-headset.txt",
+                new ReleaseInfo("v8.3.2-beta.4", "", false, true, java.util.Arrays.asList(apk, ordSums)).hasHeadsetAlphaApk());
+        assertTrue("Valid with headset APK + dedicated -headset.txt checksums",
+                new ReleaseInfo("v8.3.2-beta.4", "", false, true, java.util.Arrays.asList(apk, xrSums)).hasHeadsetAlphaApk());
+    }
+
+    @Test
+    public void headsetAlphaUsesDistinctPairingNameBackupFilenameAndRateLimitBetaMark() throws Exception {
+        try {
+            UpdateFlow.headsetAlphaOverride = Boolean.FALSE;
+            String ordName = com.limelight.nvstream.http.NvHTTP.pairingDeviceName();
+            assertFalse(ordName.endsWith(" (Headset)"));
+            assertEquals("nightjar-backup.njbackup",
+                    com.limelight.backup.ClientBackupManager.defaultBackupFilename());
+
+            UpdateFlow.headsetAlphaOverride = Boolean.TRUE;
+            assertEquals(ordName + " (Headset)", com.limelight.nvstream.http.NvHTTP.pairingDeviceName());
+            assertEquals("nightjar-headset-backup.njbackup",
+                    com.limelight.backup.ClientBackupManager.defaultBackupFilename());
+
+            // RateLimited during headset alpha autoCheck marks lastCheck with beta=true.
+            UpdateFlow.HeadsetSource real = UpdateFlow.headsetSource;
+            UpdateFlow.headsetSource = () -> { throw new UpdateException.RateLimited(); };
+            try (ActivityController<SettingsScreen> screen = Robolectric.buildActivity(SettingsScreen.class).setup()) {
+                SettingsScreen activity = screen.get();
+                UpdatePrefs prefs = new UpdatePrefs(activity);
+                android.preference.PreferenceManager.getDefaultSharedPreferences(activity)
+                        .edit().putBoolean(UpdatePrefs.BETA_PREF_STRING, false).commit();
+                UpdateFlow.autoCheck(activity, () -> true);
+                for (int i = 0; i < 200 && prefs.lastCheck() == 0; i++) {
+                    Thread.sleep(10);
+                }
+                assertTrue("Rate-limited headset check must record check time", prefs.lastCheck() > 0);
+                android.content.SharedPreferences state = activity.getSharedPreferences("update_state", Context.MODE_PRIVATE);
+                assertTrue("Rate-limited headset check must record last_check_beta=true",
+                        state.getBoolean("last_check_beta", false));
+            } finally {
+                UpdateFlow.headsetSource = real;
+            }
+        } finally {
+            UpdateFlow.headsetAlphaOverride = null;
+        }
+    }
+
     private static ReleaseInfo release(String tag, boolean prerelease) {
         return new ReleaseInfo(tag, "", false, prerelease, java.util.Collections.emptyList());
     }

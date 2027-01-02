@@ -184,7 +184,7 @@ public final class UpdateFlow {
             } catch (UpdateException.RateLimited e) {
                 // Asking again soon would only repeat it.
                 LimeLog.info("Update check failed: " + e);
-                prefs.markChecked(now, prefs.isBeta());
+                prefs.markChecked(now, isHeadsetAlphaBuild() || prefs.isBeta());
                 prefs.clearAwaitedPermission();
                 manualMessage = R.string.update_check_failed;
             } catch (Exception e) {

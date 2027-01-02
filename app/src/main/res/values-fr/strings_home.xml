@@ -28,6 +28,6 @@
     <string name="first_run_transfer_action">Importer mes PC et réglages</string>
     <string name="first_run_transfer_title">Vous utilisez déjà Nightjar sur un autre appareil ?</string>
     <string name="headset_alpha_title">Alpha casque</string>
-    <string name="headset_alpha_summary">Le grand écran avec votre flux et les manettes du casque comme manette fonctionnent. Les jeux VR et le suivi des mains ne sont pas encore là.</string>
+    <string name="headset_alpha_summary">Conçu avec des émulateurs — attendez-vous à quelques défauts. Le grand écran et les manettes du casque comme manette sont là ; pas encore les jeux VR ni le suivi des mains.</string>
     <string name="headset_alpha_report">Envoyer un rapport de problème</string>
 </resources>

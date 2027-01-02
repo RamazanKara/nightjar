@@ -28,6 +28,6 @@
     <string name="first_run_transfer_action">PC と設定を引き継ぐ</string>
     <string name="first_run_transfer_title">別の端末で Nightjar を使っていますか？</string>
     <string name="headset_alpha_title">ヘッドセット アルファ</string>
-    <string name="headset_alpha_summary">ストリームの大画面表示と、ヘッドセットコントローラーのゲームパッド動作に対応しています。VR ゲームとハンドトラッキングはまだ未対応です。</string>
+    <string name="headset_alpha_summary">エミュレーターで開発しているため粗い点があります。大画面とヘッドセットコントローラーのゲームパッド動作には対応済みですが、VR ゲームとハンドトラッキングはまだ未対応です。</string>
     <string name="headset_alpha_report">問題レポートを送信</string>
 </resources>

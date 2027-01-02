@@ -121,7 +121,7 @@
                     android:clipChildren="false" android:clipToPadding="false"
                     android:paddingStart="@dimen/space_l" android:paddingEnd="@dimen/space_l"
                     android:paddingTop="@dimen/space_m" android:paddingBottom="@dimen/space_m">
-                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    <LinearLayout android:id="@+id/first_run_headset_alpha_text" android:layout_width="0dp" android:layout_height="wrap_content"
                         android:layout_weight="1" android:orientation="vertical"
                         android:layout_marginEnd="@dimen/space_m">
                         <TextView android:id="@+id/first_run_headset_alpha_title" android:layout_width="match_parent"
@@ -179,7 +179,7 @@
                 android:clipChildren="false" android:clipToPadding="false"
                 android:paddingStart="@dimen/space_l" android:paddingEnd="@dimen/space_l"
                 android:paddingTop="@dimen/space_m" android:paddingBottom="@dimen/space_m">
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                <LinearLayout android:id="@+id/pc_head_headset_alpha_text" android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1" android:orientation="vertical"
                     android:layout_marginEnd="@dimen/space_m">
                     <TextView android:id="@+id/pc_head_headset_alpha_title" android:layout_width="match_parent"

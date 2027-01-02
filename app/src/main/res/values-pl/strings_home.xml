@@ -28,6 +28,6 @@
     <string name="first_run_transfer_action">Przenieś moje PC i ustawienia</string>
     <string name="first_run_transfer_title">Używasz już Nightjar na innym urządzeniu?</string>
     <string name="headset_alpha_title">Alfa dla gogli</string>
-    <string name="headset_alpha_summary">Działają duży ekran z transmisją oraz kontrolery gogli jako gamepad. Gry VR i śledzenie dłoni nie są jeszcze dostępne.</string>
+    <string name="headset_alpha_summary">Powstało na emulatorach — mogą zdarzać się niedoróbki. Duży ekran i kontrolery gogli jako gamepad są już dostępne; gier VR i śledzenia dłoni jeszcze nie ma.</string>
     <string name="headset_alpha_report">Wyślij raport o problemie</string>
 </resources>

@@ -958,14 +958,32 @@ public class PcViewFirstRunTest {
                 TextView report = screen.findViewById(R.id.first_run_headset_alpha_report);
                 assertEquals(screen.getString(R.string.headset_alpha_title), title.getText().toString());
                 assertEquals(screen.getString(R.string.headset_alpha_summary), summary.getText().toString());
+                assertTrue("Summary must honestly warn it was made with emulators",
+                        summary.getText().toString().toLowerCase(java.util.Locale.ROOT).contains("emulator"));
                 assertEquals(screen.getString(R.string.headset_alpha_report), report.getText().toString());
                 assertFalse(summary.getText().toString().toLowerCase(java.util.Locale.ROOT).contains("experimental"));
 
-                // Even once PCs appear and PcView switches to the list header, the Headset alpha card stays visible.
+                // Narrow width (< 400 dp) stacks the headset alpha card vertically; wide uses horizontal.
+                android.widget.LinearLayout alphaLinear = (android.widget.LinearLayout) card;
+                com.limelight.ui.FirstRunView.fitHeadsetAlphaCard(
+                        alphaLinear,
+                        screen.findViewById(R.id.first_run_headset_alpha_text),
+                        report, 320, 400, 12);
+                assertEquals(android.widget.LinearLayout.VERTICAL, alphaLinear.getOrientation());
+                com.limelight.ui.FirstRunView.fitHeadsetAlphaCard(
+                        alphaLinear,
+                        screen.findViewById(R.id.first_run_headset_alpha_text),
+                        report, 600, 400, 12);
+                assertEquals(android.widget.LinearLayout.HORIZONTAL, alphaLinear.getOrientation());
+
+                // Even once PCs appear and PcView switches to the list header, the Headset alpha card stays visible
+                // and participates in D-pad nextFocusDown from manuallyAddPc.
                 support.report(ready("a", "Desk"));
                 ScreenShots.fit(screen, 1280, 800);
                 View listCard = screen.findViewById(R.id.pc_head_headset_alpha);
                 assertTrue(listCard.isShown());
+                assertEquals(R.id.pc_head_headset_alpha_report,
+                        screen.findViewById(R.id.manuallyAddPc).getNextFocusDownId());
                 assertEquals(screen.getString(R.string.headset_alpha_title),
                         ((TextView) screen.findViewById(R.id.pc_head_headset_alpha_title)).getText().toString());
             } finally {

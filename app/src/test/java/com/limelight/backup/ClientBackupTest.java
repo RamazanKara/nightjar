@@ -659,7 +659,7 @@ public class ClientBackupTest {
         @Override public android.os.ParcelFileDescriptor openDocument(String id, String mode,
                 android.os.CancellationSignal signal) throws java.io.FileNotFoundException {
             File file = new File(dir(), id);
-            if (failing && mode.contains("w") && ClientBackupManager.BACKUP_FILENAME.equals(id)) {
+            if (failing && mode.contains("w") && ClientBackupManager.defaultBackupFilename().equals(id)) {
                 try (java.io.FileOutputStream cut = new java.io.FileOutputStream(file)) {
                     cut.write('{');
                 } catch (java.io.IOException e) {
@@ -684,8 +684,8 @@ public class ClientBackupTest {
         org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(info.authority, provider);
         provider.dir().mkdirs();
         // Robolectric does not route createDocument to the provider, so both files are there already.
-        new File(provider.dir(), ClientBackupManager.BACKUP_FILENAME).createNewFile();
-        new File(provider.dir(), ClientBackupManager.PREVIOUS_BACKUP_FILENAME).createNewFile();
+        new File(provider.dir(), ClientBackupManager.defaultBackupFilename()).createNewFile();
+        new File(provider.dir(), ClientBackupManager.previousBackupFilename()).createNewFile();
         Folder.failing = false;
 
         char[] password = "pass".toCharArray();

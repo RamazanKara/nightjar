@@ -28,6 +28,6 @@
     <string name="first_run_transfer_action">내 PC와 설정 가져오기</string>
     <string name="first_run_transfer_title">다른 기기에서 이미 Nightjar를 쓰고 있나요?</string>
     <string name="headset_alpha_title">헤드셋 알파</string>
-    <string name="headset_alpha_summary">스트림 큰 화면과 헤드셋 컨트롤러의 게임패드 동작을 지원합니다. VR 게임과 핸드 트래킹은 아직 포함되어 있지 않습니다.</string>
+    <string name="headset_alpha_summary">에뮬레이터로 제작되어 미흡한 부분이 있을 수 있습니다. 큰 화면과 헤드셋 컨트롤러의 게임패드 동작은 포함되어 있으며, VR 게임과 핸드 트래킹은 아직입니다.</string>
     <string name="headset_alpha_report">문제 보고서 보내기</string>
 </resources>

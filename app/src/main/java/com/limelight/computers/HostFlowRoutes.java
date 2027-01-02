@@ -68,7 +68,7 @@ final class HostFlowRoutes {
     }
 
     private static String pairingDeviceName() {
-        return Build.MODEL != null && !Build.MODEL.isEmpty() ? Build.MODEL : "Nightjar";
+        return NvHTTP.pairingDeviceName();
     }
 
     /** Name the model in the UI only when the unchanged request label is readable. */

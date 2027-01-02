@@ -28,6 +28,6 @@
     <string name="first_run_transfer_action">Trazer meus PCs e configurações</string>
     <string name="first_run_transfer_title">Já usa o Nightjar em outro dispositivo?</string>
     <string name="headset_alpha_title">Alfa para headsets</string>
-    <string name="headset_alpha_summary">A tela grande com sua transmissão e os controles do headset como gamepad funcionam. Jogos de RV e rastreamento de mãos ainda não estão incluídos.</string>
+    <string name="headset_alpha_summary">Feito com emuladores — espere algumas arestas. Tela grande e controles do headset como gamepad estão incluídos; jogos de RV e rastreamento de mãos ainda não.</string>
     <string name="headset_alpha_report">Enviar relatório de problema</string>
 </resources>
