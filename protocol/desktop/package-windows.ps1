@@ -173,7 +173,14 @@ Write-Host "Assistant helper ($arch) $helperBytes bytes"
 $helperLimit = if ($env:CARGO_PROFILE_RELEASE_LTO -eq 'off') { 25000000 } else { 15000000 }
 if ($helperBytes -gt $helperLimit) { throw "Assistant helper exceeds $($helperLimit / 1000000) MB" }
 foreach ($dll in Get-Imports $assistant) {
-    if (!(Test-System $dll)) { throw "Assistant helper needs a non-system library: $dll" }
+    if (Test-System $dll) { continue }
+    # Rust's ARM64 target links the helper to libunwind.dll, and Windows looks for it beside the helper.
+    if ($dll -ne 'libunwind.dll') { throw "Assistant helper needs a non-system library: $dll" }
+    $path = $search | ForEach-Object { Join-Path $_ $dll } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $path) { throw "$dll is not in $($search -join ', ')" }
+    Assert-Machine $path
+    if ($other = Get-Imports $path | Where-Object { !(Test-System $_) }) { throw "$dll needs $($other -join ', ')" }
+    Copy-Item $path $assistantDir.FullName
 }
 foreach ($path in $found.Values) { Copy-Item $path $stage }
 if ($env:RUBYLIGHT_NETWORK_SDKS -eq '1') {
@@ -191,11 +198,11 @@ if ($env:RUBYLIGHT_NETWORK_SDKS -eq '1') {
         $env:GOARCH, $env:CC = $previousArch, $previousCC
     }
 }
-# MSYS2 runtime DLLs whose licence must travel with them: the ARM64 exe imports LLVM's
+# MSYS2 runtime DLLs whose licence must travel with them: the ARM64 helper imports LLVM's
 # libunwind.dll (Rust's gnullvm target links it dynamically), under Apache-2.0 with LLVM
 # exceptions, whose exception covers only code built into a program, not the DLL itself.
 $llvmRuntime = @{ 'libunwind.dll' = 'libunwind'; 'libc++.dll' = 'libc++' }
-foreach ($dll in $llvmRuntime.Keys | Where-Object { $found.Contains($_) }) {
+foreach ($dll in $llvmRuntime.Keys | Where-Object { $found.Contains($_) -or (Test-Path (Join-Path $assistantDir.FullName $_)) }) {
     $licence = Join-Path (Split-Path $msys) "share\licenses\$($llvmRuntime[$dll])\LICENSE"
     if (-not (Test-Path $licence)) { throw "$dll ships, but its licence $licence is missing; install the MSYS2 package that owns it" }
     New-Item -ItemType Directory -Force (Join-Path $stage 'licenses-llvm') | Out-Null
@@ -264,8 +271,6 @@ if (-not $runs) {
 $unpacked = Join-Path ([IO.Path]::GetTempPath()) 'nightjar-smoke'
 if (Test-Path $unpacked) { Remove-Item -Recurse -Force $unpacked }
 Expand-Archive -Path $zip -DestinationPath $unpacked
-& (Join-Path $unpacked 'assistant/rubylight-mcp.exe') --version
-if ($LASTEXITCODE -ne 0) { throw 'The packaged assistant helper could not start' }
 if ((Get-FileHash "$unpacked\licenses-nightjar\NOTICE-DECODERS.txt").Hash -ne (Get-FileHash $decoderNotice).Hash) {
     throw 'The packaged decoder notices differ from the source.'
 }
@@ -273,6 +278,8 @@ $savedPath = $env:PATH
 $env:PATH = "$env:WINDIR\System32;$env:WINDIR"
 $env:NIGHTJAR_CONFIG_DIR = Join-Path $unpacked 'config'
 try {
+    & (Join-Path $unpacked 'assistant/rubylight-mcp.exe') --version
+    if ($LASTEXITCODE -ne 0) { throw 'The packaged assistant helper could not start' }
     if ($env:RUBYLIGHT_NETWORK_SDKS -eq '1') {
         $probe = Start-Process (Join-Path $unpacked 'nightjar.exe') -ArgumentList '--check-private-networks' -WorkingDirectory $unpacked -Wait -PassThru
         if ($probe.ExitCode -ne 0) { throw "Cannot load both private network SDKs from the $arch ZIP" }
