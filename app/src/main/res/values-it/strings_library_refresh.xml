@@ -14,6 +14,8 @@
     <string name="library_clear_search">Cancella ricerca</string>
     <string name="library_all_hidden">Tutti i giochi sono nascosti</string>
     <string name="library_no_apps">Nessuna app condivisa</string>
+    <string name="library_nobody_playing">Nessuno sta giocando in questo momento</string>
+    <string name="library_nobody_playing_hint">Quando %1$s avvia un gioco, apparirà qui e potrai unirti.</string>
     <string name="library_offline">Questo PC è offline. La libreria salvata è ancora qui. Riconnettiti per giocare.</string>
     <string name="library_hidden_notice">Gioco nascosto dalla libreria</string>
     <string name="library_undo">Annulla</string>

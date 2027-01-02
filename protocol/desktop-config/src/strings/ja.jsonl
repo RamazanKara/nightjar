@@ -4149,3 +4149,5 @@
 ["Wants to play with a controller", "コントローラーでプレイ希望"]
 ["Wants to play with keyboard and mouse", "キーボードとマウスでプレイ希望"]
 ["Wants to watch", "観戦を希望"]
+["Nobody is playing right now", "現在プレイ中の人はいません"]
+["When {} starts a game, it shows up here and you can join.", "{} がゲームを始めるとここに表示され、参加できます。"]

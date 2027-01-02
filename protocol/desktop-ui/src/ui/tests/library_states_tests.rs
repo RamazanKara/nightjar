@@ -389,9 +389,13 @@ fn a_desktop_left_running_ends_its_session_instead_of_quitting_a_game() {
     );
     let commands = click_text(&mut f, "End session");
     assert!(
-        commands
-            .iter()
-            .any(|c| matches!(c, Command::QuitApp { named: Some(1000), .. })),
+        commands.iter().any(|c| matches!(
+            c,
+            Command::QuitApp {
+                named: Some(1000),
+                ..
+            }
+        )),
         "the button ends it"
     );
 }
@@ -830,6 +834,37 @@ fn saved_games_respect_hidden_entries_and_open_only_their_own_details() {
         focused(&f, "library-check", id),
         "Refresh returns when the list is still empty"
     );
+}
+
+#[test]
+fn an_invited_friend_with_no_running_game_sees_nobody_playing_and_keeps_buttons() {
+    let mut f = app_grid(0, 0);
+    f.hosts.list[0].record.name = "Living Room PC".into();
+    let mut info = answer(true, 0);
+    // Invited friend: list + view + controller, no launch permission.
+    info.capabilities.permissions = Some(
+        nightjar_policy::http::PERMISSION_LIST
+            | nightjar_policy::http::PERMISSION_VIEW
+            | nightjar_policy::http::PERMISSION_CONTROLLER,
+    );
+    f.hosts.list[0].info = Some(info);
+    f.hosts.list[0].apps = Apps::Loaded(Arc::new(Vec::new()));
+    f.settle();
+    assert!(
+        shows(&f, "Nobody is playing right now"),
+        "expected guest empty title, drew: {:?}",
+        f.drawn
+    );
+    assert!(
+        shows(
+            &f,
+            "When Living Room PC starts a game, it shows up here and you can join."
+        ),
+        "expected guest empty line, drew: {:?}",
+        f.drawn
+    );
+    assert!(!shows(&f, "No apps shared yet"));
+    assert!(shows(&f, "Refresh") && shows(&f, "Go to PCs"));
 }
 
 #[test]

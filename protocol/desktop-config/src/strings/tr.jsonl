@@ -4149,3 +4149,5 @@
 ["Wants to play with a controller", "Oyun kumandasıyla oynamak istiyor"]
 ["Wants to play with keyboard and mouse", "Klavye ve fareyle oynamak istiyor"]
 ["Wants to watch", "İzlemek istiyor"]
+["Nobody is playing right now", "Şu anda kimse oynamıyor"]
+["When {} starts a game, it shows up here and you can join.", "{} bir oyun başlattığında burada görünür ve katılabilirsiniz."]

@@ -96,8 +96,14 @@ public final class LibraryRecovery extends ScrollView {
             scrollTo(0, 0);
         }
         label(status, offline ? R.string.console_pc_off_title : message);
-        label(hint, offline ? offlineHint
-                : message == R.string.library_no_apps ? R.string.library_empty_hint : 0);
+        if (message == R.string.library_nobody_playing) {
+            hint.setVisibility(VISIBLE);
+            String next = getContext().getString(R.string.library_nobody_playing_hint, heading);
+            if (!next.contentEquals(hint.getText())) hint.setText(next);
+        } else {
+            label(hint, offline ? offlineHint
+                    : message == R.string.library_no_apps ? R.string.library_empty_hint : 0);
+        }
         label(primary, action);
         primary.setOnClickListener(onAction);
         primary.setIconResource(action == R.string.console_empty_wake_pc ? R.drawable.ic_glass_power

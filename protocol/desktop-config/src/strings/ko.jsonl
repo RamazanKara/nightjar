@@ -4149,3 +4149,5 @@
 ["Wants to play with a controller", "컨트롤러로 플레이 요청"]
 ["Wants to play with keyboard and mouse", "키보드와 마우스로 플레이 요청"]
 ["Wants to watch", "시청 요청"]
+["Nobody is playing right now", "지금은 플레이 중인 사람이 없습니다"]
+["When {} starts a game, it shows up here and you can join.", "{}에서 게임을 시작하면 여기에 표시되어 참여할 수 있습니다."]

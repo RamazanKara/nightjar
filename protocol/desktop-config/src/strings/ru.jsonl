@@ -4149,3 +4149,5 @@
 ["Wants to play with a controller", "Хочет играть с контроллером"]
 ["Wants to play with keyboard and mouse", "Хочет играть с клавиатурой и мышью"]
 ["Wants to watch", "Хочет смотреть"]
+["Nobody is playing right now", "Сейчас никто не играет"]
+["When {} starts a game, it shows up here and you can join.", "Когда на {} запустят игру, она появится здесь, и вы сможете присоединиться."]

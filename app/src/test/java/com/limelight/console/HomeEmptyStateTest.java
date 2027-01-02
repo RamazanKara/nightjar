@@ -583,4 +583,18 @@ public class HomeEmptyStateTest {
         View openPcs = home.findViewById(R.id.console_empty_hosts);
         assertTrue("Open PCs action is visible and focusable", openPcs.getVisibility() == View.VISIBLE && openPcs.isFocusable());
     }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    public void invitedFriendWithNoRunningGameSeesNobodyPlayingAndKeepsButtons() {
+        ComputerDetails pc = nativeHost("studio", "Studio PC", true);
+        pc.permission = ComputerDetails.PERMISSION_LIST | ComputerDetails.PERMISSION_VIEW;
+        Home home = open(pc);
+        settle(home);
+        assertEquals(home.getString(R.string.library_nobody_playing), label(home, R.id.console_empty_body));
+        assertEquals(home.getString(R.string.library_nobody_playing_hint, "Studio PC"),
+                label(home, R.id.console_empty_hint));
+        assertTrue(shows(home, R.id.library_retry));
+        assertTrue(shows(home, R.id.console_empty_hosts));
+    }
 }

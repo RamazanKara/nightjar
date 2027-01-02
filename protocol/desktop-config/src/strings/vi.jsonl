@@ -4149,3 +4149,5 @@
 ["Wants to play with a controller", "Muốn chơi bằng tay cầm"]
 ["Wants to play with keyboard and mouse", "Muốn chơi bằng bàn phím và chuột"]
 ["Wants to watch", "Muốn xem"]
+["Nobody is playing right now", "Hiện không có ai đang chơi"]
+["When {} starts a game, it shows up here and you can join.", "Khi {} bắt đầu một trò chơi, trò chơi sẽ hiện ở đây và bạn có thể tham gia."]

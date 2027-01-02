@@ -14,6 +14,8 @@
     <string name="library_clear_search">Effacer la recherche</string>
     <string name="library_all_hidden">Tous les jeux sont masqués</string>
     <string name="library_no_apps">Aucune application partagée</string>
+    <string name="library_nobody_playing">Personne ne joue en ce moment</string>
+    <string name="library_nobody_playing_hint">Quand %1$s lancera un jeu, il apparaîtra ici et vous pourrez rejoindre la partie.</string>
     <string name="library_offline">Ce PC est hors ligne. Votre bibliothèque enregistrée reste disponible. Reconnectez-vous pour jouer.</string>
     <string name="library_hidden_notice">Jeu masqué de votre bibliothèque</string>
     <string name="library_undo">Annuler</string>

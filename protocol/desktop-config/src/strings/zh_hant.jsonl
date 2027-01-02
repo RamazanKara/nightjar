@@ -4149,3 +4149,5 @@
 ["Wants to play with a controller", "想使用控制器遊玩"]
 ["Wants to play with keyboard and mouse", "想使用鍵盤和滑鼠遊玩"]
 ["Wants to watch", "想觀戰"]
+["Nobody is playing right now", "目前沒有人在玩"]
+["When {} starts a game, it shows up here and you can join.", "當 {} 啟動遊戲時，它會顯示在這裡，你可以加入。"]

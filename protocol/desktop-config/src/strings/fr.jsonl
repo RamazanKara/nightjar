@@ -4149,3 +4149,5 @@
 ["Wants to play with a controller", "Veut jouer avec une manette"]
 ["Wants to play with keyboard and mouse", "Veut jouer au clavier et à la souris"]
 ["Wants to watch", "Veut regarder"]
+["Nobody is playing right now", "Personne ne joue en ce moment"]
+["When {} starts a game, it shows up here and you can join.", "Quand {} lancera un jeu, il apparaîtra ici et vous pourrez rejoindre la partie."]
