@@ -871,6 +871,7 @@ android {
         // Horizon OS / Quest / Android XR manifest overlay without affecting normal builds.
         if (openxrBuild) {
             main.java.srcDir 'src/openxr/java'
+            test.java.srcDir 'src/openxrTest/java'
             debug.manifest.srcFile 'src/openxr/AndroidManifest.xml'
             if (!storeBuild) {
                 release.manifest.srcFile 'src/openxr/AndroidManifest.xml'

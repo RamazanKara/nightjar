@@ -142,6 +142,7 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeCreate(
                 application_context: activity,
             }),
             graphics_binding_next,
+            allow_headless: false,
         };
         match OpenXrScreenSession::open(runtime, config) {
             Ok(session) => Box::into_raw(Box::new(session)) as usize as JLong,
@@ -195,6 +196,7 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeRunProbe
                 application_context: activity,
             }),
             graphics_binding_next,
+            allow_headless: false,
         };
         run_probe(runtime, config, android_api_level.max(0) as u32, 30).format_report_file()
     }))
@@ -484,6 +486,156 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeReconfig
     .unwrap_or(std::ptr::null_mut())
 }
 
+/// Creates or reuses the dedicated UI swapchain for `VirtualDisplay` + `Presentation` and returns
+/// its direct Android `Surface` (or null in GLES fallback mode).
+///
+/// # Safety
+/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeEnsureUiSurface(
+    _env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+    width: JInt,
+    height: JInt,
+) -> JObject {
+    if handle == 0 {
+        return std::ptr::null_mut();
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is an active pointer created by `nativeCreate`.
+        let session = unsafe { &mut *(handle as usize as *mut LiveSession) };
+        session
+            .ensure_ui_swapchain(width.max(1) as u32, height.max(1) as u32)
+            .unwrap_or(std::ptr::null_mut())
+    }))
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Acquires the next GLES texture ID for the UI swapchain in fallback mode (`0` otherwise).
+///
+/// # Safety
+/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeAcquireUiFallbackTexture(
+    _env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+) -> JInt {
+    if handle == 0 {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is an active pointer created by `nativeCreate`.
+        let session = unsafe { &mut *(handle as usize as *mut LiveSession) };
+        session.acquire_ui_fallback_texture().unwrap_or(0) as JInt
+    }))
+    .unwrap_or(0)
+}
+
+/// Releases the previously acquired UI GLES fallback texture before `nativeTickFrame`.
+///
+/// # Safety
+/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeReleaseUiFallbackTexture(
+    _env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+) {
+    if handle == 0 {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is an active pointer created by `nativeCreate`.
+        let session = unsafe { &mut *(handle as usize as *mut LiveSession) };
+        let _ = session.release_ui_fallback_texture();
+    }));
+}
+
+/// Updates seamless UI/stream presentation phase without a black gap:
+/// `0 = beginSwitchToUi`, `1 = beginSwitchToStream`, `2 = notifyStreamFrameReady`,
+/// `3 = notifyUiFrameReady`, `4 = showUiOverlay`, `5 = hideUiOverlay`, `6 = recenter`.
+///
+/// # Safety
+/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeTransition(
+    _env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+    op: JInt,
+) {
+    if handle == 0 {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is an active pointer created by `nativeCreate`.
+        let session = unsafe { &mut *(handle as usize as *mut LiveSession) };
+        match op {
+            0 => session.begin_switch_to_ui(),
+            1 => session.begin_switch_to_stream(),
+            2 => session.notify_stream_frame_ready(),
+            3 => session.notify_ui_frame_ready(),
+            4 => session.set_ui_overlay_visible(true),
+            5 => session.set_ui_overlay_visible(false),
+            6 => session.recenter(),
+            _ => {}
+        }
+    }));
+}
+
+/// Returns the current lifecycle code:
+/// `0=Idle, 1=Synchronized, 2=Visible(system menu), 3=Focused, 4=Stopping, 5=LossPending, 6=Exiting`.
+///
+/// # Safety
+/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeGetLifecycleCode(
+    _env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+) -> JInt {
+    if handle == 0 {
+        return 6;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is an active pointer created by `nativeCreate`.
+        let session = unsafe { &*(handle as usize as *const LiveSession) };
+        match session.lifecycle() {
+            SessionLifecycle::Idle => 0,
+            SessionLifecycle::Synchronized => 1,
+            SessionLifecycle::Visible => 2,
+            SessionLifecycle::Focused => 3,
+            SessionLifecycle::Stopping => 4,
+            SessionLifecycle::LossPending => 5,
+            SessionLifecycle::Exiting => 6,
+        }
+    }))
+    .unwrap_or(6)
+}
+
+/// Returns `1` once after waking from sleep/return when `MediaCodec` must rebind to the surface.
+///
+/// # Safety
+/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeTakeStreamRebindNeeded(
+    _env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+) -> JBoolean {
+    if handle == 0 {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is an active pointer created by `nativeCreate`.
+        let session = unsafe { &mut *(handle as usize as *mut LiveSession) };
+        u8::from(session.take_stream_rebind_needed())
+    }))
+    .unwrap_or(0)
+}
+
 /// Advances one OpenXR compositor frame. Returns `1` while active, `0` when the session exited or failed.
 ///
 /// # Safety
@@ -501,7 +653,7 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeTickFram
         // SAFETY: `handle` is an active pointer created by `nativeCreate`.
         let session = unsafe { &mut *(handle as usize as *mut LiveSession) };
         match session.tick_frame() {
-            Ok(FrameOutcome::Exited) | Err(_) => 0,
+            Ok(FrameOutcome::Exited | FrameOutcome::SessionLost) | Err(_) => 0,
             Ok(_) => 1,
         }
     }))

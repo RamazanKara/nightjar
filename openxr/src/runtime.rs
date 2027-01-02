@@ -163,7 +163,7 @@ pub trait OpenXrRuntime {
         display_time: XrTime,
         blend_mode: BlendMode,
         underlay: Option<*const XrCompositionLayerBaseHeader>,
-        layer: Option<&ScreenLayer>,
+        layers: &[&ScreenLayer],
     ) -> Result<(), OpenXrError>;
 }
 
@@ -986,19 +986,22 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
         display_time: XrTime,
         blend_mode: BlendMode,
         underlay: Option<*const XrCompositionLayerBaseHeader>,
-        layer: Option<&ScreenLayer>,
+        layers: &[&ScreenLayer],
     ) -> Result<(), OpenXrError> {
         let procs = self.procs()?;
-        let mut headers: [*const XrCompositionLayerBaseHeader; 2] = [std::ptr::null(); 2];
+        let mut headers: [*const XrCompositionLayerBaseHeader; 4] = [std::ptr::null(); 4];
         let mut count = 0usize;
         if let Some(u) = underlay {
             headers[count] = u;
             count += 1;
         }
-        if let Some(l) = layer {
-            headers[count] = l.as_base_header();
-            count += 1;
+        for l in layers {
+            if count < headers.len() {
+                headers[count] = l.as_base_header();
+                count += 1;
+            }
         }
+        debug_assert!(count as u32 <= XR_MIN_COMPOSITION_LAYERS_SUPPORTED);
         let info = XrFrameEndInfo {
             ty: XR_TYPE_FRAME_END_INFO,
             next: std::ptr::null(),
@@ -1011,7 +1014,7 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
                 headers.as_ptr()
             },
         };
-        // SAFETY: `underlay` and `layer` remain alive across xrEndFrame.
+        // SAFETY: `underlay` and `layers` remain alive across xrEndFrame.
         let res = unsafe { (procs.end_frame)(session, &info) };
         check_xr("xrEndFrame", res)
     }

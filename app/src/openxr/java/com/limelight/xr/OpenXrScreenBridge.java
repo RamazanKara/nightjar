@@ -18,6 +18,22 @@ import android.view.Surface;
  * Owns one native OpenXR screen session and its video swapchain handles.
  */
 public final class OpenXrScreenBridge implements AutoCloseable {
+    public static final int LIFECYCLE_IDLE = 0;
+    public static final int LIFECYCLE_SYNCHRONIZED = 1;
+    public static final int LIFECYCLE_VISIBLE = 2;
+    public static final int LIFECYCLE_FOCUSED = 3;
+    public static final int LIFECYCLE_STOPPING = 4;
+    public static final int LIFECYCLE_LOSS_PENDING = 5;
+    public static final int LIFECYCLE_EXITING = 6;
+
+    private static final int OP_BEGIN_SWITCH_TO_UI = 0;
+    private static final int OP_BEGIN_SWITCH_TO_STREAM = 1;
+    private static final int OP_NOTIFY_STREAM_FRAME_READY = 2;
+    private static final int OP_NOTIFY_UI_FRAME_READY = 3;
+    private static final int OP_SHOW_UI_OVERLAY = 4;
+    private static final int OP_HIDE_UI_OVERLAY = 5;
+    private static final int OP_RECENTER = 6;
+
     private static volatile boolean libraryLoaded;
 
     private long nativeHandle;
@@ -144,6 +160,69 @@ public final class OpenXrScreenBridge implements AutoCloseable {
         return handle != 0L && nativeIsStopping(handle);
     }
 
+    /** Creates or reuses the dedicated UI swapchain for {@link OpenXrVirtualDisplayHost}. */
+    public Surface ensureUiSurface(int width, int height) {
+        long handle = nativeHandle;
+        return handle == 0L ? null : nativeEnsureUiSurface(handle, width, height);
+    }
+
+    /** Acquires the next GLES texture ID for the UI swapchain in fallback mode ({@code 0} otherwise). */
+    public int acquireUiFallbackTexture() {
+        long handle = nativeHandle;
+        return handle == 0L ? 0 : nativeAcquireUiFallbackTexture(handle);
+    }
+
+    /** Releases the previously acquired UI GLES fallback texture before {@link #tickFrame()}. */
+    public void releaseUiFallbackTexture() {
+        long handle = nativeHandle;
+        if (handle != 0L) {
+            nativeReleaseUiFallbackTexture(handle);
+        }
+    }
+
+    public void beginSwitchToUi() {
+        transition(OP_BEGIN_SWITCH_TO_UI);
+    }
+
+    public void beginSwitchToStream() {
+        transition(OP_BEGIN_SWITCH_TO_STREAM);
+    }
+
+    public void notifyStreamFrameReady() {
+        transition(OP_NOTIFY_STREAM_FRAME_READY);
+    }
+
+    public void notifyUiFrameReady() {
+        transition(OP_NOTIFY_UI_FRAME_READY);
+    }
+
+    public void setUiOverlayVisible(boolean visible) {
+        transition(visible ? OP_SHOW_UI_OVERLAY : OP_HIDE_UI_OVERLAY);
+    }
+
+    public void recenter() {
+        transition(OP_RECENTER);
+    }
+
+    /** Returns one of {@code LIFECYCLE_*} describing the active OpenXR session state. */
+    public int getLifecycleCode() {
+        long handle = nativeHandle;
+        return handle == 0L ? LIFECYCLE_EXITING : nativeGetLifecycleCode(handle);
+    }
+
+    /** Returns {@code true} once after sleep/wake or return when MediaCodec must rebind. */
+    public boolean takeStreamRebindNeeded() {
+        long handle = nativeHandle;
+        return handle != 0L && nativeTakeStreamRebindNeeded(handle);
+    }
+
+    private void transition(int op) {
+        long handle = nativeHandle;
+        if (handle != 0L) {
+            nativeTransition(handle, op);
+        }
+    }
+
     /**
      * Routes one frame of left/right controller and hand-pinch input into a 14-element packed
      * array for {@link OpenXrScreenHost#dispatchRoutedInput}.
@@ -266,6 +345,18 @@ public final class OpenXrScreenBridge implements AutoCloseable {
             float aimOx, float aimOy, float aimOz,
             float aimDx, float aimDy, float aimDz,
             boolean aimValid, boolean handPinch, long nowNs);
+
+    private static native Surface nativeEnsureUiSurface(long handle, int width, int height);
+
+    private static native int nativeAcquireUiFallbackTexture(long handle);
+
+    private static native void nativeReleaseUiFallbackTexture(long handle);
+
+    private static native void nativeTransition(long handle, int op);
+
+    private static native int nativeGetLifecycleCode(long handle);
+
+    private static native boolean nativeTakeStreamRebindNeeded(long handle);
 
     private static native boolean nativeTickFrame(long handle);
 

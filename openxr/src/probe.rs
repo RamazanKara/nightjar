@@ -191,6 +191,7 @@ pub fn run_probe<R: OpenXrRuntime>(
         VideoSurfacePath::GlesSurfaceTextureFallback => {
             VideoPathRecommendation::SurfaceTextureFallbackActive
         }
+        VideoSurfacePath::HeadlessSimulated => VideoPathRecommendation::FlatWindowFallback,
     };
 
     let mut quad_frames_submitted = 0u32;
@@ -207,7 +208,7 @@ pub fn run_probe<R: OpenXrRuntime>(
             Ok(FrameOutcome::Submitted {
                 is_cylinder: false, ..
             }) => quad_frames_submitted += 1,
-            Ok(FrameOutcome::Exited) => break,
+            Ok(FrameOutcome::Exited | FrameOutcome::SessionLost) => break,
             Ok(_) => {}
             Err(err) => {
                 failure_reason = Some(err.to_string());
@@ -227,7 +228,7 @@ pub fn run_probe<R: OpenXrRuntime>(
                 Ok(FrameOutcome::Submitted {
                     is_cylinder: true, ..
                 }) => cylinder_frames_submitted += 1,
-                Ok(FrameOutcome::Exited) => break,
+                Ok(FrameOutcome::Exited | FrameOutcome::SessionLost) => break,
                 Ok(_) => {}
                 Err(err) => {
                     failure_reason = Some(err.to_string());

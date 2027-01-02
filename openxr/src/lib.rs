@@ -27,7 +27,8 @@ mod fake;
 pub use bar::{BarAction, BarOutcome, HeadsetRoute, apply_bar_action, hit_test_bar};
 pub use gles_fallback::{GlesSwapchainFallback, choose_gles_swapchain_format};
 pub use input::{
-    ControllerHand, GamepadState, HeadsetInputRouter, InputFrameResult, InputMode, PinchSource,
+    AutoInputContext, AutoInputResult, ControllerHand, GamepadState, HandPointer,
+    HeadsetInputRouter, InputFrameResult, InputMode, InputSource, InputTarget, PinchSource,
     PointerState,
 };
 pub use passthrough::{PassthroughController, PassthroughMode};
@@ -39,6 +40,6 @@ pub use screen::{
     ScreenShape, Vec3,
 };
 pub use session::{
-    AndroidInit, FrameOutcome, NegotiatedExtensions, OpenXrScreenSession, SessionConfig,
-    SessionLifecycle, VideoSurfacePath,
+    AndroidInit, FrameOutcome, NegotiatedExtensions, OpenXrScreenSession, PacingWaitPoint,
+    PresentationPhase, SessionConfig, SessionLifecycle, VideoSurfacePath,
 };

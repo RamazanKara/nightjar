@@ -25,8 +25,10 @@ pub struct SessionConfig {
     pub screen: ScreenConfig,
     pub android: Option<AndroidInit>,
     /// Optional graphics binding struct pointer chained into `XrSessionCreateInfo.next`
-    /// (e.g., `XrGraphicsBindingOpenGLESAndroidKHR` or `XrGraphicsBindingVulkanKHR`).
+    /// (e.g., `XrGraphicsBindingOpenGLESAndroidKHR` or `XrGraphicsBindingEGLMNDX`).
     pub graphics_binding_next: *const c_void,
+    /// Allows `XR_MND_headless` fallback when no graphics binding is supplied (desktop Monado tests).
+    pub allow_headless: bool,
 }
 
 impl Default for SessionConfig {
@@ -36,6 +38,7 @@ impl Default for SessionConfig {
             screen: ScreenConfig::default(),
             android: None,
             graphics_binding_next: std::ptr::null(),
+            allow_headless: false,
         }
     }
 }
@@ -47,6 +50,43 @@ pub enum VideoSurfacePath {
     DirectAndroidSurface,
     /// `SurfaceTexture` (GLES OES) blitted into a standard OpenXR GLES swapchain (Steam Frame / Lepton).
     GlesSurfaceTextureFallback,
+    /// Headless OpenXR session (`XR_MND_headless`, no swapchain textures; desktop simulator tests only).
+    HeadlessSimulated,
+}
+
+/// Explicit wait points along the headset frame pipeline (no extra copy or hidden frame queue).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PacingWaitPoint {
+    /// 1. Network packet arrival and depacketization in `nightjar-core` / `NvConnection`.
+    NetworkAndDepacketize,
+    /// 2. Hardware `MediaCodec` decode into the OpenXR swapchain surface (`DirectAndroidSurface`)
+    ///    or external OES `SurfaceTexture` (`GlesSurfaceTextureFallback`), paced by Nightjar's
+    ///    existing `MediaCodecDecoderRenderer` pacing policy.
+    MediaCodecDecode,
+    /// 3. Fallback-only single GPU OES->2D blit inside `xrWaitFrame`..`xrEndFrame` (zero CPU copy).
+    GlesFallbackBlit,
+    /// 4. OpenXR compositor `xrWaitFrame` pacing fence and optical scanout at `predictedDisplayTime`.
+    OpenXrWaitFrameAndScanout,
+}
+
+/// Presentation phase for zero-black-gap switching between real Nightjar pages (`VirtualDisplay` +
+/// `Presentation`) and the live game stream (`MediaCodec`) on the same curved virtual screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PresentationPhase {
+    /// Displaying real Nightjar UI (`VirtualDisplay` + `Presentation`) on the virtual screen.
+    UiPage,
+    /// Stream decoder is warming up on `stream_swapchain`; keep presenting the UI layer until the
+    /// first decoded video frame lands (`notify_stream_frame_ready`), preventing any black gap.
+    SwitchingToStream,
+    /// Live PC game stream presented directly on the virtual screen (default for Big Screen).
+    #[default]
+    LiveStream,
+    /// Control Center or real Nightjar sheet composited directly over the live stream without
+    /// detaching `MediaCodec` or dropping video frames.
+    StreamWithUiOverlay,
+    /// Returning from live stream to a full-screen Nightjar page; keep presenting the last stream
+    /// frame until `notify_ui_frame_ready` fires, preventing any black gap.
+    SwitchingToUi,
 }
 
 /// Extensions discovered and enabled on the active OpenXR instance.
@@ -55,6 +95,8 @@ pub struct NegotiatedExtensions {
     pub android_surface_swapchain: bool,
     pub fb_android_surface_swapchain_create: bool,
     pub opengl_es_enable: bool,
+    pub mndx_egl_enable: bool,
+    pub mnd_headless: bool,
     pub android_create_instance: bool,
     pub composition_layer_cylinder: bool,
     pub fb_passthrough: bool,
@@ -68,27 +110,51 @@ pub struct NegotiatedExtensions {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionLifecycle {
     Idle,
-    Running,
-    /// Runtime entered `STOPPING`; callers should detach/flush `MediaCodec` to avoid Quest 3
-    /// `[SurfaceUtils] disconnecting from surface` stalls on resume.
+    /// Running in background / waking; `should_render` is typically false and input is inactive.
+    Synchronized,
+    /// System menu / Horizon OS / SteamVR dashboard is on top: keep submitting frames so the
+    /// virtual screen stays visible behind the menu, but suppress app input forwarding.
+    Visible,
+    /// Interactive session: rendering and routing headset controllers/hands.
+    Focused,
+    /// Headset sleep or leaving the VR activity: `xrEndSession` called; caller detaches/flushes
+    /// `MediaCodec` cleanly while preserving screen layout and passthrough settings for resume.
     Stopping,
+    /// Runtime reported `LOSS_PENDING` / `INSTANCE_LOSS_PENDING` or `XR_ERROR_SESSION_LOST`.
+    LossPending,
+    /// Runtime requested clean exit back to the headset's 2D system panel.
     Exiting,
+}
+
+impl SessionLifecycle {
+    pub const fn is_running(self) -> bool {
+        matches!(self, Self::Synchronized | Self::Visible | Self::Focused)
+    }
+
+    /// True only when our app has interactive focus (false when a system menu is on top).
+    pub const fn accepts_input(self) -> bool {
+        matches!(self, Self::Focused)
+    }
 }
 
 /// Outcome of one [`OpenXrScreenSession::tick_frame`] step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameOutcome {
-    /// Session is not yet running (`IDLE` / `STOPPING`); no OpenXR frame was waited on.
+    /// Session is not yet running (`Idle` / `Stopping`); no OpenXR frame was waited on.
     NotRunning,
     /// Runtime reported `should_render == XR_FALSE`; ended frame with zero layers.
     SkippedRender { predicted_display_time: XrTime },
-    /// Submitted the active quad or cylinder composition layer to the compositor.
+    /// Submitted the active quad or cylinder composition layer(s) to the compositor.
     Submitted {
         predicted_display_time: XrTime,
         predicted_display_period: XrDuration,
         is_cylinder: bool,
+        phase: PresentationPhase,
+        layer_count: u8,
     },
-    /// Runtime requested exit or reported instance/session loss.
+    /// Runtime lost the session (`LOSS_PENDING` / `XR_ERROR_SESSION_LOST`); exit cleanly to 2D.
+    SessionLost,
+    /// Runtime requested exit cleanly back to the 2D system panel.
     Exited,
 }
 
@@ -98,6 +164,7 @@ enum SwapchainBacking {
         surface: *mut c_void,
     },
     GlesFallback(GlesSwapchainFallback),
+    Headless,
 }
 
 impl SwapchainBacking {
@@ -105,13 +172,14 @@ impl SwapchainBacking {
         match self {
             Self::DirectAndroid { swapchain, .. } => *swapchain,
             Self::GlesFallback(fb) => fb.swapchain(),
+            Self::Headless => XR_NULL_HANDLE,
         }
     }
 
     fn surface_ptr(&self) -> *mut c_void {
         match self {
             Self::DirectAndroid { surface, .. } => *surface,
-            Self::GlesFallback(_) => std::ptr::null_mut(),
+            Self::GlesFallback(_) | Self::Headless => std::ptr::null_mut(),
         }
     }
 
@@ -119,12 +187,21 @@ impl SwapchainBacking {
         match self {
             Self::DirectAndroid { .. } => VideoSurfacePath::DirectAndroidSurface,
             Self::GlesFallback(_) => VideoSurfacePath::GlesSurfaceTextureFallback,
+            Self::Headless => VideoSurfacePath::HeadlessSimulated,
+        }
+    }
+
+    fn destroy<R: OpenXrRuntime>(self, runtime: &mut R) {
+        match self {
+            Self::DirectAndroid { swapchain, .. } => runtime.destroy_swapchain(swapchain),
+            Self::GlesFallback(fb) => fb.destroy(runtime),
+            Self::Headless => {}
         }
     }
 }
 
-/// Owns an OpenXR instance, session, reference spaces, and either a direct Android `Surface`
-/// swapchain or a GLES `SurfaceTexture` fallback swapchain fed by `MediaCodecDecoderRenderer`.
+/// Owns an OpenXR instance, session, reference spaces, stream swapchain, optional UI swapchain
+/// (`VirtualDisplay` + `Presentation`), and lifecycle state machine.
 pub struct OpenXrScreenSession<R: OpenXrRuntime> {
     runtime: R,
     instance: XrInstance,
@@ -135,15 +212,28 @@ pub struct OpenXrScreenSession<R: OpenXrRuntime> {
     local_space: XrSpace,
     view_space: XrSpace,
     backing: Option<SwapchainBacking>,
+    ui_backing: Option<SwapchainBacking>,
+    ui_width: u32,
+    ui_height: u32,
     swapchain_width: u32,
     swapchain_height: u32,
     extensions: NegotiatedExtensions,
     screen: ScreenConfig,
+    phase: PresentationPhase,
+    stream_frame_ready: bool,
+    ui_frame_ready: bool,
     rate_guard: DisplayRateGuard,
+    desired_stream_fps: Option<f32>,
+    desired_passthrough: bool,
     passthrough: PassthroughController,
     input_router: HeadsetInputRouter,
     session_state: i32,
     session_running: bool,
+    had_stopping: bool,
+    needs_stream_rebind: bool,
+    resume_count: u32,
+    recenter_events: u32,
+    loss_pending: bool,
     exiting: bool,
 }
 
@@ -167,7 +257,12 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
 
         let android_surface_swapchain = has(XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT);
         let opengl_es_enable = has(XR_KHR_OPENGL_ES_ENABLE_EXT);
-        if !android_surface_swapchain && !opengl_es_enable {
+        let mndx_egl_enable =
+            opengl_es_enable && config.android.is_none() && has(XR_MNDX_EGL_ENABLE_EXT);
+        let mnd_headless = config.allow_headless
+            && config.graphics_binding_next.is_null()
+            && has(XR_MND_HEADLESS_EXT);
+        if !android_surface_swapchain && !opengl_es_enable && !mnd_headless {
             return Err(OpenXrError::ExtensionMissing(
                 XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT,
             ));
@@ -177,8 +272,14 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         if android_surface_swapchain {
             enabled.push(XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT);
         }
-        if opengl_es_enable {
+        if opengl_es_enable && !mnd_headless {
             enabled.push(XR_KHR_OPENGL_ES_ENABLE_EXT);
+        }
+        if mndx_egl_enable && !mnd_headless {
+            enabled.push(XR_MNDX_EGL_ENABLE_EXT);
+        }
+        if mnd_headless {
+            enabled.push(XR_MND_HEADLESS_EXT);
         }
         let fb_android_surface_swapchain_create =
             android_surface_swapchain && has(XR_FB_ANDROID_SURFACE_SWAPCHAIN_CREATE_EXT);
@@ -205,7 +306,9 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         let mut extensions = NegotiatedExtensions {
             android_surface_swapchain,
             fb_android_surface_swapchain_create,
-            opengl_es_enable,
+            opengl_es_enable: opengl_es_enable && !mnd_headless,
+            mndx_egl_enable: mndx_egl_enable && !mnd_headless,
+            mnd_headless,
             android_create_instance,
             composition_layer_cylinder,
             fb_passthrough,
@@ -244,7 +347,7 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             OpenXrError,
         > {
             let system_id = runtime.get_hmd_system(instance)?;
-            if opengl_es_enable {
+            if extensions.opengl_es_enable {
                 // Spec requires xrGetOpenGLESGraphicsRequirementsKHR before xrCreateSession.
                 runtime.get_gles_graphics_requirements(instance, system_id)?;
             }
@@ -271,7 +374,9 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
                         return Err(e);
                     }
                 };
-            let backing = if android_surface_swapchain {
+            let backing = if mnd_headless {
+                SwapchainBacking::Headless
+            } else if android_surface_swapchain {
                 match runtime.create_android_surface_swapchain(
                     session,
                     screen.video_width,
@@ -281,7 +386,7 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
                     Ok((swapchain, surface)) => {
                         SwapchainBacking::DirectAndroid { swapchain, surface }
                     }
-                    Err(_) if opengl_es_enable => {
+                    Err(_) if extensions.opengl_es_enable => {
                         match GlesSwapchainFallback::create(
                             &mut runtime,
                             session,
@@ -358,15 +463,28 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             local_space,
             view_space,
             backing: Some(backing),
+            ui_backing: None,
+            ui_width: 0,
+            ui_height: 0,
             swapchain_width: screen.video_width,
             swapchain_height: screen.video_height,
             extensions,
             screen,
+            phase: PresentationPhase::LiveStream,
+            stream_frame_ready: false,
+            ui_frame_ready: false,
             rate_guard,
+            desired_stream_fps: None,
+            desired_passthrough: false,
             passthrough,
             input_router: HeadsetInputRouter::default(),
             session_state: XR_SESSION_STATE_IDLE,
             session_running: false,
+            had_stopping: false,
+            needs_stream_rebind: false,
+            resume_count: 0,
+            recenter_events: 0,
+            loss_pending: false,
             exiting: false,
         })
     }
@@ -405,6 +523,70 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             .map_or(XR_NULL_HANDLE, SwapchainBacking::swapchain)
     }
 
+    pub fn ui_swapchain(&self) -> XrSwapchain {
+        self.ui_backing
+            .as_ref()
+            .map_or(XR_NULL_HANDLE, SwapchainBacking::swapchain)
+    }
+
+    pub fn ui_surface_ptr(&self) -> *mut c_void {
+        self.ui_backing
+            .as_ref()
+            .map_or(std::ptr::null_mut(), SwapchainBacking::surface_ptr)
+    }
+
+    /// Ensures a dedicated swapchain exists for real Nightjar UI (`VirtualDisplay` +
+    /// `Presentation`) so switching between pages, Control Center, and live streams never detaches
+    /// `MediaCodec` or causes a black gap.
+    pub fn ensure_ui_swapchain(
+        &mut self,
+        width: u32,
+        height: u32,
+    ) -> Result<*mut c_void, OpenXrError> {
+        let width = width.max(1);
+        let height = height.max(1);
+        if self.ui_backing.is_some() && self.ui_width == width && self.ui_height == height {
+            return Ok(self.ui_surface_ptr());
+        }
+        let next = self.create_swapchain_backing(width, height)?;
+        if let Some(old) = self.ui_backing.replace(next) {
+            old.destroy(&mut self.runtime);
+        }
+        self.ui_width = width;
+        self.ui_height = height;
+        self.ui_frame_ready = false;
+        Ok(self.ui_surface_ptr())
+    }
+
+    fn create_swapchain_backing(
+        &mut self,
+        width: u32,
+        height: u32,
+    ) -> Result<SwapchainBacking, OpenXrError> {
+        match self.video_surface_path() {
+            VideoSurfacePath::DirectAndroidSurface => {
+                let fb_surface_flags = self
+                    .extensions
+                    .fb_android_surface_swapchain_create
+                    .then_some(
+                        XR_ANDROID_SURFACE_SWAPCHAIN_SYNCHRONOUS_BIT_FB
+                            | XR_ANDROID_SURFACE_SWAPCHAIN_USE_TIMESTAMPS_BIT_FB,
+                    );
+                let (swapchain, surface) = self.runtime.create_android_surface_swapchain(
+                    self.session,
+                    width,
+                    height,
+                    fb_surface_flags,
+                )?;
+                Ok(SwapchainBacking::DirectAndroid { swapchain, surface })
+            }
+            VideoSurfacePath::GlesSurfaceTextureFallback => Ok(SwapchainBacking::GlesFallback(
+                GlesSwapchainFallback::create(&mut self.runtime, self.session, width, height)?,
+            )),
+            VideoSurfacePath::HeadlessSimulated => Ok(SwapchainBacking::Headless),
+        }
+    }
+
     /// Acquires the next OpenGL ES texture ID in `GlesSurfaceTextureFallback` mode.
     /// Returns `Ok(0)` in `DirectAndroidSurface` mode (no GL blit required).
     pub fn acquire_fallback_texture(&mut self) -> Result<u32, OpenXrError> {
@@ -422,23 +604,137 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         }
     }
 
+    /// Acquires the next OpenGL ES texture ID for the UI swapchain in GLES fallback mode.
+    pub fn acquire_ui_fallback_texture(&mut self) -> Result<u32, OpenXrError> {
+        match self.ui_backing.as_mut() {
+            Some(SwapchainBacking::GlesFallback(fb)) => fb.acquire_texture(&mut self.runtime),
+            _ => Ok(0),
+        }
+    }
+
+    /// Releases the previously acquired UI swapchain image before `tick_frame`.
+    pub fn release_ui_fallback_texture(&mut self) -> Result<(), OpenXrError> {
+        match self.ui_backing.as_mut() {
+            Some(SwapchainBacking::GlesFallback(fb)) => fb.release_texture(&mut self.runtime),
+            _ => Ok(()),
+        }
+    }
+
     pub fn negotiated_extensions(&self) -> NegotiatedExtensions {
         self.extensions
+    }
+
+    /// Enumerates raw OpenXR swapchain pixel formats offered by the active runtime.
+    pub fn enumerate_swapchain_formats(&self) -> Result<Vec<i64>, OpenXrError> {
+        self.runtime.enumerate_swapchain_formats(self.session)
     }
 
     pub fn screen(&self) -> ScreenConfig {
         self.screen
     }
 
+    pub fn presentation_phase(&self) -> PresentationPhase {
+        self.phase
+    }
+
+    /// Starts showing a real Nightjar UI page (`VirtualDisplay` + `Presentation`). If currently
+    /// streaming, keeps presenting the last stream frame until [`Self::notify_ui_frame_ready`]
+    /// arrives so there is never a black gap.
+    pub fn begin_switch_to_ui(&mut self) {
+        self.ui_frame_ready = false;
+        self.phase = match self.phase {
+            PresentationPhase::LiveStream | PresentationPhase::StreamWithUiOverlay => {
+                PresentationPhase::SwitchingToUi
+            }
+            _ => PresentationPhase::UiPage,
+        };
+    }
+
+    /// Starts switching from a Nightjar UI page to a live game stream. Keeps presenting the UI
+    /// page until [`Self::notify_stream_frame_ready`] fires so there is never a black gap.
+    pub fn begin_switch_to_stream(&mut self) {
+        self.stream_frame_ready = false;
+        self.phase = if self.ui_backing.is_some()
+            && matches!(
+                self.phase,
+                PresentationPhase::UiPage | PresentationPhase::SwitchingToUi
+            ) {
+            PresentationPhase::SwitchingToStream
+        } else {
+            PresentationPhase::LiveStream
+        };
+    }
+
+    /// Marks that `MediaCodecDecoderRenderer` has rendered its first decoded video frame into
+    /// the stream swapchain; atomically completes `SwitchingToStream -> LiveStream`.
+    pub fn notify_stream_frame_ready(&mut self) {
+        self.stream_frame_ready = true;
+        if self.phase == PresentationPhase::SwitchingToStream {
+            self.phase = PresentationPhase::LiveStream;
+        }
+    }
+
+    /// Marks that `OpenXrVirtualDisplayHost` has drawn a Nightjar UI frame into `ui_backing`;
+    /// atomically completes `SwitchingToUi -> UiPage`.
+    pub fn notify_ui_frame_ready(&mut self) {
+        self.ui_frame_ready = true;
+        if self.phase == PresentationPhase::SwitchingToUi {
+            self.phase = PresentationPhase::UiPage;
+        }
+    }
+
+    /// Shows or hides Control Center / real Nightjar overlay directly on top of the live stream
+    /// without detaching `MediaCodec` or causing a black gap.
+    pub fn set_ui_overlay_visible(&mut self, visible: bool) {
+        if visible {
+            if matches!(
+                self.phase,
+                PresentationPhase::LiveStream | PresentationPhase::SwitchingToStream
+            ) {
+                self.phase = PresentationPhase::StreamWithUiOverlay;
+            }
+        } else if self.phase == PresentationPhase::StreamWithUiOverlay {
+            self.phase = PresentationPhase::LiveStream;
+        }
+    }
+
+    /// Recenters the virtual screen straight ahead (resets yaw, pitch, and vertical offset).
+    pub fn recenter(&mut self) {
+        self.screen.yaw_radians = 0.0;
+        self.screen.pitch_radians = 0.0;
+        self.screen.vertical_offset_meters = 0.0;
+        self.recenter_events = self.recenter_events.saturating_add(1);
+    }
+
+    pub fn recenter_count(&self) -> u32 {
+        self.recenter_events
+    }
+
+    pub fn resume_count(&self) -> u32 {
+        self.resume_count
+    }
+
+    /// Returns true once after waking from sleep / returning from `STOPPING` so the caller knows
+    /// to re-bind `MediaCodecDecoderRenderer.setRenderTarget` onto the active swapchain surface.
+    pub fn take_stream_rebind_needed(&mut self) -> bool {
+        std::mem::take(&mut self.needs_stream_rebind)
+    }
+
     pub fn lifecycle(&self) -> SessionLifecycle {
-        if self.exiting {
+        if self.loss_pending {
+            SessionLifecycle::LossPending
+        } else if self.exiting {
             SessionLifecycle::Exiting
         } else if self.session_state == XR_SESSION_STATE_STOPPING {
             SessionLifecycle::Stopping
-        } else if self.session_running {
-            SessionLifecycle::Running
-        } else {
+        } else if !self.session_running {
             SessionLifecycle::Idle
+        } else {
+            match self.session_state {
+                XR_SESSION_STATE_VISIBLE => SessionLifecycle::Visible,
+                XR_SESSION_STATE_FOCUSED => SessionLifecycle::Focused,
+                _ => SessionLifecycle::Synchronized,
+            }
         }
     }
 
@@ -449,6 +745,8 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         stream_fps: f32,
         passthrough_active: bool,
     ) -> Result<Option<f32>, OpenXrError> {
+        self.desired_stream_fps = Some(stream_fps);
+        self.desired_passthrough = passthrough_active;
         self.rate_guard.apply_for_stream(
             &mut self.runtime,
             self.session,
@@ -464,6 +762,7 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
     /// Toggles room passthrough (`XR_FB_passthrough` underlay on Quest 3, `ALPHA_BLEND` on
     /// Steam Frame / Android XR).
     pub fn set_passthrough_enabled(&mut self, want: bool) -> Result<bool, OpenXrError> {
+        self.desired_passthrough = want;
         let on = self
             .passthrough
             .set_enabled(&mut self.runtime, self.session, want)?;
@@ -526,34 +825,9 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         if width == self.swapchain_width && height == self.swapchain_height {
             return Ok(self.surface_ptr());
         }
-        let next_backing = match self.video_surface_path() {
-            VideoSurfacePath::DirectAndroidSurface => {
-                let fb_surface_flags = self
-                    .extensions
-                    .fb_android_surface_swapchain_create
-                    .then_some(
-                        XR_ANDROID_SURFACE_SWAPCHAIN_SYNCHRONOUS_BIT_FB
-                            | XR_ANDROID_SURFACE_SWAPCHAIN_USE_TIMESTAMPS_BIT_FB,
-                    );
-                let (swapchain, surface) = self.runtime.create_android_surface_swapchain(
-                    self.session,
-                    width,
-                    height,
-                    fb_surface_flags,
-                )?;
-                SwapchainBacking::DirectAndroid { swapchain, surface }
-            }
-            VideoSurfacePath::GlesSurfaceTextureFallback => SwapchainBacking::GlesFallback(
-                GlesSwapchainFallback::create(&mut self.runtime, self.session, width, height)?,
-            ),
-        };
+        let next_backing = self.create_swapchain_backing(width, height)?;
         if let Some(old) = self.backing.replace(next_backing) {
-            match old {
-                SwapchainBacking::DirectAndroid { swapchain, .. } => {
-                    self.runtime.destroy_swapchain(swapchain);
-                }
-                SwapchainBacking::GlesFallback(fb) => fb.destroy(&mut self.runtime),
-            }
+            old.destroy(&mut self.runtime);
         }
         self.swapchain_width = width;
         self.swapchain_height = height;
@@ -567,7 +841,19 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         while let Some(event) = self.runtime.poll_event(self.instance)? {
             match event.ty {
                 XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING => {
+                    self.loss_pending = true;
                     self.exiting = true;
+                }
+                XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING => {
+                    // SAFETY: OpenXR guarantees XrEventDataReferenceSpaceChangePending fits in
+                    // XrEventDataBuffer when event.ty matches.
+                    let recenter = unsafe {
+                        *(&event as *const XrEventDataBuffer)
+                            .cast::<XrEventDataReferenceSpaceChangePending>()
+                    };
+                    if recenter.session == self.session {
+                        self.recenter();
+                    }
                 }
                 XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED => {
                     // SAFETY: OpenXR guarantees XrEventDataSessionStateChanged fits in
@@ -593,6 +879,21 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
                 if !self.session_running {
                     self.runtime.begin_session(self.session)?;
                     self.session_running = true;
+                    if self.had_stopping {
+                        self.had_stopping = false;
+                        self.resume_count = self.resume_count.saturating_add(1);
+                        self.needs_stream_rebind = true;
+                        // Re-apply remembered passthrough & refresh rate on wake/return.
+                        let _ = self.set_passthrough_enabled(self.desired_passthrough);
+                        if let Some(fps) = self.desired_stream_fps {
+                            let _ = self.rate_guard.apply_for_stream(
+                                &mut self.runtime,
+                                self.session,
+                                fps,
+                                self.desired_passthrough,
+                            );
+                        }
+                    }
                 }
             }
             XR_SESSION_STATE_STOPPING => {
@@ -600,8 +901,15 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
                     self.runtime.end_session(self.session)?;
                     self.session_running = false;
                 }
+                self.had_stopping = true;
+                self.needs_stream_rebind = true;
             }
-            XR_SESSION_STATE_EXITING | XR_SESSION_STATE_LOSS_PENDING => {
+            XR_SESSION_STATE_LOSS_PENDING => {
+                self.session_running = false;
+                self.loss_pending = true;
+                self.exiting = true;
+            }
+            XR_SESSION_STATE_EXITING => {
                 self.session_running = false;
                 self.exiting = true;
             }
@@ -611,27 +919,63 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
     }
 
     /// Runs one compositor tick: polls events, waits/begins the OpenXR frame, and submits the
-    /// MediaCodec-backed quad or cylinder layer to `xrEndFrame`.
+    /// active quad or cylinder composition layer(s) to `xrEndFrame`.
     pub fn tick_frame(&mut self) -> Result<FrameOutcome, OpenXrError> {
         match self.poll_events()? {
+            SessionLifecycle::LossPending => return Ok(FrameOutcome::SessionLost),
             SessionLifecycle::Exiting => return Ok(FrameOutcome::Exited),
             SessionLifecycle::Idle | SessionLifecycle::Stopping => {
                 return Ok(FrameOutcome::NotRunning);
             }
-            SessionLifecycle::Running => {}
+            SessionLifecycle::Synchronized
+            | SessionLifecycle::Visible
+            | SessionLifecycle::Focused => {}
         }
 
-        let frame_state = self.runtime.wait_frame(self.session)?;
-        self.runtime.begin_frame(self.session)?;
+        let frame_state = match self.runtime.wait_frame(self.session) {
+            Ok(s) => s,
+            Err(OpenXrError::XrCallFailed(_, XR_ERROR_SESSION_LOST | XR_ERROR_INSTANCE_LOST)) => {
+                self.loss_pending = true;
+                self.exiting = true;
+                self.session_running = false;
+                return Ok(FrameOutcome::SessionLost);
+            }
+            Err(e) => return Err(e),
+        };
+        if let Err(err) = self.runtime.begin_frame(self.session) {
+            if matches!(
+                err,
+                OpenXrError::XrCallFailed(_, XR_ERROR_SESSION_LOST | XR_ERROR_INSTANCE_LOST)
+            ) {
+                self.loss_pending = true;
+                self.exiting = true;
+                self.session_running = false;
+                return Ok(FrameOutcome::SessionLost);
+            }
+            return Err(err);
+        }
 
-        if frame_state.should_render == XR_FALSE {
-            self.runtime.end_frame(
+        if frame_state.should_render == XR_FALSE
+            || self.video_surface_path() == VideoSurfacePath::HeadlessSimulated
+        {
+            if let Err(err) = self.runtime.end_frame(
                 self.session,
                 frame_state.predicted_display_time,
                 self.screen.blend_mode,
                 None,
-                None,
-            )?;
+                &[],
+            ) {
+                if matches!(
+                    err,
+                    OpenXrError::XrCallFailed(_, XR_ERROR_SESSION_LOST | XR_ERROR_INSTANCE_LOST)
+                ) {
+                    self.loss_pending = true;
+                    self.exiting = true;
+                    self.session_running = false;
+                    return Ok(FrameOutcome::SessionLost);
+                }
+                return Err(err);
+            }
             return Ok(FrameOutcome::SkippedRender {
                 predicted_display_time: frame_state.predicted_display_time,
             });
@@ -641,26 +985,87 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             LockMode::RoomLocal => self.local_space,
             LockMode::HeadFollow => self.view_space,
         };
-        let layer = self.screen.build_layer(
-            space,
-            self.swapchain(),
-            self.extensions.composition_layer_cylinder,
-        );
-        let is_cylinder = matches!(layer, ScreenLayer::Cylinder(_));
-        let underlay = self.passthrough.underlay_header();
+        let ui_sc = self.ui_swapchain();
+        let stream_sc = self.swapchain();
+        let cyl = self.extensions.composition_layer_cylinder;
 
-        self.runtime.end_frame(
+        let ui_screen = if self.ui_width > 0 && self.ui_height > 0 {
+            ScreenConfig {
+                video_width: self.ui_width,
+                video_height: self.ui_height,
+                ..self.screen
+            }
+        } else {
+            self.screen
+        };
+
+        let (primary_layer, overlay_layer) = match self.phase {
+            PresentationPhase::UiPage | PresentationPhase::SwitchingToStream => {
+                let sc = if ui_sc != XR_NULL_HANDLE {
+                    ui_sc
+                } else {
+                    stream_sc
+                };
+                let cfg = if ui_sc != XR_NULL_HANDLE {
+                    ui_screen
+                } else {
+                    self.screen
+                };
+                (cfg.build_layer(space, sc, cyl), None)
+            }
+            PresentationPhase::LiveStream | PresentationPhase::SwitchingToUi => {
+                (self.screen.build_layer(space, stream_sc, cyl), None)
+            }
+            PresentationPhase::StreamWithUiOverlay => {
+                let base = self.screen.build_layer(space, stream_sc, cyl);
+                let overlay = if ui_sc != XR_NULL_HANDLE {
+                    // Place Control Center overlay 2 cm closer to prevent Z-fighting.
+                    let overlay_cfg = ScreenConfig {
+                        distance_meters: (ui_screen.distance_meters - 0.02).max(0.8),
+                        ..ui_screen
+                    };
+                    Some(overlay_cfg.build_layer(space, ui_sc, cyl))
+                } else {
+                    None
+                };
+                (base, overlay)
+            }
+        };
+
+        let is_cylinder = matches!(primary_layer, ScreenLayer::Cylinder(_));
+        let underlay = self.passthrough.underlay_header();
+        let mut submit_layers: Vec<&ScreenLayer> = Vec::with_capacity(2);
+        submit_layers.push(&primary_layer);
+        if let Some(ref ov) = overlay_layer {
+            submit_layers.push(ov);
+        }
+        let layer_count = submit_layers.len() as u8;
+
+        if let Err(err) = self.runtime.end_frame(
             self.session,
             frame_state.predicted_display_time,
             self.screen.blend_mode,
             underlay,
-            Some(&layer),
-        )?;
+            &submit_layers,
+        ) {
+            if matches!(
+                err,
+                OpenXrError::XrCallFailed(_, XR_ERROR_SESSION_LOST | XR_ERROR_INSTANCE_LOST)
+            ) {
+                self.loss_pending = true;
+                self.exiting = true;
+                self.session_running = false;
+                return Ok(FrameOutcome::SessionLost);
+            }
+            return Err(err);
+        }
 
         Ok(FrameOutcome::Submitted {
             predicted_display_time: frame_state.predicted_display_time,
             predicted_display_period: frame_state.predicted_display_period,
             is_cylinder,
+            phase: self.phase,
+            layer_count,
         })
     }
 
@@ -678,13 +1083,11 @@ impl<R: OpenXrRuntime> Drop for OpenXrScreenSession<R> {
             let _ = self.runtime.end_session(self.session);
             self.session_running = false;
         }
+        if let Some(ui) = self.ui_backing.take() {
+            ui.destroy(&mut self.runtime);
+        }
         if let Some(backing) = self.backing.take() {
-            match backing {
-                SwapchainBacking::DirectAndroid { swapchain, .. } => {
-                    self.runtime.destroy_swapchain(swapchain);
-                }
-                SwapchainBacking::GlesFallback(fb) => fb.destroy(&mut self.runtime),
-            }
+            backing.destroy(&mut self.runtime);
         }
         self.runtime.destroy_space(self.view_space);
         self.runtime.destroy_space(self.local_space);
@@ -874,5 +1277,210 @@ mod tests {
             err,
             OpenXrError::ExtensionMissing(XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT)
         );
+    }
+
+    #[test]
+    fn seamless_page_to_stream_and_control_center_overlay_has_no_black_gap() {
+        let mut fake = FakeOpenXrRuntime::quest3_like();
+        let leaks = fake.leak_tracker();
+        fake.push_session_state(XR_SESSION_STATE_READY);
+        fake.push_session_state(XR_SESSION_STATE_FOCUSED);
+
+        let mut session =
+            OpenXrScreenSession::open(fake, SessionConfig::default()).expect("open session");
+        let ui_surface = session
+            .ensure_ui_swapchain(1920, 1080)
+            .expect("create ui swapchain");
+        assert!(!ui_surface.is_null());
+        let stream_sc = session.swapchain();
+        let ui_sc = session.ui_swapchain();
+        assert_ne!(stream_sc, ui_sc);
+
+        // Start on real Nightjar UI page.
+        session.begin_switch_to_ui();
+        session.notify_ui_frame_ready();
+        let f1 = session.tick_frame().expect("ui frame");
+        assert!(matches!(
+            f1,
+            FrameOutcome::Submitted {
+                phase: PresentationPhase::UiPage,
+                layer_count: 1,
+                ..
+            }
+        ));
+
+        // Start switching to stream: keeps submitting UI swapchain until first decoded frame lands.
+        session.begin_switch_to_stream();
+        let f2 = session.tick_frame().expect("switching frame");
+        assert!(matches!(
+            f2,
+            FrameOutcome::Submitted {
+                phase: PresentationPhase::SwitchingToStream,
+                layer_count: 1,
+                ..
+            }
+        ));
+
+        // First decoded video frame arrives -> atomically flips to stream swapchain (no black gap).
+        session.notify_stream_frame_ready();
+        let f3 = session.tick_frame().expect("live stream frame");
+        assert!(matches!(
+            f3,
+            FrameOutcome::Submitted {
+                phase: PresentationPhase::LiveStream,
+                layer_count: 1,
+                ..
+            }
+        ));
+
+        // Open Control Center overlay on top of live stream: submits 2 layers (stream + UI).
+        session.set_ui_overlay_visible(true);
+        let f4 = session.tick_frame().expect("overlay frame");
+        assert!(matches!(
+            f4,
+            FrameOutcome::Submitted {
+                phase: PresentationPhase::StreamWithUiOverlay,
+                layer_count: 2,
+                ..
+            }
+        ));
+
+        // Close overlay -> back to single stream layer immediately.
+        session.set_ui_overlay_visible(false);
+        let f5 = session.tick_frame().expect("back to stream");
+        assert!(matches!(
+            f5,
+            FrameOutcome::Submitted {
+                phase: PresentationPhase::LiveStream,
+                layer_count: 1,
+                ..
+            }
+        ));
+
+        // Switch back to full UI page: keeps showing stream until UI draws a frame.
+        session.begin_switch_to_ui();
+        let f6 = session.tick_frame().expect("switching to ui");
+        assert!(matches!(
+            f6,
+            FrameOutcome::Submitted {
+                phase: PresentationPhase::SwitchingToUi,
+                layer_count: 1,
+                ..
+            }
+        ));
+        session.notify_ui_frame_ready();
+        let f7 = session.tick_frame().expect("ui page again");
+        assert!(matches!(
+            f7,
+            FrameOutcome::Submitted {
+                phase: PresentationPhase::UiPage,
+                layer_count: 1,
+                ..
+            }
+        ));
+
+        let frames = &session.runtime_mut().submitted_frames;
+        let layer_sc = |l: &Option<ScreenLayer>| match l {
+            Some(ScreenLayer::Cylinder(c)) => c.sub_image.swapchain,
+            Some(ScreenLayer::Quad(q)) => q.sub_image.swapchain,
+            None => 0,
+        };
+        assert_eq!(layer_sc(&frames[0].layer), ui_sc);
+        assert_eq!(layer_sc(&frames[1].layer), ui_sc); // still UI while stream warms up
+        assert_eq!(layer_sc(&frames[2].layer), stream_sc);
+        assert_eq!(layer_sc(&frames[3].layer), stream_sc);
+        assert_eq!(layer_sc(&frames[3].overlay_layer), ui_sc);
+        assert_eq!(layer_sc(&frames[4].layer), stream_sc);
+        assert_eq!(layer_sc(&frames[5].layer), stream_sc); // still stream while UI warms up
+        assert_eq!(layer_sc(&frames[6].layer), ui_sc);
+
+        drop(session);
+        assert_eq!(leaks.live_objects(), 0);
+    }
+
+    #[test]
+    fn sleep_wake_system_menu_recenter_and_session_lost_behave_cleanly() {
+        let mut fake = FakeOpenXrRuntime::quest3_like();
+        let leaks = fake.leak_tracker();
+        let rate_log = fake.rate_log();
+        fake.push_session_state(XR_SESSION_STATE_READY);
+        fake.push_session_state(XR_SESSION_STATE_FOCUSED);
+
+        let mut session =
+            OpenXrScreenSession::open(fake, SessionConfig::default()).expect("open session");
+        session.set_passthrough_enabled(true).expect("pt");
+        session
+            .request_stream_refresh_rate(90.0, true)
+            .expect("90Hz");
+        let mut shifted = session.screen();
+        shifted.yaw_radians = 0.4;
+        shifted.vertical_offset_meters = 0.25;
+        session.set_screen(shifted);
+
+        // Focused frame renders and accepts input.
+        assert!(matches!(
+            session.tick_frame().expect("focused"),
+            FrameOutcome::Submitted { .. }
+        ));
+        assert_eq!(session.lifecycle(), SessionLifecycle::Focused);
+        assert!(session.lifecycle().accepts_input());
+
+        // System menu opens on top (VISIBLE): still renders frames, suppresses input.
+        session
+            .runtime_mut()
+            .push_session_state(XR_SESSION_STATE_VISIBLE);
+        assert!(matches!(
+            session.tick_frame().expect("visible"),
+            FrameOutcome::Submitted { .. }
+        ));
+        assert_eq!(session.lifecycle(), SessionLifecycle::Visible);
+        assert!(!session.lifecycle().accepts_input());
+
+        // System recenter event resets screen yaw and vertical offset.
+        session
+            .runtime_mut()
+            .push_reference_space_change(XR_REFERENCE_SPACE_TYPE_LOCAL);
+        session.poll_events().expect("poll recenter");
+        assert_eq!(session.recenter_count(), 1);
+        assert_eq!(session.screen().yaw_radians, 0.0);
+        assert_eq!(session.screen().vertical_offset_meters, 0.0);
+
+        // Headset sleep / leave app (STOPPING -> IDLE) stops session cleanly.
+        session
+            .runtime_mut()
+            .push_session_state(XR_SESSION_STATE_STOPPING);
+        assert_eq!(
+            session.tick_frame().expect("stopping"),
+            FrameOutcome::NotRunning
+        );
+        assert_eq!(session.lifecycle(), SessionLifecycle::Stopping);
+
+        // Wake / return (READY -> FOCUSED) resumes, flags stream rebind, re-applies 90 Hz.
+        session
+            .runtime_mut()
+            .push_session_state(XR_SESSION_STATE_READY);
+        session
+            .runtime_mut()
+            .push_session_state(XR_SESSION_STATE_FOCUSED);
+        assert!(matches!(
+            session.tick_frame().expect("resumed"),
+            FrameOutcome::Submitted { .. }
+        ));
+        assert_eq!(session.resume_count(), 1);
+        assert!(session.take_stream_rebind_needed());
+        assert!(!session.take_stream_rebind_needed());
+
+        // Lost session from runtime exits gracefully without panicking or leaking.
+        session.runtime_mut().fail_next_wait_with_session_lost = true;
+        assert_eq!(
+            session.tick_frame().expect("lost"),
+            FrameOutcome::SessionLost
+        );
+        assert_eq!(session.lifecycle(), SessionLifecycle::LossPending);
+
+        drop(session);
+        assert_eq!(leaks.live_objects(), 0);
+        // Original 72 Hz rate is restored at the end.
+        assert_eq!(rate_log.lock().expect("lock").last().copied(), Some(72.0));
     }
 }

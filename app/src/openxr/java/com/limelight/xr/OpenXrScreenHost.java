@@ -21,10 +21,16 @@ import com.limelight.nvstream.input.MouseButtonPacket;
  * Coordinates the OpenXR frame loop thread alongside an active Nightjar stream.
  */
 public final class OpenXrScreenHost implements AutoCloseable {
-    /** Called when the headset session enters STOPPING or EXITING so MediaCodec can detach safely. */
+    /** Lifecycle notifications delivered from the OpenXR frame loop to the hosting Activity. */
     public interface LifecycleListener {
         void onXrSessionStopping();
         void onXrSessionExited();
+
+        /** Optional full lifecycle state update ({@code OpenXrScreenBridge.LIFECYCLE_*}). */
+        default void onXrLifecycleChanged(int lifecycleCode) {}
+
+        /** Called after sleep/wake or returning to VR when MediaCodec must rebind to the surface. */
+        default void onXrStreamRebindNeeded(Surface streamSurface) {}
     }
 
     private final Activity activity;
@@ -34,12 +40,15 @@ public final class OpenXrScreenHost implements AutoCloseable {
     private final LifecycleListener listener;
 
     private GlSurfaceTextureFallback glFallback;
+    private GlSurfaceTextureFallback uiGlFallback;
     private OpenXrScreenBridge bridge;
     private Thread renderThread;
     private volatile boolean running;
     private volatile Surface activeVideoSurface;
+    private volatile Surface activeUiSurface;
     private volatile int videoWidth;
     private volatile int videoHeight;
+    private volatile int lastLifecycleCode = OpenXrScreenBridge.LIFECYCLE_IDLE;
 
     private boolean prevLeftDown;
     private boolean prevRightDown;
@@ -118,6 +127,17 @@ public final class OpenXrScreenHost implements AutoCloseable {
                 if (decoderRenderer != null) {
                     decoderRenderer.setRenderTarget(targetSurface, initialWidth, initialHeight);
                 }
+
+                // Provision the dedicated UI swapchain for zero-black-gap VirtualDisplay hosting.
+                Surface uiDirect = bridge.ensureUiSurface(initialWidth, initialHeight);
+                if (bridge.isGlesFallback()) {
+                    uiGlFallback = new GlSurfaceTextureFallback();
+                    if (uiGlFallback.initSurfaceTexture(initialWidth, initialHeight)) {
+                        activeUiSurface = uiGlFallback.getInputSurface();
+                    }
+                } else {
+                    activeUiSurface = uiDirect;
+                }
                 signalReady(readyLock, readyDone, readyOk, true);
 
                 runFrameLoop();
@@ -163,6 +183,53 @@ public final class OpenXrScreenHost implements AutoCloseable {
     /** Returns the active {@link Surface} bound to {@code MediaCodecDecoderRenderer}. */
     public Surface getVideoSurface() {
         return activeVideoSurface;
+    }
+
+    /** Returns the dedicated OpenXR {@link Surface} for {@link OpenXrVirtualDisplayHost}. */
+    public Surface getUiSurface() {
+        return activeUiSurface;
+    }
+
+    public void beginSwitchToUi() {
+        if (bridge != null) {
+            bridge.beginSwitchToUi();
+        }
+    }
+
+    public void beginSwitchToStream() {
+        if (bridge != null) {
+            bridge.beginSwitchToStream();
+        }
+    }
+
+    public void notifyStreamFrameReady() {
+        if (bridge != null) {
+            bridge.notifyStreamFrameReady();
+        }
+    }
+
+    public void notifyUiFrameReady() {
+        if (bridge != null) {
+            bridge.notifyUiFrameReady();
+        }
+    }
+
+    public void setUiOverlayVisible(boolean visible) {
+        if (bridge != null) {
+            bridge.setUiOverlayVisible(visible);
+        }
+    }
+
+    public void recenter() {
+        if (bridge != null) {
+            bridge.recenter();
+        }
+    }
+
+    public void releaseHeldInputs(NvConnection conn) {
+        if (conn != null) {
+            releaseHeldPointerButtons(conn);
+        }
     }
 
     /**
@@ -230,6 +297,11 @@ public final class OpenXrScreenHost implements AutoCloseable {
             }
         }
         activeVideoSurface = null;
+        activeUiSurface = null;
+        if (uiGlFallback != null) {
+            uiGlFallback.cleanupSurface();
+            uiGlFallback = null;
+        }
         if (glFallback != null) {
             glFallback.cleanupSurface();
             glFallback = null;
@@ -239,15 +311,34 @@ public final class OpenXrScreenHost implements AutoCloseable {
     private void runFrameLoop() {
         boolean notifiedStopping = false;
         while (running && bridge != null) {
-            if (bridge.isGlesFallback() && glFallback != null) {
-                int texId = bridge.acquireFallbackTexture();
-                if (texId != 0) {
-                    glFallback.blitLatestToTexture(texId, videoWidth, videoHeight);
-                    bridge.releaseFallbackTexture();
+            if (bridge.isGlesFallback()) {
+                if (glFallback != null) {
+                    int texId = bridge.acquireFallbackTexture();
+                    if (texId != 0) {
+                        glFallback.blitLatestToTexture(texId, videoWidth, videoHeight);
+                        bridge.releaseFallbackTexture();
+                    }
+                }
+                if (uiGlFallback != null) {
+                    int uiTexId = bridge.acquireUiFallbackTexture();
+                    if (uiTexId != 0) {
+                        uiGlFallback.blitLatestToTexture(uiTexId, videoWidth, videoHeight);
+                        bridge.releaseUiFallbackTexture();
+                    }
                 }
             }
             if (!bridge.tickFrame()) {
                 break;
+            }
+            int code = bridge.getLifecycleCode();
+            if (code != lastLifecycleCode) {
+                lastLifecycleCode = code;
+                if (listener != null) {
+                    listener.onXrLifecycleChanged(code);
+                }
+            }
+            if (bridge.takeStreamRebindNeeded() && listener != null) {
+                listener.onXrStreamRebindNeeded(activeVideoSurface);
             }
             if (bridge.isStopping() && !notifiedStopping) {
                 notifiedStopping = true;

@@ -64,8 +64,10 @@ pub const XR_ERROR_RUNTIME_FAILURE: XrResult = -2;
 pub const XR_ERROR_FUNCTION_UNSUPPORTED: XrResult = -7;
 pub const XR_ERROR_EXTENSION_NOT_PRESENT: XrResult = -9;
 pub const XR_ERROR_LIMIT_REACHED: XrResult = -10;
+pub const XR_ERROR_INSTANCE_LOST: XrResult = -13;
 pub const XR_ERROR_SESSION_RUNNING: XrResult = -14;
 pub const XR_ERROR_SESSION_NOT_RUNNING: XrResult = -16;
+pub const XR_ERROR_SESSION_LOST: XrResult = -17;
 pub const XR_ERROR_FORM_FACTOR_UNAVAILABLE: XrResult = -35;
 pub const XR_ERROR_CALL_ORDER_INVALID: XrResult = -37;
 
@@ -88,6 +90,7 @@ pub const XR_TYPE_INSTANCE_PROPERTIES: XrStructureType = 32;
 pub const XR_TYPE_FRAME_WAIT_INFO: XrStructureType = 33;
 pub const XR_TYPE_COMPOSITION_LAYER_QUAD: XrStructureType = 36;
 pub const XR_TYPE_REFERENCE_SPACE_CREATE_INFO: XrStructureType = 37;
+pub const XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING: XrStructureType = 40;
 pub const XR_TYPE_FRAME_STATE: XrStructureType = 44;
 pub const XR_TYPE_FRAME_BEGIN_INFO: XrStructureType = 46;
 pub const XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO: XrStructureType = 55;
@@ -98,6 +101,7 @@ pub const XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR: XrStructureType = 1_000_017_00
 pub const XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR: XrStructureType = 1_000_024_001;
 pub const XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR: XrStructureType = 1_000_024_002;
 pub const XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR: XrStructureType = 1_000_024_003;
+pub const XR_TYPE_GRAPHICS_BINDING_EGL_MNDX: XrStructureType = 1_000_048_004;
 pub const XR_TYPE_ANDROID_SURFACE_SWAPCHAIN_CREATE_INFO_FB: XrStructureType = 1_000_070_000;
 pub const XR_TYPE_LOADER_INIT_INFO_ANDROID_KHR: XrStructureType = 1_000_089_000;
 pub const XR_TYPE_PASSTHROUGH_CREATE_INFO_FB: XrStructureType = 1_000_118_001;
@@ -152,6 +156,8 @@ pub const XR_FB_PASSTHROUGH_EXT: &str = "XR_FB_passthrough";
 pub const XR_FB_DISPLAY_REFRESH_RATE_EXT: &str = "XR_FB_display_refresh_rate";
 pub const XR_EXT_HAND_TRACKING_EXT: &str = "XR_EXT_hand_tracking";
 pub const XR_FB_HAND_TRACKING_AIM_EXT: &str = "XR_FB_hand_tracking_aim";
+pub const XR_MND_HEADLESS_EXT: &str = "XR_MND_headless";
+pub const XR_MNDX_EGL_ENABLE_EXT: &str = "XR_MNDX_egl_enable";
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -331,6 +337,17 @@ pub struct XrGraphicsRequirementsOpenGLESKHR {
 pub struct XrGraphicsBindingOpenGLESAndroidKHR {
     pub ty: XrStructureType,
     pub next: *const c_void,
+    pub display: *mut c_void,
+    pub config: *mut c_void,
+    pub context: *mut c_void,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrGraphicsBindingEGLMNDX {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+    pub get_proc_address: *const c_void,
     pub display: *mut c_void,
     pub config: *mut c_void,
     pub context: *mut c_void,
@@ -565,6 +582,18 @@ pub struct XrEventDataSessionStateChanged {
     pub session: XrSession,
     pub state: i32,
     pub time: XrTime,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrEventDataReferenceSpaceChangePending {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+    pub session: XrSession,
+    pub reference_space_type: i32,
+    pub change_time: XrTime,
+    pub pose_valid: XrBool32,
+    pub pose_in_previous_space: XrPosef,
 }
 
 // OpenXR C function pointer types.
@@ -806,6 +835,13 @@ mod tests {
         assert_eq!(
             offset_of!(XrEventDataBuffer, ty),
             offset_of!(XrEventDataSessionStateChanged, ty)
+        );
+        assert!(
+            size_of::<XrEventDataBuffer>() >= size_of::<XrEventDataReferenceSpaceChangePending>()
+        );
+        assert_eq!(
+            offset_of!(XrEventDataBuffer, ty),
+            offset_of!(XrEventDataReferenceSpaceChangePending, ty)
         );
     }
 

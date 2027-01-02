@@ -13,6 +13,7 @@ pub struct RecordedFrame {
     pub blend_mode: BlendMode,
     pub has_passthrough_underlay: bool,
     pub layer: Option<ScreenLayer>,
+    pub overlay_layer: Option<ScreenLayer>,
 }
 
 #[derive(Clone, Default)]
@@ -49,6 +50,7 @@ pub struct FakeOpenXrRuntime {
     frame_clock_ns: XrTime,
     frame_period_ns: XrDuration,
     pub next_should_render: bool,
+    pub fail_next_wait_with_session_lost: bool,
     loader_initialized: bool,
     session_running: bool,
     frame_waited: bool,
@@ -70,6 +72,7 @@ impl FakeOpenXrRuntime {
             frame_clock_ns: 1_000_000_000,
             frame_period_ns: 11_111_111, // ~90 Hz
             next_should_render: true,
+            fail_next_wait_with_session_lost: false,
             loader_initialized: false,
             session_running: false,
             frame_waited: false,
@@ -136,6 +139,28 @@ impl FakeOpenXrRuntime {
             std::ptr::write(
                 (&mut buf as *mut XrEventDataBuffer).cast::<XrEventDataSessionStateChanged>(),
                 changed,
+            );
+        }
+        self.events.push_back(buf);
+    }
+
+    pub fn push_reference_space_change(&mut self, space_type: i32) {
+        let mut buf = XrEventDataBuffer::empty();
+        let ev = XrEventDataReferenceSpaceChangePending {
+            ty: XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING,
+            next: std::ptr::null(),
+            session: self.active_session,
+            reference_space_type: space_type,
+            change_time: self.frame_clock_ns,
+            pose_valid: XR_TRUE,
+            pose_in_previous_space: XrPosef::IDENTITY,
+        };
+        // SAFETY: XrEventDataReferenceSpaceChangePending fits inside XrEventDataBuffer.
+        unsafe {
+            std::ptr::write(
+                (&mut buf as *mut XrEventDataBuffer)
+                    .cast::<XrEventDataReferenceSpaceChangePending>(),
+                ev,
             );
         }
         self.events.push_back(buf);
@@ -383,11 +408,27 @@ impl OpenXrRuntime for FakeOpenXrRuntime {
             if changed.session == XR_NULL_HANDLE {
                 changed.session = self.active_session;
             }
+        } else if ev.ty == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING {
+            // SAFETY: event was written as XrEventDataReferenceSpaceChangePending.
+            let recenter = unsafe {
+                &mut *(&mut ev as *mut XrEventDataBuffer)
+                    .cast::<XrEventDataReferenceSpaceChangePending>()
+            };
+            if recenter.session == XR_NULL_HANDLE {
+                recenter.session = self.active_session;
+            }
         }
         Ok(Some(ev))
     }
 
     fn wait_frame(&mut self, _session: XrSession) -> Result<XrFrameState, OpenXrError> {
+        if self.fail_next_wait_with_session_lost {
+            self.fail_next_wait_with_session_lost = false;
+            return Err(OpenXrError::XrCallFailed(
+                "xrWaitFrame",
+                XR_ERROR_SESSION_LOST,
+            ));
+        }
         if !self.session_running {
             return Err(OpenXrError::XrCallFailed(
                 "xrWaitFrame",
@@ -481,7 +522,7 @@ impl OpenXrRuntime for FakeOpenXrRuntime {
         display_time: XrTime,
         blend_mode: BlendMode,
         underlay: Option<*const XrCompositionLayerBaseHeader>,
-        layer: Option<&ScreenLayer>,
+        layers: &[&ScreenLayer],
     ) -> Result<(), OpenXrError> {
         if !self.frame_begun {
             return Err(OpenXrError::XrCallFailed(
@@ -494,7 +535,8 @@ impl OpenXrRuntime for FakeOpenXrRuntime {
             display_time,
             blend_mode,
             has_passthrough_underlay: underlay.is_some(),
-            layer: layer.copied(),
+            layer: layers.first().copied().copied(),
+            overlay_layer: layers.get(1).copied().copied(),
         });
         Ok(())
     }
