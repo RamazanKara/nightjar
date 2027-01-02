@@ -2141,7 +2141,7 @@ fn mac_vrr_awake_core_row_shows_only_on_apple_silicon_vrr_main_settings() {
     let apple_silicon = cfg!(all(target_os = "macos", target_arch = "aarch64"));
     let label = "Steadier frames on a variable refresh display";
 
-    let mut f = settings_with(Settings {
+    let mut f = settings_read_with(Settings {
         vrr: true,
         ..Settings::default()
     });
@@ -2163,7 +2163,20 @@ fn mac_vrr_awake_core_row_shows_only_on_apple_silicon_vrr_main_settings() {
             "directly below Variable refresh rate: {keys:?}"
         );
         assert!(!f.l.settings.mac_vrr_awake_core);
-        click_value(&mut f, label, "Off");
+        let bounds = f
+            .access
+            .as_ref()
+            .expect("AccessKit is on")
+            .nodes
+            .iter()
+            .find(|(_, n)| n.label() == Some(label) && n.toggled().is_some())
+            .map(|(_, n)| n.bounds().expect("laid out"))
+            .unwrap_or_else(|| panic!("switch {label} not found"));
+        let at = Pos2::new(
+            ((bounds.x0 + bounds.x1) / 2.0) as f32,
+            ((bounds.y0 + bounds.y1) / 2.0) as f32,
+        );
+        f.click_at(at, egui::PointerButton::Primary);
         f.settle();
         assert!(f.l.settings.mac_vrr_awake_core);
     }
