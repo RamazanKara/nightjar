@@ -114,11 +114,38 @@ fn short_label(crate_name: &str, inside_src: &str) -> String {
     }
 }
 
+fn has_call_token(source: &str, token: &str) -> bool {
+    let mut from = 0;
+    while let Some(at) = source[from..].find(token) {
+        let start = from + at;
+        from = start + token.len();
+        let before = source[..start].chars().next_back();
+        if !before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+            return true;
+        }
+    }
+    false
+}
+
 fn has_translation_call(source: &str) -> bool {
-    source.contains("tr(")
-        || source.contains("trf(")
-        || source.contains("en(")
-        || source.contains("show_toast(")
+    has_call_token(source, "tr(")
+        || has_call_token(source, "trf(")
+        || has_call_token(source, "en(")
+        || has_call_token(source, "show_toast(")
+}
+
+fn has_egui_widget_call(source: &str) -> bool {
+    source.contains("ui.label(")
+        || source.contains("ui.heading(")
+        || source.contains("ui.button(")
+        || source.contains("ui.checkbox(")
+        || source.contains("ui.selectable_label(")
+        || source.contains("ui.selectable_value(")
+        || source.contains("ui.small(")
+        || source.contains("ui.strong(")
+        || source.contains("ui.colored_label(")
+        || source.contains("egui::Window::new(")
+        || source.contains("Window::new(")
 }
 
 fn is_full_ui_source(rel: &str, source: &str) -> bool {
@@ -129,11 +156,7 @@ fn is_full_ui_source(rel: &str, source: &str) -> bool {
         return true;
     }
     if rel.starts_with("desktop-ui/src/") {
-        return rel.starts_with("desktop-ui/src/ui/")
-            || rel.starts_with("desktop-ui/src/stream_menu")
-            || rel.starts_with("desktop-ui/src/stream_overlay_widgets")
-            || has_translation_call(source)
-            || rel == "desktop-ui/src/radeon.rs";
+        return true;
     }
     if rel.starts_with("desktop/src/") {
         if rel.starts_with("desktop/src/workstation")
@@ -146,7 +169,11 @@ fn is_full_ui_source(rel: &str, source: &str) -> bool {
         }
         return rel.starts_with("desktop/src/app/")
             || rel.starts_with("desktop/src/hosts/")
-            || has_translation_call(source);
+            || has_translation_call(source)
+            || has_egui_widget_call(source);
+    }
+    if rel.starts_with("desktop-media/src/") || rel.starts_with("desktop-config/src/") {
+        return has_egui_widget_call(source);
     }
     false
 }
@@ -195,9 +222,7 @@ fn discover() -> &'static Discovered {
                 if is_full_ui_source(&rel, &content) {
                     sources.push((label, content));
                 } else if crate_name == "webos" {
-                    if !WEBOS_SKIP_PROSE.contains(&rel.as_str())
-                        && (has_translation_call(&content) || content.contains(".toast("))
-                    {
+                    if !WEBOS_SKIP_PROSE.contains(&rel.as_str()) {
                         marked_only.push((label, content));
                     }
                 } else if has_translation_call(&content) {
