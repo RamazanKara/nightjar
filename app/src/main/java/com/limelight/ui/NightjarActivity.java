@@ -9,6 +9,7 @@ import android.window.OnBackInvokedDispatcher;
 import androidx.annotation.RequiresApi;
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.limelight.binding.input.BluetoothControllerPrompt;
 import com.limelight.binding.input.haptics.RumbleUsbPermission;
 import com.limelight.preferences.LinkGate;
 import com.limelight.preferences.PairLinkActivity;
@@ -83,6 +84,14 @@ public abstract class NightjarActivity extends AppCompatActivity {
         form = GlassForm.of(this);
         PluginSession.start(this);
         pluginRevision = PluginSession.revision();
+        pendingPromptState = state;
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (bluetoothControllerPrompt != null) bluetoothControllerPrompt.save(outState);
+        if (usbControllerPrompt != null) usbControllerPrompt.save(outState);
     }
 
     /**
@@ -260,6 +269,20 @@ public abstract class NightjarActivity extends AppCompatActivity {
         if (shellDestination != null) {
             if (rumblePermission == null) rumblePermission = new RumbleUsbPermission(this);
             rumblePermission.resume();
+            if (bluetoothControllerPrompt == null) {
+                bluetoothControllerPrompt = new BluetoothControllerPrompt(this);
+                bluetoothControllerPrompt.restore(pendingPromptState);
+            }
+            bluetoothControllerPrompt.resume();
+            if (usbControllerPrompt == null) {
+                usbControllerPrompt = new UsbControllerPromptHost(this, false,
+                        () -> hasWindowFocus() && !hasBlockingOverlay()
+                                && (bluetoothControllerPrompt == null || !bluetoothControllerPrompt.isShowing()),
+                        null);
+                usbControllerPrompt.restore(pendingPromptState);
+            }
+            usbControllerPrompt.resume();
+            pendingPromptState = null;
         }
     }
 
@@ -277,9 +300,26 @@ public abstract class NightjarActivity extends AppCompatActivity {
         PluginSession.pause(this);
         UpdateInstallReceiver.screenPaused();
         if (rumblePermission != null) rumblePermission.pause();
+        if (bluetoothControllerPrompt != null) bluetoothControllerPrompt.pause();
+        if (usbControllerPrompt != null) usbControllerPrompt.pause();
         dpadEchoes.reset();
         resetTriggers();
         super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (bluetoothControllerPrompt != null) bluetoothControllerPrompt.destroy();
+        if (usbControllerPrompt != null) usbControllerPrompt.destroy();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (bluetoothControllerPrompt != null) {
+            bluetoothControllerPrompt.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        }
     }
 
     @Override
@@ -293,6 +333,21 @@ public abstract class NightjarActivity extends AppCompatActivity {
 
     /** Asks for the USB access a controller's rumble needs, on the pages with the shell bar. */
     private RumbleUsbPermission rumblePermission;
+    /** Asks once for Nearby devices when a Bluetooth controller connects outside a stream. */
+    private BluetoothControllerPrompt bluetoothControllerPrompt;
+    /** Asks once when a wired DualSense or Switch Pro is plugged in while its driver switch is off. */
+    private UsbControllerPromptHost usbControllerPrompt;
+    private Bundle pendingPromptState;
+
+    @androidx.annotation.VisibleForTesting
+    public BluetoothControllerPrompt bluetoothControllerPromptForTest() {
+        return bluetoothControllerPrompt;
+    }
+
+    @androidx.annotation.VisibleForTesting
+    public UsbControllerPromptHost usbControllerPromptForTest() {
+        return usbControllerPrompt;
+    }
     /** The shell bar's destination this screen belongs to, once {@link ShellBar#install} put the bar on it. */
     private ShellBar.Destination shellDestination;
     /** L1/R1 or L2/R2 has opened another destination and this screen has not come back since: a second press waits. */
@@ -447,6 +502,9 @@ public abstract class NightjarActivity extends AppCompatActivity {
     /** Releases that arrive while another window has focus never reach this one. */
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
+        if (bluetoothControllerPrompt != null) {
+            bluetoothControllerPrompt.onWindowFocusChanged(hasFocus);
+        }
         if (!hasFocus) {
             dpadEchoes.reset();
             resetTriggers();
@@ -455,7 +513,11 @@ public abstract class NightjarActivity extends AppCompatActivity {
         }
         super.onWindowFocusChanged(hasFocus);
         // A pairing's dialogs closed: a form change it held can go ahead now.
-        if (hasFocus) followForm();
+        if (hasFocus) {
+            followForm();
+            if (bluetoothControllerPrompt != null) bluetoothControllerPrompt.evaluate();
+            if (usbControllerPrompt != null) usbControllerPrompt.look();
+        }
     }
 
     private void refreshAppearance() {

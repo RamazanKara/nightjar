@@ -835,7 +835,7 @@ fn a_key_frame_below_a_wrong_number_ends_the_wait() {
     assert!(shared.reanchor_admit(&numbered(33, FrameType::P)));
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[test]
 fn the_newest_picture_follows_the_receiver_back_from_a_wrong_number() {
     use crate::video::VideoSink;

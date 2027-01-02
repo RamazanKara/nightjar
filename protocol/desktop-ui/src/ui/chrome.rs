@@ -354,6 +354,9 @@ impl Launcher {
         if form != Form::Phone && !blocked {
             self.walk_game_page(&ctx);
         }
+        if !blocked {
+            self.walk_front(&ctx);
+        }
         if form != Form::Phone
             && let Some(look) = &self.plugins.look
         {
@@ -369,6 +372,8 @@ impl Launcher {
             let home_action = matches!(self.screen, Screen::Home)
                 && home::HeroActions::focused(&ctx)
                     .is_some_and(|key| home::HeroActions::read(&ctx).below(key) != Some(true));
+            // On a phone held sideways no part of the bar stands over the buttons, and over Play is the name.
+            let beside = home_action && self.slims(&ctx);
             // Play is where the bar's Down goes: on Home once there is a game on the stage.
             let play = match self.screen {
                 Screen::Home => self.hero.as_ref().map(|_| "hero-play"),
@@ -381,7 +386,7 @@ impl Launcher {
                 ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowUp));
                 ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
             } else if !blocked
-                && (title || hidden && home_action)
+                && (title || beside || hidden && home_action)
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowUp))
             {
                 ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
@@ -673,11 +678,17 @@ impl Launcher {
         } else {
             fit(&parts, bar.width(), field)
         };
+        let slim = self.slims(ui.ctx());
+        let mut parts = parts;
         if waits {
             let excess = (bar_width(&parts, fit, named) - bar.width()).max(0.0);
             fit.picker = (fit.picker - excess).max(fit.picker.min(PICKER_LEAST));
         } else if art {
             (fit.name, fit.icons) = (false, !fit.words);
+        } else if slim {
+            // The name of the game stands between the two ends of the bar.
+            (fit.name, fit.words, fit.icons) = (false, false, true);
+            parts.current = None;
         }
         let mut x = bar.left();
         let at = Rect::from_center_size(pos2(x + mark / 2.0, bar.center().y), Vec2::splat(mark));
@@ -724,7 +735,7 @@ impl Launcher {
         }
         for (n, (place, slot)) in places.iter().zip(&slots).enumerate() {
             let on = current == Some(n);
-            let worded = fit.words || on || named == Some(n);
+            let worded = fit.words || on && !slim || named == Some(n);
             let response = self.destination(ui, *place, *slot, *slot, on, blocked, |ui, feel| {
                 let lit = on || feel.hovered || feel.focused;
                 let ink = if lit {

@@ -6,6 +6,7 @@ import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.LinearLayout;
 import android.widget.ScrollView;
 
 import com.limelight.R;
@@ -42,8 +43,9 @@ public final class FirstRunView extends ScrollView {
      */
     public void place(int left, int top, int right, int foot, int bottom) {
         View column = getChildAt(0);
-        if (column.getPaddingLeft() != left || column.getPaddingRight() != right || column.getPaddingBottom() != bottom) {
-            column.setPadding(left, column.getPaddingTop(), right, bottom);
+        int padBottom = getResources().getBoolean(R.bool.first_run_low) ? Math.min(bottom, metrics.px(4)) : bottom;
+        if (column.getPaddingLeft() != left || column.getPaddingRight() != right || column.getPaddingBottom() != padBottom) {
+            column.setPadding(left, column.getPaddingTop(), right, padBottom);
         }
         if (this.top == top && this.foot == foot) return;
         this.top = top;
@@ -96,28 +98,98 @@ public final class FirstRunView extends ScrollView {
      */
     private void fit(ViewGroup column, int width, boolean overList) {
         boolean tight = overList && metrics.form == GlassForm.TELEVISION;
+        boolean low = getResources().getBoolean(R.bool.first_run_low);
         View words = column.findViewById(R.id.first_run_words), actions = column.findViewById(R.id.first_run_actions);
         int room = Math.max(1, width - column.getPaddingLeft() - column.getPaddingRight());
         int most = Math.min(room, metrics.px(WORDS_MOST_DP));
         if (!metrics.phone()) {
             int share = Math.round(width * (tight || isNarrow(getContext()) ? WORDS_SHARE_NARROW : WORDS_SHARE));
-            most = Math.min(most, getResources().getBoolean(R.bool.first_run_low) ? Math.max(share, beside) : share);
+            most = Math.min(most, low ? Math.max(share, beside) : share);
         }
         int asked = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
         words.measure(MeasureSpec.makeMeasureSpec(most, MeasureSpec.EXACTLY), asked);
         MarginLayoutParams at = (MarginLayoutParams) words.getLayoutParams(), row = (MarginLayoutParams) actions.getLayoutParams();
+        int actionsTop = low ? metrics.px(6)
+                : getResources().getDimensionPixelSize(tight ? R.dimen.space_s : R.dimen.first_run_actions_top);
+        boolean changed = row.topMargin != actionsTop;
+        if (changed) {
+            row.topMargin = actionsTop;
+        }
         int under = words.getMeasuredHeight() + row.topMargin;
         int across = metrics.phone() || top + under >= birdFoot ? room : Math.min(room, Math.max(most, beside));
         actions.measure(MeasureSpec.makeMeasureSpec(across, MeasureSpec.EXACTLY), asked);
-        int over = foot == 0 || tight ? top : Math.max(top, foot - under - actions.getMeasuredHeight());
-        if (at.width == most && at.topMargin == over && row.width == across) return;
-        at.width = most;
-        at.topMargin = over;
-        row.width = across;
-        // Asks for no other pass: all are measured again in this one.
-        words.forceLayout();
-        actions.forceLayout();
-        column.forceLayout();
+        int baseTop = low ? Math.max(0, top - metrics.px(8)) : top;
+        int over = foot == 0 || tight || low ? baseTop : Math.max(baseTop, foot - under - actions.getMeasuredHeight());
+        if (at.width != most || at.topMargin != over || row.width != across) {
+            at.width = most;
+            at.topMargin = over;
+            row.width = across;
+            words.forceLayout();
+            actions.forceLayout();
+            changed = true;
+        } else if (changed) {
+            actions.forceLayout();
+        }
+        changed |= fitTransfer(column, room, most, over + under + actions.getMeasuredHeight(), overList, tight, low);
+        if (changed) column.forceLayout();
+    }
+
+    /**
+     * Places the transfer card under the actions: aligned with the words on tall screens, and as a single horizontal row
+     * on short landscape windows or over the first PCs on a TV so everything stays on screen without clipping.
+     */
+    private boolean fitTransfer(ViewGroup column, int room, int most, int belowActions,
+                                boolean overList, boolean tight, boolean low) {
+        LinearLayout transfer = column.findViewById(R.id.first_run_transfer);
+        if (transfer == null) return false;
+        boolean horizontal = (low || (overList && !metrics.phone())) && room >= metrics.px(400);
+        int targetWidth = horizontal
+                ? (metrics.phone() || belowActions >= birdFoot ? room : Math.min(room, Math.max(most, beside)))
+                : most;
+        int targetOrientation = horizontal ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL;
+        int padH = getResources().getDimensionPixelSize(R.dimen.space_l);
+        int padV = low ? metrics.px(6) : getResources().getDimensionPixelSize(
+                tight ? R.dimen.space_xs : horizontal ? R.dimen.space_s : R.dimen.space_m);
+        int topGap = getResources().getDimensionPixelSize(
+                low ? R.dimen.space_xs : tight ? R.dimen.space_s : horizontal ? R.dimen.space_m : R.dimen.space_l);
+        int innerGap = getResources().getDimensionPixelSize(R.dimen.space_m);
+        int rowGap = getResources().getDimensionPixelSize(R.dimen.space_m);
+        MarginLayoutParams lp = (MarginLayoutParams) transfer.getLayoutParams();
+        boolean changed = lp.width != targetWidth || lp.topMargin != topGap
+                || transfer.getOrientation() != targetOrientation
+                || transfer.getPaddingTop() != padV || transfer.getPaddingBottom() != padV;
+        if (changed) {
+            lp.width = targetWidth;
+            lp.topMargin = topGap;
+            transfer.setOrientation(targetOrientation);
+            transfer.setPadding(padH, padV, padH, padV);
+            View title = transfer.findViewById(R.id.first_run_transfer_title);
+            View action = transfer.findViewById(R.id.first_run_transfer_action);
+            if (title != null && title.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams tlp = (LinearLayout.LayoutParams) title.getLayoutParams();
+                tlp.width = horizontal ? 0 : ViewGroup.LayoutParams.MATCH_PARENT;
+                tlp.weight = horizontal ? 1f : 0f;
+                tlp.setMarginEnd(horizontal ? rowGap : 0);
+                title.forceLayout();
+            }
+            if (action != null && action.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams alp = (LinearLayout.LayoutParams) action.getLayoutParams();
+                alp.topMargin = horizontal ? 0 : innerGap;
+                action.forceLayout();
+            }
+            transfer.forceLayout();
+        }
+        View found = column.findViewById(R.id.first_run_found);
+        if (found != null) {
+            int foundTop = getResources().getDimensionPixelSize(tight ? R.dimen.space_m : R.dimen.first_run_found_top);
+            MarginLayoutParams flp = (MarginLayoutParams) found.getLayoutParams();
+            if (flp.topMargin != foundTop) {
+                flp.topMargin = foundTop;
+                found.forceLayout();
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     @Override

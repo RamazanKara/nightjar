@@ -186,8 +186,31 @@ impl HostCapabilities {
             && listed(rubylight_native_api::feature::WORKSTATION_CONTROL);
         evidence.workstation_desktop_input_offered = evidence.workstation_control_offered
             && listed(rubylight_native_api::feature::WORKSTATION_DESKTOP_INPUT);
-        evidence.privacy_curtain_offered = listed(rubylight_native_api::feature::PRIVACY_CURTAIN)
-            && (permissions.view || permissions.launch);
+        let curtain_modes = match &native.capabilities.privacy_curtain_modes {
+            Some(modes) => {
+                let mut bits = 0u8;
+                for mode in modes {
+                    match mode {
+                        rubylight_native_api::privacy_curtain::PrivacyCurtainMode::Blank => {
+                            bits |= PRIVACY_CURTAIN_BLANK;
+                        }
+                        rubylight_native_api::privacy_curtain::PrivacyCurtainMode::Poster => {
+                            bits |= PRIVACY_CURTAIN_POSTER;
+                        }
+                        rubylight_native_api::privacy_curtain::PrivacyCurtainMode::Off
+                        | rubylight_native_api::privacy_curtain::PrivacyCurtainMode::Unknown => {}
+                    }
+                }
+                bits
+            }
+            None if listed(rubylight_native_api::feature::PRIVACY_CURTAIN) => {
+                PRIVACY_CURTAIN_BLANK | PRIVACY_CURTAIN_POSTER
+            }
+            None => 0,
+        };
+        evidence.privacy_curtain_modes = curtain_modes;
+        evidence.privacy_curtain_offered =
+            curtain_modes != 0 && (permissions.view || permissions.launch);
         evidence.monitor_switch_offered = listed(rubylight_native_api::feature::MONITOR_SWITCH)
             && (permissions.view || permissions.launch);
         // Naming a monitor also takes Keyboard, which the host checks before it lists this.
@@ -314,6 +337,29 @@ impl HostCapabilities {
             evidence.cursor_shape_version
                 >= i32::from(rubylight_protocol::cursor_shape::STATE_SERVERINFO_VERSION)
         })
+    }
+
+    /// Active physical monitor privacy curtain modes this host offers (`[Blank]` on a Mac,
+    /// `[Blank, Poster]` on Windows/Linux and older hosts). Empty when not offered.
+    pub fn privacy_curtain_modes(
+        &self,
+    ) -> Vec<rubylight_native_api::privacy_curtain::PrivacyCurtainMode> {
+        use rubylight_native_api::privacy_curtain::PrivacyCurtainMode;
+        if !self.has(Feature::PrivacyCurtain) {
+            return Vec::new();
+        }
+        let bits = self
+            .evidence
+            .as_ref()
+            .map_or(0, |e| e.privacy_curtain_modes);
+        let mut out = Vec::with_capacity(2);
+        if bits & PRIVACY_CURTAIN_BLANK != 0 {
+            out.push(PrivacyCurtainMode::Blank);
+        }
+        if bits & PRIVACY_CURTAIN_POSTER != 0 {
+            out.push(PrivacyCurtainMode::Poster);
+        }
+        out
     }
 
     pub fn offers_enhancement(&self, bit: u8) -> bool {

@@ -160,6 +160,63 @@ public class GamePrivacyCurtainTest {
         }
     }
 
+    @Test
+    public void blankOnlyMacHostCyclesOffBlankOffAndNeverSendsPoster() throws Exception {
+        ComputerDetails mac = NativeApiFixtures.host("mac-curtain-host", "Mac Host",
+                TestHosts.caps("<root status_code=\"200\"><RustHostVersion>8.3.0</RustHostVersion>"
+                        + "<PairStatus>1</PairStatus><NativeApiVersion>1</NativeApiVersion></root>"),
+                true);
+        NativeApiFixtures.FakeTransport capsTransport = new NativeApiFixtures.FakeTransport();
+        capsTransport.reply(mac.uuid, "capabilities", NativeApiFixtures.ok(
+                "{\"api_version\":1,\"host\":{\"version\":\"8.3.0\",\"name\":\"Mac\",\"unique_id\":\"M\"},"
+                        + "\"features\":[\"library\"],\"privacy_curtain_modes\":[\"blank\"],"
+                        + "\"permissions\":{\"list\":true,\"view\":true,\"launch\":true,\"host_control\":false}}"));
+        HostEndpoint endpoint = new HostEndpoint(mac.uuid, "127.0.0.1", 47989, 47984,
+                "pem", "uid", new byte[1], new byte[1]);
+        new NativeApiClient(capsTransport, endpoint).capabilities();
+
+        List<String> sentModes = new ArrayList<>();
+        NativeApiClient client = new NativeApiClient((ep, op, arg) -> {
+            if ("session.privacy_curtain".equals(op)) {
+                return NativeApiFixtures.ok("{\"mode\":\"off\",\"active\":false,"
+                        + "\"emergency_dismissed\":false,\"can_toggle\":true,\"monitors_covered\":0,"
+                        + "\"monitors_total\":1,\"coverage_complete\":false}");
+            }
+            if ("session.privacy_curtain.set".equals(op)) {
+                String mode = com.limelight.nvstream.jni.Json.parseObject(arg).getString("mode");
+                sentModes.add(mode);
+                boolean active = "blank".equals(mode);
+                return NativeApiFixtures.ok("{\"mode\":\"" + mode + "\",\"active\":" + active
+                        + ",\"emergency_dismissed\":false,\"can_toggle\":true,\"monitors_covered\":"
+                        + (active ? 1 : 0) + ",\"monitors_total\":1,\"coverage_complete\":" + active + "}");
+            }
+            throw new AssertionError("Unexpected op: " + op);
+        }, endpoint);
+
+        Game game = buildGameWithCurtain(client, mac);
+        GameHostActions actions = ReflectionHelpers.getField(game.menuActions, "hostActions");
+        try {
+            assertTrue(actions.offersPrivacyCurtain());
+            assertEquals(List.of(NativePrivacyCurtain.Mode.BLANK), NativePrivacyCurtain.hostModes(mac));
+            actions.refreshPrivacyCurtain();
+            waitExecutor(game);
+            assertEquals(NativePrivacyCurtain.Mode.OFF, actions.privacyCurtainStatus().mode);
+
+            actions.cyclePrivacyCurtain();
+            waitExecutor(game);
+            assertEquals(NativePrivacyCurtain.Mode.BLANK, actions.privacyCurtainStatus().mode);
+
+            actions.cyclePrivacyCurtain();
+            waitExecutor(game);
+            assertEquals(NativePrivacyCurtain.Mode.OFF, actions.privacyCurtainStatus().mode);
+
+            assertEquals(List.of("blank", "off"), sentModes);
+        } finally {
+            ScheduledExecutorService exec = game.nativeMenuThread;
+            if (exec != null) exec.shutdownNow();
+        }
+    }
+
     private static void waitExecutor(Game game) throws Exception {
         ScheduledExecutorService exec = game.nativeMenuThread;
         if (exec != null) {

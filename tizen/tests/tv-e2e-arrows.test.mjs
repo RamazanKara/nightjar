@@ -216,14 +216,19 @@ function buildWorkerBlobSource({ proxyPort, quirksSrc, runtimeSrc, workerSrc }) 
         lastErr = 0;
         return res;
       }
+      function StubErrorCodes() {}
+      Object.assign(StubErrorCodes, {
+        EAGAIN: 11, EWOULDBLOCK: 11, EINPROGRESS: 115, EBADF: 9, EINVAL: 22,
+        EPIPE: 32, ECONNRESET: 104, ETIMEDOUT: 110, ECONNREFUSED: 111, EOPNOTSUPP: 95,
+      });
       self.tizentvwasm = {
         availableApis: [
           { name: 'ElementaryMediaStreamSource', version: '2.0', apiLevels: [1, 2, 3], features: ['base-emss', 'construct-with-modes', 'ultra-low-latency'] },
           { name: 'TizenSockets', version: '1.0', apiLevels: [1], features: [] },
         ],
-        SockFlags: { SOCK_NONBLOCK: 1, SOCK_CLOEXEC: 2 },
+        SockFlags: { SOCK_DEFAULT: 0, SOCK_NONBLOCK: 2048, SOCK_CLOEXEC: 524288 },
         PollFlags: { POLLIN: 1, POLLOUT: 4, POLLERR: 8, POLLHUP: 16 },
-        ErrorCodes: { EAGAIN: 11, EWOULDBLOCK: 11, EINPROGRESS: 115, EBADF: 9, EINVAL: 22, EPIPE: 32, ECONNRESET: 104, ETIMEDOUT: 110, ECONNREFUSED: 111, EOPNOTSUPP: 95 },
+        ErrorCodes: StubErrorCodes,
         NetAddress: function (family, bytes, port) { this.family = family; this.bytes = new Uint8Array(bytes); this.port = port; },
         InetAddress: function (bytes) { this.bytes = new Uint8Array(bytes); },
         IpMreq: function (multiaddr, iface) { this.multiaddr = multiaddr; this.interface = iface; },

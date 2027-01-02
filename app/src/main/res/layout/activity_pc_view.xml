@@ -81,12 +81,12 @@
                         app:icon="@drawable/ic_camera" />
                     <com.limelight.ui.GlassButton android:id="@+id/discovery_add"
                         style="@style/Widget.Nightjar.Glass.Play" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/nj_space_m" android:nextFocusDown="@+id/discovery_help"
+                        android:layout_marginStart="@dimen/nj_space_m"
                         android:text="@string/title_add_pc" app:icon="@drawable/ic_glass_plus" />
-                    <com.limelight.ui.GlassButton android:id="@id/discovery_help"
+                    <com.limelight.ui.GlassButton android:id="@+id/discovery_help"
                         style="@style/Widget.Nightjar.Glass.Link" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:minHeight="@dimen/stage_action" android:layout_marginStart="@dimen/nj_space_s"
-                        android:nextFocusUp="@id/discovery_add" android:accessibilityTraversalAfter="@id/discovery_add" android:text="@string/discovery_connect_help" />
+                        android:accessibilityTraversalAfter="@id/discovery_add" android:text="@string/discovery_connect_help" />
                     <com.limelight.ui.GlassButton android:id="@+id/discovery_reveal" style="@style/Widget.Nightjar.Glass.Control"
                         android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone"
                         android:layout_marginStart="@dimen/nj_space_s" android:accessibilityTraversalAfter="@id/discovery_help" />
@@ -96,6 +96,23 @@
                         android:layout_marginStart="@dimen/nj_space_s" android:accessibilityTraversalAfter="@id/discovery_help"
                         android:text="@string/first_run_vpn_settings" app:icon="@drawable/ic_glass_settings" />
                 </com.limelight.ui.WrapRow>
+                <!-- Existing Nightjar users on a new device: opens Backup & Sync directly, gone once a PC is paired. -->
+                <LinearLayout android:id="@+id/first_run_transfer" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_l" android:background="@drawable/surface"
+                    android:orientation="vertical" android:gravity="center_vertical"
+                    android:clipChildren="false" android:clipToPadding="false"
+                    android:paddingStart="@dimen/space_l" android:paddingEnd="@dimen/space_l"
+                    android:paddingTop="@dimen/space_m" android:paddingBottom="@dimen/space_m">
+                    <TextView android:id="@+id/first_run_transfer_title" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:text="@string/first_run_transfer_title"
+                        android:textAppearance="@style/TextAppearance.Nightjar.RowName"
+                        android:textColor="?attr/colorOnSurface" />
+                    <com.limelight.ui.GlassButton android:id="@+id/first_run_transfer_action"
+                        style="@style/Widget.Nightjar.Glass.Control" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_m"
+                        android:minHeight="@dimen/touch_target"
+                        android:text="@string/first_run_transfer_action" />
+                </LinearLayout>
                 <!-- Over the PCs found: what they are, and that the search goes on. -->
                 <com.limelight.ui.WrapRow android:id="@+id/first_run_found" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/first_run_found_top" android:visibility="gone">

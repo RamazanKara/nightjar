@@ -5,7 +5,6 @@ use std::time::Instant;
 
 use nightjar_core::control::ClientMessage;
 use nightjar_core::input::{InputError, shortcuts::Playback};
-use nightjar_policy::shortcuts::Shortcut;
 use nightjar_desktop_config::strings::{tr, trf};
 use nightjar_desktop_ui::input_source::InputSource;
 use nightjar_desktop_ui::session_page::HostExit;
@@ -13,6 +12,7 @@ use nightjar_desktop_ui::stream_menu::{self, Chosen, Leave};
 use nightjar_desktop_ui::ui::{ConnectingView, Dialog, Failure, settings_line};
 use nightjar_policy::http::{AppRole, Feature};
 use nightjar_policy::launch::Leaving;
+use nightjar_policy::shortcuts::Shortcut;
 use rubylight_native_api::session::ActionId;
 
 use crate::logf;
@@ -33,6 +33,7 @@ impl<'a> App<'a> {
         if c.dismiss().is_none() {
             return;
         }
+        self.release_curtain_art();
         if tell && let Some(running) = &self.running {
             let client = running.client.detached();
             std::thread::spawn(move || {
@@ -48,6 +49,7 @@ impl<'a> App<'a> {
     /// The curtain's Cancel: the start ends, the game keeps what the PC made of it.
     pub(super) fn curtain_cancel(&mut self) {
         self.overlay.curtain = None;
+        self.release_curtain_art();
         self.cancel_start();
         self.end_stream(false, None);
     }
@@ -329,20 +331,18 @@ impl<'a> App<'a> {
             return false;
         };
         running.role == AppRole::Stream
-            && self
-                .model
-                .get(spec.host)
-                .is_some_and(|host| {
-                    running.can_quit_game(host.info.as_ref())
-                        && leaving_quits(&host.record, &running.app_uuid, spec)
-                })
+            && self.model.get(spec.host).is_some_and(|host| {
+                running.can_quit_game(host.info.as_ref())
+                    && leaving_quits(&host.record, &running.app_uuid, spec)
+            })
     }
 
     /// What the Control Center calls Leave for this stream.
     pub(super) fn leaving(&self) -> Leaving {
-        let desktop = self.running.as_ref().is_some_and(|running| {
-            running.role == AppRole::Stream && running.desktop
-        });
+        let desktop = self
+            .running
+            .as_ref()
+            .is_some_and(|running| running.role == AppRole::Stream && running.desktop);
         Leaving::of(desktop, self.disconnect_quits())
     }
 
@@ -616,7 +616,10 @@ impl<'a> App<'a> {
     /// else its card says why.
     pub(super) fn stream_dropped(&mut self, code: i32, reason: Option<String>) {
         let recovery = self.running.as_ref().and_then(|running| {
-            let frames = running.media.frames.load(std::sync::atomic::Ordering::Relaxed);
+            let frames = running
+                .media
+                .frames
+                .load(std::sync::atomic::Ordering::Relaxed);
             stream::recovery_after(
                 running.recovery.as_ref(),
                 self.stream_auto_reconnect && !self.background,
@@ -688,7 +691,10 @@ impl<'a> App<'a> {
                 self.close_menu();
             }
             Chosen::Tile("save_clip") => {
-                let request = self.overlay.replay.request(rubylight_protocol::stream_dvr::Op::SaveClip);
+                let request = self
+                    .overlay
+                    .replay
+                    .request(rubylight_protocol::stream_dvr::Op::SaveClip);
                 self.send_control(ClientMessage::StreamDvr(request));
                 self.toast(tr("Saving clip…").to_owned());
             }
@@ -720,9 +726,9 @@ impl<'a> App<'a> {
                 self.overlay.focus_first = true;
             }
             Chosen::Tile("disconnect") => self.menu_disconnect(None),
-            Chosen::Tile("picture") => {
-                self.toast(tr("The settings key on the remote opens the TV’s picture settings.").to_owned())
-            }
+            Chosen::Tile("picture") => self.toast(
+                tr("The settings key on the remote opens the TV’s picture settings.").to_owned(),
+            ),
             Chosen::Tile(id) => {
                 if let Some(exit) = [HostExit::End, HostExit::CloseGame, HostExit::QuitApp]
                     .into_iter()
@@ -850,9 +856,13 @@ impl<'a> App<'a> {
     }
 
     pub(super) fn advance_shortcut(&mut self, now: Instant, cancel: bool) {
-        let Some(mut playback) = self.overlay.shortcut_held.take() else { return };
+        let Some(mut playback) = self.overlay.shortcut_held.take() else {
+            return;
+        };
         let Some(running) = &self.running else { return };
-        let result = running.session.input(|q| playback.advance(now, cancel, &self.held_keys, q));
+        let result = running
+            .session
+            .input(|q| playback.advance(now, cancel, &self.held_keys, q));
         if matches!(result, Ok(()) | Err(InputError::QueueFull)) && !playback.finished() {
             self.overlay.shortcut_held = Some(playback);
         }
@@ -954,8 +964,14 @@ impl<'a> App<'a> {
         };
         let sent = running
             .session
-            .send(nightjar_core::control::ClientMessage::ServerCommand(payload));
-        let name = running.server_commands.get(index).cloned().unwrap_or_default();
+            .send(nightjar_core::control::ClientMessage::ServerCommand(
+                payload,
+            ));
+        let name = running
+            .server_commands
+            .get(index)
+            .cloned()
+            .unwrap_or_default();
         self.toast(match sent {
             Ok(()) => trf("Sent ‘{}’ to the PC.", &[&name]),
             Err(e) => trf("Could not send the command: {}", &[&e]),

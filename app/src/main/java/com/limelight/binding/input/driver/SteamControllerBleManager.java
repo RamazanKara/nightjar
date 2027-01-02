@@ -98,7 +98,7 @@ public final class SteamControllerBleManager {
     /**
      * Checks whether Android currently sees a Bluetooth Steam Controller's lizard-mode
      * {@link InputDevice} (used to avoid prompting for {@code BLUETOOTH_CONNECT} when no Steam
-     * Controller is connected).
+     * Controller is connected or when only a USB/puck Steam Controller is attached).
      */
     public static boolean hasConnectedSteamControllerInputDevice() {
         int[] ids = InputDevice.getDeviceIds();
@@ -106,13 +106,7 @@ public final class SteamControllerBleManager {
             return false;
         }
         for (int id : ids) {
-            InputDevice dev = InputDevice.getDevice(id);
-            if (dev == null || dev.isVirtual()) {
-                continue;
-            }
-            if ((dev.getVendorId() == SteamController2026Driver.VALVE_VENDOR_ID
-                    && dev.getProductId() == SteamController2026Driver.PRODUCT_ID_BLE)
-                    || looksLikeSteamControllerName(dev.getName())) {
+            if (isSteamControllerInputDevice(InputDevice.getDevice(id))) {
                 return true;
             }
         }

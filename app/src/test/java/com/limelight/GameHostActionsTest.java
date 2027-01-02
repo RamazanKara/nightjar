@@ -126,6 +126,15 @@ public class GameHostActionsTest {
         assertEquals(Mode.OFF, GameHostActions.nextPrivacyCurtainMode(new Status(Mode.POSTER, true, false, true, 0)));
         // Unknown always resets safely to Off.
         assertEquals(Mode.OFF, GameHostActions.nextPrivacyCurtainMode(new Status(Mode.UNKNOWN, false, false, true, 0)));
+
+        // Blank-only (Mac) host cycles Off -> Blank -> Off and never sends Poster.
+        List<Mode> blankOnly = List.of(Mode.BLANK);
+        assertEquals(Mode.BLANK, GameHostActions.nextPrivacyCurtainMode(new Status(Mode.OFF, false, false, true, 0), blankOnly));
+        assertEquals(Mode.OFF, GameHostActions.nextPrivacyCurtainMode(new Status(Mode.OFF, true, false, true, 1), blankOnly));
+        assertEquals(Mode.OFF, GameHostActions.nextPrivacyCurtainMode(new Status(Mode.BLANK, true, false, true, 1), blankOnly));
+        assertEquals(Mode.OFF, GameHostActions.nextPrivacyCurtainMode(new Status(Mode.BLANK, false, false, true, 0), blankOnly));
+        assertEquals(Mode.OFF, GameHostActions.nextPrivacyCurtainMode(new Status(Mode.POSTER, true, false, true, 1), blankOnly));
+        assertEquals(Mode.OFF, GameHostActions.nextPrivacyCurtainMode(new Status(Mode.UNKNOWN, false, false, true, 0), blankOnly));
     }
 
     @Test public void failedBlankAndFailedPosterCyclePredictablyAndClearOverrideExplicitly() throws Exception {

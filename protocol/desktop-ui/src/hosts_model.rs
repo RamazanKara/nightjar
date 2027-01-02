@@ -39,6 +39,7 @@ pub const COVER_POINTS: [f32; 2] = [420.0, 630.0];
 struct CoversUsed {
     textures: std::collections::HashSet<egui::TextureId>,
     card_width: f32,
+    wide_goes: bool,
 }
 
 /// The widest card actually visible in this frame, in points before display scaling.
@@ -69,6 +70,22 @@ pub fn stamp_covers(
             used.insert(id, frame);
         }
         std::mem::take(&mut covers.card_width)
+    })
+}
+
+/// The look that keeps wide art on its stage is gone: what of it no other page shows can go too.
+pub fn let_wide_go(ctx: &egui::Context) {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<CoversUsed>(egui::Id::NULL)
+            .wide_goes = true
+    });
+}
+
+/// Whether [`let_wide_go`] was asked since the last call.
+pub fn wide_goes(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|d| {
+        let covers = d.get_temp_mut_or_default::<CoversUsed>(egui::Id::NULL);
+        std::mem::take(&mut covers.wide_goes)
     })
 }
 

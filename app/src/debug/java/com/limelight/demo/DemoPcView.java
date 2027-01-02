@@ -32,6 +32,9 @@ public final class DemoPcView extends PcView {
         } else if (HostStreamSettings.class.getName().equals(target)) {
             // PC settings… in a PC's menu opens the real per-PC screen on the fixtures.
             super.startActivityForResult(new Intent(intent).setClass(this, DemoHostStreamSettings.class), requestCode, options);
+        } else if (com.limelight.backup.BackupSyncActivity.class.getName().equals(target)
+                || android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS.equals(intent.getAction())) {
+            super.startActivityForResult(intent, requestCode, options);
         } else {
             Toast.makeText(this, R.string.demo_offline, Toast.LENGTH_SHORT).show();
         }
@@ -51,6 +54,41 @@ public final class DemoPcView extends PcView {
             }
         });
         if ("pair".equals(getIntent().getStringExtra("state"))) tapStudio(list, 0);
+        String state = getIntent().getStringExtra("state");
+        if ("bt_permission".equals(state) || "bt_permission_settings".equals(state)) {
+            boolean openSettings = "bt_permission_settings".equals(state);
+            list.postDelayed(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                final com.limelight.ui.BluetoothPermissionCard[] holder = new com.limelight.ui.BluetoothPermissionCard[1];
+                holder[0] = new com.limelight.ui.BluetoothPermissionCard(
+                        this,
+                        openSettings,
+                        () -> {
+                            if (holder[0] != null) holder[0].showOpenSettings();
+                        },
+                        () -> com.limelight.binding.input.BluetoothRumblePermission.openAppSettings(this),
+                        () -> com.limelight.binding.input.BluetoothRumblePermission.answered(this),
+                        () -> {});
+                holder[0].show();
+            }, 400);
+        } else if ("usb_dualsense".equals(state) || "usb_switch_pro".equals(state)) {
+            com.limelight.binding.input.driver.UsbControllerPrompts.Kind kind = "usb_switch_pro".equals(state)
+                    ? com.limelight.binding.input.driver.UsbControllerPrompts.Kind.SWITCH_PRO
+                    : com.limelight.binding.input.driver.UsbControllerPrompts.Kind.DUALSENSE;
+            list.postDelayed(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                androidx.appcompat.app.AlertDialog dialog = new com.limelight.ui.NavigationDialogBuilder(this)
+                        .setTitle(kind.titleRes)
+                        .setMessage(kind.bodyRes)
+                        .setPositiveButton(R.string.usb_prompt_turn_on, (d, which) ->
+                                com.limelight.binding.input.driver.UsbControllerPrompts.turnOn(this, kind))
+                        .setNegativeButton(R.string.usb_prompt_not_now, (d, which) ->
+                                com.limelight.binding.input.driver.UsbControllerPrompts.notNow(this, kind))
+                        .create();
+                dialog.setCanceledOnTouchOutside(false);
+                dialog.show();
+            }, 400);
+        }
     }
 
     /** Taps the Studio PC once the list has it. */

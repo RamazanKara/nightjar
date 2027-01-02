@@ -260,6 +260,12 @@ final class ControllerTestOutputs {
                 }
                 buildActions();
             }
+        } else if (dev == null && usbSupplier.get() == null
+                && com.limelight.binding.input.driver.SteamControllerBleManager.hasConnectedSteamControllerInputDevice()) {
+            if (BluetoothRumblePermission.hasBluetoothConnect(context)) {
+                BluetoothRumblePermission.granted(context);
+            }
+            buildActions();
         }
         if (dev == null || usbSupplier.get() != null || vibratorManager != null || vibrator != null) {
             if (showingCompanionRumbleActions) {
@@ -874,16 +880,24 @@ final class ControllerTestOutputs {
         }
         boolean canRumble = rumbleActions.getChildCount() > 0;
         boolean tvDirectRumble = InputRumbleThrottle.isAndroid14Tv(context);
-        boolean needsNearbyDevices = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && device != null
+        boolean steamControllerNeedsNearby = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && usbController == null
+                && !BluetoothRumblePermission.hasBluetoothConnect(context)
+                && ((device != null && com.limelight.binding.input.driver.SteamControllerBleManager.isSteamControllerInputDevice(device))
+                || (device == null && com.limelight.binding.input.driver.SteamControllerBleManager.hasConnectedSteamControllerInputDevice()));
+        boolean needsNearbyDevices = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && device != null
                 && usbController == null && (!canRumble || tvDirectRumble)
-                && bluetoothRumble.needsPermission() && context instanceof Activity;
+                && bluetoothRumble.needsPermission() && context instanceof Activity)
+                || (steamControllerNeedsNearby && context instanceof Activity);
         boolean deniedWithoutPrompt = needsNearbyDevices && BluetoothRumblePermission.wasDeniedWithoutPrompt(context);
         if (needsNearbyDevices) {
             if (deniedWithoutPrompt) {
                 addAction(rumbleActions, R.string.bluetooth_rumble_open_settings,
                         v -> BluetoothRumblePermission.openAppSettings((Activity) context));
             } else {
-                addAction(rumbleActions, R.string.bluetooth_rumble_yes, v -> requestNearbyDevicesPermission());
+                addAction(rumbleActions, steamControllerNeedsNearby
+                        ? R.string.bluetooth_controller_allow : R.string.bluetooth_rumble_yes,
+                        v -> requestNearbyDevicesPermission());
             }
         }
         boolean androidPad = device != null && usbController == null && vibratorManager == null && vibrator == null;
@@ -904,10 +918,14 @@ final class ControllerTestOutputs {
         rumbleActions.setVisibility(rumbleActions.getChildCount() > 0 ? View.VISIBLE : View.GONE);
         lightActions.setVisibility(lightActions.getChildCount() > 0 ? View.VISIBLE : View.GONE);
 
-        boolean anyController = device != null || usbController != null;
+        boolean anyController = device != null || usbController != null || steamControllerNeedsNearby;
         String rumbleText = !anyController ? context.getString(R.string.controller_test_waiting_short) :
                 deniedWithoutPrompt ?
                 context.getString(R.string.bluetooth_rumble_settings_note, context.getString(R.string.app_label)) :
+                steamControllerNeedsNearby ? context.getString(
+                        com.limelight.ui.BluetoothPermissionCard.isTelevision(context)
+                                ? R.string.bluetooth_controller_permission_body_tv
+                                : R.string.bluetooth_controller_permission_body) :
                 needsNearbyDevices ? context.getString(tvDirectRumble && canRumble
                         ? R.string.bluetooth_rumble_note_android14_tv : R.string.bluetooth_rumble_note) :
                 canRumble ? null : wiredXbox != null ? wiredXboxNote(wiredXbox) :

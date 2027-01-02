@@ -215,7 +215,7 @@ final class PcViewChrome {
                 view.refreshVisibility();
             });
         }
-        for (int id : new int[] {R.id.discovery_settings, R.id.discovery_scan, R.id.discovery_add, R.id.discovery_help, R.id.discovery_vpn}) {
+        for (int id : new int[] {R.id.discovery_settings, R.id.discovery_scan, R.id.discovery_add, R.id.discovery_help, R.id.discovery_vpn, R.id.first_run_transfer_action}) {
             view.findViewById(id).setOnFocusChangeListener(back);
         }
         setUpTip();
@@ -278,8 +278,8 @@ final class PcViewChrome {
                 y = top + step;
             } else {
                 x = left + (width - left - right) / 2f;
-                y = top + 2f * step;
-                over = Math.round(y + 1.3f * step);
+                y = top + 1.35f * step;
+                over = Math.round(y + 1.05f * step);
             }
         } else {
             step = Math.max(metrics.px(40), Math.min(metrics.px(104), height * .096f));
@@ -437,7 +437,7 @@ final class PcViewChrome {
 
     /** A screen reader reads the page's head before its PCs. */
     private void orderForReader() {
-        if (pcList != null) pcList.setAccessibilityTraversalAfter(page == Page.FOUND ? R.id.discovery_help
+        if (pcList != null) pcList.setAccessibilityTraversalAfter(page == Page.FOUND ? R.id.first_run_transfer_action
                 : tip.getVisibility() == View.VISIBLE ? tip.last().getId() : R.id.manuallyAddPc);
     }
 
@@ -508,22 +508,30 @@ final class PcViewChrome {
     /** Up and Down between the first run's words and the PCs under them; the focus search can't tell, since the list has the whole page. */
     private boolean betweenWordsAndList(KeyEvent event) {
         if (page != Page.FOUND || pcList == null || event.getAction() != KeyEvent.ACTION_DOWN || !event.hasNoModifiers()) return false;
+        View transfer = view.findViewById(R.id.first_run_transfer_action);
         if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN && noPcFoundLayout.hasFocus()) {
             View help = view.findViewById(R.id.discovery_help);
-            // When the actions wrap, visit the next row before the cards.
+            // When the actions wrap, visit the next row before the transfer card and the PC cards.
             if (discoveryAdd.isFocused() && help.getTop() > discoveryAdd.getTop()) return help.requestFocus();
             View reveal = view.findViewById(R.id.discovery_reveal);
-            if (reveal.isShown() && !reveal.isFocused() && reveal.getTop() > help.getTop()) {
+            if (reveal.isShown() && !reveal.isFocused() && !transfer.isFocused() && reveal.getTop() > help.getTop()) {
                 return reveal.requestFocus();
+            }
+            if (transfer.isShown() && !transfer.isFocused()) {
+                return transfer.requestFocus();
             }
             if (!pcList.requestFocus()) return false;
             pcList.setSelection(0);
             return true;
         }
-        if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP && pcList.hasFocus()
-                && pcList.getSelectedItemPosition() < Math.max(1, ((GridView) pcList).getNumColumns())) {
-            if (pcList instanceof AdaptiveGridView) ((AdaptiveGridView) pcList).clearMarkedAction();
-            return discoveryAdd.requestFocus();
+        if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) {
+            if (pcList.hasFocus() && pcList.getSelectedItemPosition() < Math.max(1, ((GridView) pcList).getNumColumns())) {
+                if (pcList instanceof AdaptiveGridView) ((AdaptiveGridView) pcList).clearMarkedAction();
+                return transfer.isShown() ? transfer.requestFocus() : discoveryAdd.requestFocus();
+            }
+            if (transfer.isFocused()) {
+                return discoveryAdd.requestFocus();
+            }
         }
         return false;
     }

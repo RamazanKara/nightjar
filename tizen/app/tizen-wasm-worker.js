@@ -237,17 +237,25 @@
         stopStreamLoop();
         emssHandles = msg.emssHandles || null;
         wasmMod.startStream(msg.cfg, Math.round(nowMs() * 1000));
+        var lastStatsMs = 0;
         streamTimer = setInterval(function () {
           if (!wasmMod) return;
-          var st = wasmMod.tickStream(Math.round(nowMs() * 1000));
+          var tNow = nowMs();
+          var st = wasmMod.tickStream(Math.round(tNow * 1000));
           var events = wasmMod.drainStreamEvents();
-          var stats = wasmMod.streamStats();
-          if (events && events.length > 0) {
-            workerSelf.postMessage({ type: 'stream_events', events: events, state: st, stats: stats });
-          } else if (st === 3 || st === 4) {
-            workerSelf.postMessage({ type: 'stream_events', events: [], state: st, stats: stats });
+          var hasEvents = Boolean(events && events.length > 0);
+          var isEnded = st === 3 || st === 4;
+          if (hasEvents || isEnded || tNow - lastStatsMs >= 500) {
+            lastStatsMs = tNow;
+            var stats = wasmMod.streamStats();
+            workerSelf.postMessage({
+              type: 'stream_events',
+              events: hasEvents ? events : [],
+              state: st,
+              stats: stats,
+            });
           }
-          if (st === 3 || st === 4) {
+          if (isEnded) {
             stopStreamLoop();
           }
         }, 8);

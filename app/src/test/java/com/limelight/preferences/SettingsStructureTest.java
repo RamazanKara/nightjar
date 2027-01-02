@@ -64,6 +64,9 @@ public class SettingsStructureTest {
     static ActivityController<StreamSettings> startPreferences(SettingDevices devices) {
         ActivityController<StreamSettings> controller = settings();
         if (devices != null) controller.get().devices = devices;
+        // Android grants this to the app itself; with USB the screen listens for controllers being plugged in.
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(
+                RuntimeEnvironment.getApplication().getPackageName() + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION");
         controller.create().start().postCreate(null).resume().postResume();
         return controller;
     }

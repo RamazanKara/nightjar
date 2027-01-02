@@ -34,8 +34,12 @@ export function validateEmssVideoConfig(config, { rejectVideoMime = null, disabl
   const luma = w * h;
   const rate = luma * fps;
 
-  // Bare 'video/av1' or hvc1 (MP4 container tag instead of Annex-B hev1) are rejected by EMSS.
-  if (mime === 'video/av1' || /codecs="hvc1\./i.test(mime)) {
+  // Bare 'video/av1' returns ConfigInvalidMimeTypeError on Samsung Tizen 7.0 emulator;
+  // hvc1 (MP4 container tag instead of Annex-B hev1) is rejected for raw Annex-B streaming.
+  if (mime === 'video/av1') {
+    return 'ConfigInvalidMimeTypeError';
+  }
+  if (/codecs="hvc1\./i.test(mime)) {
     return 'ConfigInvalidCodecError';
   }
 
@@ -83,10 +87,12 @@ export function validateEmssVideoConfig(config, { rejectVideoMime = null, disabl
     return 'ConfigSupported';
   }
 
-  // AV1 level checks (disableAv1 simulates 2020-2021 TVs without AV1 HW decoder)
+  // AV1 level checks (disableAv1 simulates 2020-2021 TVs without AV1 HW decoder;
+  // real Samsung Tizen 7.0 emulator rejects AV1 > 60 FPS with ConfigInvalidFramerateError).
   const av1 = /codecs="av01\.0\.(\d{2})M\.(08|10)"/.exec(mime);
   if (av1) {
     if (disableAv1) return 'ConfigInvalidCodecError';
+    if (fps > 60) return 'ConfigInvalidFramerateError';
     const lvl = Number(av1[1]);
     const limits = {
       4: [665856, 19975680],
@@ -109,6 +115,7 @@ export function validateEmssVideoConfig(config, { rejectVideoMime = null, disabl
 
 export function createTizenWasmStub({
   legacyTizen55 = false,
+  tizen60Quirks = false,
   rejectVideoMime = null,
   disableAv1 = false,
   rejectUltraLowVideo = false,
@@ -202,6 +209,32 @@ export function createTizenWasmStub({
       return validateEmssVideoConfig(config, { rejectVideoMime, disableAv1 });
     }
   }
+  const validateAudioImpl = StubElementaryMediaTrack.ValidateAudioConfig;
+  const validateVideoImpl = StubElementaryMediaTrack.ValidateVideoConfig;
+  if (tizen60Quirks) {
+    // Real Samsung Tizen 6.0 emulator exposes Validate*Config on ElementaryMediaTrack.prototype
+    // as instance methods rather than static methods on ElementaryMediaTrack.
+    delete StubElementaryMediaTrack.ValidateAudioConfig;
+    delete StubElementaryMediaTrack.ValidateVideoConfig;
+    StubElementaryMediaTrack.prototype.ValidateAudioConfig = function (config) {
+      if (!(this instanceof StubElementaryMediaTrack)) throw new TypeError('Illegal invocation');
+      return validateAudioImpl.call(StubElementaryMediaTrack, config);
+    };
+    StubElementaryMediaTrack.prototype.ValidateVideoConfig = function (config, latencyMode, renderingMode) {
+      if (!(this instanceof StubElementaryMediaTrack)) throw new TypeError('Illegal invocation');
+      if (arguments.length < 2) {
+        throw new TypeError(
+          `Failed to execute 'ValidateVideoConfig' on 'ElementaryMediaTrack': 2 arguments required, but only ${arguments.length} present.`,
+        );
+      }
+      return validateVideoImpl.call(
+        StubElementaryMediaTrack,
+        config,
+        latencyMode,
+        renderingMode || 'rendering-mode-media-element',
+      );
+    };
+  }
 
   class StubElementaryMediaStreamSource {
     constructor(modeOrLatency, renderingMode) {
@@ -264,8 +297,9 @@ export function createTizenWasmStub({
             track.isOpen = true;
             if (track.kind === 'video') track.expectsKeyframe = true;
           }
-          this._emit('sourceopen');
+          // Real Tizen 6.0 emulator fires trackopen BEFORE sourceopen.
           for (const track of this.tracks) track._emit('trackopen');
+          this._emit('sourceopen');
           done();
         }, 2);
       }
@@ -300,7 +334,7 @@ export function createTizenWasmStub({
         throw new TypeError('addAudioTrack requires a config dictionary');
       }
       this._assertTrackAddable();
-      const verdict = StubElementaryMediaTrack.ValidateAudioConfig(config);
+      const verdict = validateAudioImpl(config);
       if (verdict !== 'ConfigSupported') {
         throw makeNamedError(verdict, `Invalid audio config: ${verdict} (${config.channelLayout})`);
       }
@@ -396,6 +430,9 @@ export function createTizenWasmStub({
       }
       if (this.closing) {
         throw makeNamedError('CloseInProgressError', 'Cannot call close() while close() is already in progress');
+      }
+      if (tizen60Quirks && this.readyState === 'closed') {
+        throw makeNamedError('InvalidStateError', 'An attempt was made to use an object that is not, or is no longer, usable.');
       }
       this.opening = false;
       this._openPendingResolve = null;
@@ -568,20 +605,44 @@ export function createTizenWasmStub({
     return { videoEl, URL: URLApi };
   }
 
+  // Real Samsung Tizen exposes ErrorCodes as a WebIDL interface constructor (`typeof === 'function'`)
+  // with standard Linux errno constants on both the constructor and its prototype.
+  function StubErrorCodes() {}
+  const LINUX_ERROR_CODES = {
+    EPERM: 1, ENOENT: 2, EINTR: 4, EIO: 5, EBADF: 9, EAGAIN: 11, EWOULDBLOCK: 11,
+    ENOMEM: 12, EACCES: 13, EFAULT: 14, EINVAL: 22, EMFILE: 24, EPIPE: 32, ENOSYS: 38,
+    ENOTSOCK: 88, EDESTADDRREQ: 89, EMSGSIZE: 90, EPROTOTYPE: 91, ENOPROTOOPT: 92,
+    EPROTONOSUPPORT: 93, EOPNOTSUPP: 95, ENOTSUP: 95, EAFNOSUPPORT: 97, EADDRINUSE: 98,
+    EADDRNOTAVAIL: 99, ENETDOWN: 100, ENETUNREACH: 101, ECONNABORTED: 103,
+    ECONNRESET: 104, ENOBUFS: 105, EISCONN: 106, ENOTCONN: 107, ETIMEDOUT: 110,
+    ECONNREFUSED: 111, EHOSTDOWN: 112, EHOSTUNREACH: 113, EALREADY: 114, EINPROGRESS: 115,
+  };
+  for (const [k, v] of Object.entries(LINUX_ERROR_CODES)) {
+    StubErrorCodes[k] = v;
+    StubErrorCodes.prototype[k] = v;
+  }
+
   const tizentvwasm = {
     availableApis: legacyTizen55
       ? undefined
       : [
           {
             name: 'ElementaryMediaStreamSource',
-            version: '2.0',
-            apiLevels: [1, 2, 3],
-            features: ['base-emss', 'construct-with-modes', 'ultra-low-latency', 'video-texture'],
+            version: tizen60Quirks ? '5.7283abf/7a03da4/7608aa4-680533d' : '2.0',
+            apiLevels: tizen60Quirks ? [] : [1, 2, 3],
+            features: [
+              'base-emss',
+              'video-texture',
+              'software-decoding',
+              'construct-with-modes',
+              'low-latency-video-texture',
+              'ultra-low-latency',
+            ],
           },
           {
             name: 'TizenSockets',
-            version: '1.0',
-            apiLevels: [1],
+            version: tizen60Quirks ? '1.7283abf/d6d9427' : '1.0',
+            apiLevels: tizen60Quirks ? [] : [1],
             features: [],
           },
         ],
@@ -600,19 +661,10 @@ export function createTizenWasmStub({
     InetAddress: StubInetAddress,
     IpMreq: StubIpMreq,
     PollFd: StubPollFd,
-    SockFlags: { SOCK_NONBLOCK: 1, SOCK_CLOEXEC: 2 },
-    PollFlags: { POLLIN: 1, POLLOUT: 4, POLLERR: 8, POLLHUP: 16, POLLNVAL: 32 },
+    SockFlags: { SOCK_DEFAULT: 0, SOCK_NONBLOCK: 2048, SOCK_CLOEXEC: 524288 },
+    PollFlags: { POLLIN: 1, POLLPRI: 2, POLLOUT: 4, POLLERR: 8, POLLHUP: 16, POLLNVAL: 32 },
     MsgFlags: { MSG_PEEK: 2, MSG_WAITALL: 256, MSG_NOSIGNAL: 16384 },
-    ErrorCodes: {
-      EAGAIN: 11,
-      EWOULDBLOCK: 11,
-      EBADF: 9,
-      EINVAL: 22,
-      EPIPE: 32,
-      ECONNRESET: 104,
-      ETIMEDOUT: 110,
-      ECONNREFUSED: 111,
-    },
+    ErrorCodes: StubErrorCodes,
     SocketsManager: socketsBackend
       ? new Proxy(socketsBackend, {
           get(target, prop) {

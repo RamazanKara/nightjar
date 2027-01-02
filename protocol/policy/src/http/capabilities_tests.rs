@@ -1576,6 +1576,77 @@ fn privacy_curtain_monitor_switch_and_dvr_download_are_capability_gated_with_vie
 }
 
 #[test]
+fn privacy_curtain_modes_support_mac_blank_only_and_legacy_hosts() {
+    use rubylight_native_api::privacy_curtain::PrivacyCurtainMode as Mode;
+
+    let xml =
+        include_str!("../../../../app/src/test/resources/protocol/rubylight-30-serverinfo.xml");
+    let host = HostCapabilities::from_server_info_xml(xml).unwrap();
+    let parse = |raw: &str| -> NativeCapabilities { serde_json::from_str(raw).unwrap() };
+
+    // Legacy Windows/Linux host: feature listed, privacy_curtain_modes omitted -> both modes.
+    let legacy = host.with_native(&parse(
+        r#"{"api_version":1,"host":{"name":"PC","version":"8.0.0","unique_id":"pc"},"features":["session.privacy_curtain"],"permissions":{"list":true,"view":true,"launch":true,"host_control":false}}"#,
+    ));
+    assert!(legacy.has(Feature::PrivacyCurtain));
+    assert_eq!(
+        legacy.privacy_curtain_modes(),
+        vec![Mode::Blank, Mode::Poster]
+    );
+
+    // New Windows/Linux host: feature listed + both modes -> both modes.
+    let win = host.with_native(&parse(
+        r#"{"api_version":1,"host":{"name":"PC","version":"8.3.0","unique_id":"pc"},"features":["session.privacy_curtain"],"privacy_curtain_modes":["blank","poster"],"permissions":{"list":true,"view":true,"launch":true,"host_control":false}}"#,
+    ));
+    assert!(win.has(Feature::PrivacyCurtain));
+    assert_eq!(win.privacy_curtain_modes(), vec![Mode::Blank, Mode::Poster]);
+
+    // Mac host: feature omitted so old Nightjar stays quiet, modes = ["blank"] -> blank-only.
+    let mac = host.with_native(&parse(
+        r#"{"api_version":1,"host":{"name":"Mac","version":"8.3.0","unique_id":"mac"},"features":["library"],"privacy_curtain_modes":["blank"],"permissions":{"list":true,"view":true,"launch":true,"host_control":false}}"#,
+    ));
+    assert!(mac.has(Feature::PrivacyCurtain));
+    assert_eq!(mac.privacy_curtain_modes(), vec![Mode::Blank]);
+    let cached = HostCapabilities::from_versioned_json(&mac.to_versioned_json().unwrap());
+    assert_eq!(cached, mac);
+    assert_eq!(cached.privacy_curtain_modes(), vec![Mode::Blank]);
+
+    // Mac without View or Launch -> never offered.
+    let mac_list_only = host.with_native(&parse(
+        r#"{"api_version":1,"host":{"name":"Mac","version":"8.3.0","unique_id":"mac"},"features":["library"],"privacy_curtain_modes":["blank"],"permissions":{"list":true,"view":false,"launch":false,"host_control":false}}"#,
+    ));
+    assert_eq!(
+        mac_list_only.availability(Feature::PrivacyCurtain),
+        Availability::NEVER
+    );
+    assert!(mac_list_only.privacy_curtain_modes().is_empty());
+
+    // Empty or unknown-only modes -> never offered.
+    for modes in ["[]", r#"["future_mode"]"#] {
+        let empty = host.with_native(&parse(&format!(
+            r#"{{"api_version":1,"host":{{"name":"X","version":"8.3.0","unique_id":"x"}},"features":["session.privacy_curtain"],"privacy_curtain_modes":{modes},"permissions":{{"list":true,"view":true,"launch":true,"host_control":false}}}}"#
+        )));
+        assert_eq!(
+            empty.availability(Feature::PrivacyCurtain),
+            Availability::NEVER
+        );
+        assert!(empty.privacy_curtain_modes().is_empty());
+    }
+
+    // Legacy persisted versioned JSON (has privacyCurtainOffered:true, no privacyCurtainModes)
+    // restores both modes.
+    let mut saved: serde_json::Value =
+        serde_json::from_str(&legacy.to_versioned_json().unwrap()).unwrap();
+    saved.as_object_mut().unwrap().remove("privacyCurtainModes");
+    let restored = HostCapabilities::from_versioned_json(&saved.to_string());
+    assert!(restored.has(Feature::PrivacyCurtain));
+    assert_eq!(
+        restored.privacy_curtain_modes(),
+        vec![Mode::Blank, Mode::Poster]
+    );
+}
+
+#[test]
 fn game_updates_are_capability_gated_with_launch() {
     let xml =
         include_str!("../../../../app/src/test/resources/protocol/rubylight-30-serverinfo.xml");

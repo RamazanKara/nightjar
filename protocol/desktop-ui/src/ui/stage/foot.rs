@@ -131,6 +131,7 @@ impl Stage<'_> {
         Placed {
             stage: Rect::from_x_y_ranges(screen.x_range(), body.top()..=end),
             title,
+            words: title,
             actions,
             cover: None,
             upright: false,

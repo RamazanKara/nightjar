@@ -40,9 +40,7 @@ fn show_frame_generation(
     let methods: Vec<FrameGeneration> = FrameGeneration::offered(choice)
         .filter(|each| each.on())
         .collect();
-    let says = device_offered
-        .then(|| s.frame_generation_says())
-        .flatten();
+    let says = device_offered.then(|| s.frame_generation_says()).flatten();
     let step = says.as_ref().and_then(|says| says.step);
     let action_label = step.map(|step| match step {
         Step::SwitchPacing => tr("Switch to Balanced and reconnect"),
@@ -656,12 +654,15 @@ impl Host<'_> {
                         self.s.set_stream_muted(false);
                     }
                 }
-                let current = self.next_sound_destination.or(self.saved_sound_destination).unwrap_or_else(|| {
-                    nightjar_policy::choices::SoundDestination::from_saved(
-                        self.s.settings.play_audio_on_host,
-                        self.s.settings.mute_audio,
-                    )
-                });
+                let current = self
+                    .next_sound_destination
+                    .or(self.saved_sound_destination)
+                    .unwrap_or_else(|| {
+                        nightjar_policy::choices::SoundDestination::from_saved(
+                            self.s.settings.play_audio_on_host,
+                            self.s.settings.mute_audio,
+                        )
+                    });
                 if let Some(next) = draw_sound_destination(ui, current) {
                     *self.next_sound_destination = Some(next);
                 }
@@ -869,11 +870,12 @@ impl Host<'_> {
                     let muted = !s.stream_muted();
                     s.set_stream_muted(muted);
                 }
-                // Off, blank and poster in turn; without an answer yet it asks the PC again.
+                // Cycles through the host's supported curtain modes; without an answer yet it asks the PC again.
                 PRIVACY_CURTAIN => {
                     if let Some(client) = s.host_client() {
                         if self.privacy_curtain.status.is_some() {
-                            self.privacy_curtain.cycle(client, s.shared.waker());
+                            let modes = s.plan.info.capabilities.privacy_curtain_modes();
+                            self.privacy_curtain.cycle(client, s.shared.waker(), &modes);
                         } else {
                             self.privacy_curtain.refresh(client, s.shared.waker());
                         }
@@ -1040,9 +1042,7 @@ impl Host<'_> {
                 let mut on = self.s.settings.audio_haptics;
                 Some(menu_style::switch(ui, Icon::Pulse, tr("Audio-to-haptics"), &mut on).changed())
             }
-            "zoom" => {
-                Some(menu_style::action(ui, Icon::Screen, tr("Reset zoom"), None).clicked())
-            }
+            "zoom" => Some(menu_style::action(ui, Icon::Screen, tr("Reset zoom"), None).clicked()),
             "controls_below" => {
                 let mut on = self.s.settings.osc_below;
                 Some(

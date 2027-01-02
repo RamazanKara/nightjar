@@ -706,6 +706,21 @@ fn monitor_switch_round_trips_and_request_stays_strict() {
     assert_eq!(feature::PRIVACY_CURTAIN, "session.privacy_curtain");
     assert_eq!(feature::DVR_DOWNLOAD, "stream.dvr.download");
 
+    // Capabilities decodes omitted, blank-only, full, and forward-compatible privacy curtain modes.
+    let legacy_caps: Capabilities = round_trip("capabilities");
+    assert_eq!(legacy_caps.privacy_curtain_modes, None);
+    let mac_caps: Capabilities = serde_json::from_str(
+        r#"{"api_version":1,"host":{"name":"Mac","version":"8.3.0","unique_id":"m"},"features":["library"],"permissions":{"list":true,"view":true,"launch":true,"host_control":false},"privacy_curtain_modes":["blank","future"]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        mac_caps.privacy_curtain_modes,
+        Some(vec![
+            rubylight_native_api::privacy_curtain::PrivacyCurtainMode::Blank,
+            rubylight_native_api::privacy_curtain::PrivacyCurtainMode::Unknown,
+        ])
+    );
+
     let req: SwitchDisplayRequest =
         serde_json::from_value(json!({"name": r"\\.\DISPLAY2"})).unwrap();
     assert_eq!(req.name, r"\\.\DISPLAY2");

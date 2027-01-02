@@ -64,7 +64,7 @@ const WALKED: [(&str, [f32; 2]); 5] = [
     ("tablet", [750., 832.]),
     ("tv", [960., 540.]),
 ];
-const LOOKS: [&str; 6] = [
+pub(super) const LOOKS: [&str; 6] = [
     "",
     "almanac",
     "high-score",
@@ -175,7 +175,7 @@ fn plugin_arrow_keys_reach_the_bar_from_a_games_page() {
 }
 
 /// The game the stage of Home shows.
-fn shown(f: &Frames) -> String {
+pub(super) fn shown(f: &Frames) -> String {
     f.l.hero
         .as_ref()
         .expect("a game on the stage")
@@ -183,7 +183,7 @@ fn shown(f: &Frames) -> String {
         .clone()
 }
 
-fn rest(f: &mut Frames) {
+pub(super) fn rest(f: &mut Frames) {
     (0..3).for_each(|_| drop(f.settle()));
 }
 
