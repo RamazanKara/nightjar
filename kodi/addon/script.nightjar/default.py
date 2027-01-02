@@ -438,6 +438,7 @@ def build_command(
         "--no-block",
         "--property=SyslogIdentifier=nightjar-kodi",
         "--property=Conflicts=eventlircd.service",
+        "--property=LimitNOFILE=16384",
         *env_props,
         f"--property=ExecStartPre={session} begin",
         f"--property=ExecStopPost={session} end",

@@ -800,6 +800,7 @@ def test_real_binary_and_real_host(unpack_dir, desktop_tarball, host_bin):
             assert captured["check"] is True
             cmd = captured["cmd"]
             assert any(arg.startswith("--property=Environment=NIGHTJAR_CONFIG_DIR=") for arg in cmd)
+            assert "--property=LimitNOFILE=16384" in cmd
             assert "--desktop-bin" in cmd and desktop_bin in cmd
             assert "--quit-on-exit" in cmd
             assert calls["builtins"] == ["RestartApp"]
