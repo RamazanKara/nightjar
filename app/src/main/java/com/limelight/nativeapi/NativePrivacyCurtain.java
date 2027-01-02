@@ -11,6 +11,10 @@ import com.limelight.nvstream.jni.Json;
 
 import org.json.JSONException;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 
 /** Typed representation of {@code GET/POST /session/privacy-curtain} responses and capability gating. */
@@ -42,14 +46,23 @@ public final class NativePrivacyCurtain {
 
         /** Cycles {@code Off -> Blank -> Poster -> Off} (unknown resets safely to {@code Off}). */
         public Mode next() {
-            switch (this) {
-                case OFF: return BLANK;
-                case BLANK: return POSTER;
-                case POSTER:
-                case UNKNOWN:
-                default:
-                    return OFF;
+            return next(Arrays.asList(BLANK, POSTER));
+        }
+
+        /** Cycles through the offered active modes (e.g. {@code Off -> Blank -> Off} on a Mac). */
+        public Mode next(List<Mode> offered) {
+            if (offered == null || offered.isEmpty()) return OFF;
+            List<Mode> activeModes = new ArrayList<>(offered.size());
+            for (Mode mode : offered) {
+                if (mode == BLANK || mode == POSTER) activeModes.add(mode);
             }
+            if (activeModes.isEmpty()) return OFF;
+            if (this == OFF) return activeModes.get(0);
+            int idx = activeModes.indexOf(this);
+            if (idx >= 0 && idx + 1 < activeModes.size()) {
+                return activeModes.get(idx + 1);
+            }
+            return OFF;
         }
     }
 
@@ -119,15 +132,39 @@ public final class NativePrivacyCurtain {
 
     /** Whether {@code host} offers physical privacy curtain control via {@link HostCapabilities.Feature#PRIVACY_CURTAIN}. */
     public static boolean hostOffers(ComputerDetails host) {
-        if (host == null || host.caps == null) return false;
-        if (host.caps.has(HostCapabilities.Feature.PRIVACY_CURTAIN)) return true;
+        return !hostModes(host).isEmpty();
+    }
+
+    /** Active privacy curtain modes offered by {@code host} ({@code [BLANK]} on Mac, {@code [BLANK, POSTER]} on Windows/Linux). */
+    public static List<Mode> hostModes(ComputerDetails host) {
+        HostCapabilities caps = effectiveCapabilities(host);
+        if (caps == null || !caps.has(HostCapabilities.Feature.PRIVACY_CURTAIN)) {
+            return Collections.emptyList();
+        }
+        List<String> raw = caps.privacyCurtainModes();
+        if (raw.isEmpty()) {
+            return Arrays.asList(Mode.BLANK, Mode.POSTER);
+        }
+        List<Mode> out = new ArrayList<>(raw.size());
+        for (String name : raw) {
+            Mode parsed = Mode.fromWire(name);
+            if ((parsed == Mode.BLANK || parsed == Mode.POSTER) && !out.contains(parsed)) {
+                out.add(parsed);
+            }
+        }
+        return out.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(out);
+    }
+
+    private static HostCapabilities effectiveCapabilities(ComputerDetails host) {
+        if (host == null || host.caps == null) return null;
+        if (host.caps.has(HostCapabilities.Feature.PRIVACY_CURTAIN)) return host.caps;
         String known = KnownCapabilities.of(host.uuid);
-        if (known == null) return false;
+        if (known == null) return host.caps;
         try {
-            return host.caps.withNativeCapabilities(known).has(HostCapabilities.Feature.PRIVACY_CURTAIN);
+            return host.caps.withNativeCapabilities(known);
         } catch (JSONException e) {
             LimeLog.warning("Privacy curtain: unreadable native capabilities: " + e.getMessage());
-            return false;
+            return null;
         }
     }
 }
