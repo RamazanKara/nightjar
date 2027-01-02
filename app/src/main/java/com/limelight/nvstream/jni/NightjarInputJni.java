@@ -320,10 +320,14 @@ public final class NightjarInputJni {
 
     /** Lists, validates, adds or removes user-defined button combinations, returning JSON. */
     public static native String padComboEdit(String text, String op, int buttons, int targetIdx, int removeIdx,
-                                             int menuMask, int menuAlsoMask, int quitMask, int shortcutMask, int vendor);
+                                             int menuMask, int menuAlsoMask, int quitMask, int shortcutMask,
+                                             int vendor, int paddleStyle);
 
     /** Formats a physical Moonlight button mask in the controller's own button names. */
-    public static native String padComboFormat(int mask, int vendor);
+    public static native String padComboFormat(int mask, int vendor, int paddleStyle);
+
+    /** Detects back-paddle naming style (0 = neutral, 1 = Steam L4/R4/L5/R5, 2 = Xbox Elite P1-P4). */
+    public static native int padComboPaddleStyle(int vendor, int product, String name);
 
     /** Maps an Android keyCode + scanCode (including back paddles) to a Moonlight button flag. */
     public static native int padComboButtonFlag(int keyCode, int scanCode, boolean hasPaddles);

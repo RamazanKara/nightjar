@@ -57,6 +57,67 @@ pub enum ComboButton {
     Touchpad = 20,
 }
 
+/// Controller-specific back-paddle naming when the connected controller is known.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PaddleNames {
+    /// Neutral names when no specific back-paddle controller is detected: Paddle 1–4.
+    #[default]
+    Neutral,
+    /// Valve Steam Controller / Steam Deck: L4, R4, L5, R5 (`PADDLE2`, `PADDLE1`, `PADDLE4`, `PADDLE3`).
+    Steam,
+    /// Xbox Elite (Series 1 & 2): P1–P4.
+    XboxElite,
+}
+
+impl PaddleNames {
+    /// Stable wire/JNI integer encoding (`0 = Neutral`, `1 = Steam`, `2 = XboxElite`).
+    pub const fn code(self) -> i32 {
+        match self {
+            Self::Neutral => 0,
+            Self::Steam => 1,
+            Self::XboxElite => 2,
+        }
+    }
+
+    pub const fn from_code(code: i32) -> Self {
+        match code {
+            1 => Self::Steam,
+            2 => Self::XboxElite,
+            _ => Self::Neutral,
+        }
+    }
+
+    /// Detects controller-specific back-paddle names from USB/Bluetooth VID/PID and device name.
+    pub fn detect(vendor_id: u16, product_id: u16, name: &str) -> Self {
+        const VALVE_VID: u16 = 0x28DE;
+        const MICROSOFT_VID: u16 = 0x045E;
+        let lower = name.to_ascii_lowercase();
+        if vendor_id == VALVE_VID || lower.contains("steam") || lower.contains("deck") {
+            return Self::Steam;
+        }
+        if (vendor_id == MICROSOFT_VID && matches!(product_id, 0x02E3 | 0x0B00 | 0x0B05 | 0x0B22))
+            || (lower.contains("elite") && (vendor_id == MICROSOFT_VID || lower.contains("xbox")))
+        {
+            return Self::XboxElite;
+        }
+        Self::Neutral
+    }
+
+    /// Detects controller-specific back-paddle names from a desktop pad key (e.g. `"usb:28de:1302"`)
+    /// and its display name.
+    pub fn of_key_and_name(key: &str, name: &str) -> Self {
+        let mut parts = key.split(':');
+        let (vid, pid) = match (parts.next(), parts.next(), parts.next()) {
+            (Some(_), Some(v), Some(p)) => (
+                u16::from_str_radix(v, 16).unwrap_or(0),
+                u16::from_str_radix(p, 16).unwrap_or(0),
+            ),
+            _ => (0, 0),
+        };
+        Self::detect(vid, pid, name)
+    }
+}
+
 impl ComboButton {
     /// All 21 physical buttons in SDL3 `SDL_GamepadButton` index order.
     pub const ALL: [Self; 21] = [
@@ -175,8 +236,43 @@ impl ComboButton {
         Self::ALL.into_iter().find(|b| b.flag() == flag)
     }
 
-    /// Controller-aware button name (Xbox, PlayStation, Nintendo glyphs where applicable).
+    /// Display order in formatted combinations and button pickers for `paddles`.
+    pub const fn display_order(paddles: PaddleNames) -> [Self; 21] {
+        match paddles {
+            PaddleNames::Steam => [
+                Self::Paddle2, // L4
+                Self::Paddle1, // R4
+                Self::Paddle4, // L5
+                Self::Paddle3, // R5
+                Self::Lb,
+                Self::Rb,
+                Self::Ls,
+                Self::Rs,
+                Self::Back,
+                Self::Start,
+                Self::Guide,
+                Self::A,
+                Self::B,
+                Self::X,
+                Self::Y,
+                Self::Up,
+                Self::Down,
+                Self::Left,
+                Self::Right,
+                Self::Misc,
+                Self::Touchpad,
+            ],
+            PaddleNames::Neutral | PaddleNames::XboxElite => Self::DISPLAY_ORDER,
+        }
+    }
+
+    /// Controller-aware button name using neutral paddle names.
     pub fn label(self, style: Style) -> &'static str {
+        self.label_for(style, PaddleNames::Neutral)
+    }
+
+    /// Controller-aware button name using `paddles` for back-paddle labels.
+    pub fn label_for(self, style: Style, paddles: PaddleNames) -> &'static str {
         match self {
             Self::A => style.face(Face::South),
             Self::B => style.face(Face::East),
@@ -194,10 +290,26 @@ impl ComboButton {
             Self::Left => "D-pad left",
             Self::Right => "D-pad right",
             Self::Misc => "Share / Misc",
-            Self::Paddle1 => "Paddle 1",
-            Self::Paddle2 => "Paddle 2",
-            Self::Paddle3 => "Paddle 3",
-            Self::Paddle4 => "Paddle 4",
+            Self::Paddle1 => match paddles {
+                PaddleNames::Steam => "R4",
+                PaddleNames::XboxElite => "P1",
+                PaddleNames::Neutral => "Paddle 1",
+            },
+            Self::Paddle2 => match paddles {
+                PaddleNames::Steam => "L4",
+                PaddleNames::XboxElite => "P2",
+                PaddleNames::Neutral => "Paddle 2",
+            },
+            Self::Paddle3 => match paddles {
+                PaddleNames::Steam => "R5",
+                PaddleNames::XboxElite => "P3",
+                PaddleNames::Neutral => "Paddle 3",
+            },
+            Self::Paddle4 => match paddles {
+                PaddleNames::Steam => "L5",
+                PaddleNames::XboxElite => "P4",
+                PaddleNames::Neutral => "Paddle 4",
+            },
             Self::Touchpad => "Touchpad click",
         }
     }
@@ -254,17 +366,20 @@ pub fn moonlight_mask_to_sdl(moonlight: u32) -> u32 {
     out
 }
 
-/// Formats a Moonlight button mask as a human-readable chord using the controller's style.
+/// Formats a Moonlight button mask as a human-readable chord using neutral paddle names.
 pub fn format_buttons(mask: u32, style: Style) -> String {
-    let parts: Vec<&str> = ComboButton::DISPLAY_ORDER
+    format_buttons_for(mask, style, PaddleNames::Neutral)
+}
+
+/// Formats a Moonlight button mask as a human-readable chord (`"Paddle 1 + Paddle 2"`, `"L4 + R4"`,
+/// `"P1 + P2"`) using the connected controller's style and back-paddle names.
+pub fn format_buttons_for(mask: u32, style: Style, paddles: PaddleNames) -> String {
+    let parts: Vec<&str> = ComboButton::display_order(paddles)
         .into_iter()
         .filter(|b| mask & b.flag() != 0)
-        .map(|b| b.label(style))
+        .map(|b| b.label_for(style, paddles))
         .collect();
-    if parts.is_empty() {
-        return String::new();
-    }
-    style.chord(&parts)
+    parts.join(" + ")
 }
 
 /// What the PC receives when a combination is held.
@@ -393,31 +508,36 @@ impl Target {
         matches!(self, Self::QuickAccess)
     }
 
-    /// Human-readable target label in the controller's style.
+    /// Human-readable target label in the controller's style using neutral paddle names.
     pub fn label(self, style: Style) -> &'static str {
+        self.label_for(style, PaddleNames::Neutral)
+    }
+
+    /// Human-readable target label using `paddles` for back-paddle names.
+    pub fn label_for(self, style: Style, paddles: PaddleNames) -> &'static str {
         match self {
             Self::Guide => "Guide",
             Self::QuickAccess => "Quick Access",
-            Self::A => ComboButton::A.label(style),
-            Self::B => ComboButton::B.label(style),
-            Self::X => ComboButton::X.label(style),
-            Self::Y => ComboButton::Y.label(style),
-            Self::Lb => ComboButton::Lb.label(style),
-            Self::Rb => ComboButton::Rb.label(style),
-            Self::Ls => ComboButton::Ls.label(style),
-            Self::Rs => ComboButton::Rs.label(style),
-            Self::Start => ComboButton::Start.label(style),
-            Self::Back => ComboButton::Back.label(style),
-            Self::Up => ComboButton::Up.label(style),
-            Self::Down => ComboButton::Down.label(style),
-            Self::Left => ComboButton::Left.label(style),
-            Self::Right => ComboButton::Right.label(style),
-            Self::Touchpad => ComboButton::Touchpad.label(style),
-            Self::Misc => ComboButton::Misc.label(style),
-            Self::Paddle1 => ComboButton::Paddle1.label(style),
-            Self::Paddle2 => ComboButton::Paddle2.label(style),
-            Self::Paddle3 => ComboButton::Paddle3.label(style),
-            Self::Paddle4 => ComboButton::Paddle4.label(style),
+            Self::A => ComboButton::A.label_for(style, paddles),
+            Self::B => ComboButton::B.label_for(style, paddles),
+            Self::X => ComboButton::X.label_for(style, paddles),
+            Self::Y => ComboButton::Y.label_for(style, paddles),
+            Self::Lb => ComboButton::Lb.label_for(style, paddles),
+            Self::Rb => ComboButton::Rb.label_for(style, paddles),
+            Self::Ls => ComboButton::Ls.label_for(style, paddles),
+            Self::Rs => ComboButton::Rs.label_for(style, paddles),
+            Self::Start => ComboButton::Start.label_for(style, paddles),
+            Self::Back => ComboButton::Back.label_for(style, paddles),
+            Self::Up => ComboButton::Up.label_for(style, paddles),
+            Self::Down => ComboButton::Down.label_for(style, paddles),
+            Self::Left => ComboButton::Left.label_for(style, paddles),
+            Self::Right => ComboButton::Right.label_for(style, paddles),
+            Self::Touchpad => ComboButton::Touchpad.label_for(style, paddles),
+            Self::Misc => ComboButton::Misc.label_for(style, paddles),
+            Self::Paddle1 => ComboButton::Paddle1.label_for(style, paddles),
+            Self::Paddle2 => ComboButton::Paddle2.label_for(style, paddles),
+            Self::Paddle3 => ComboButton::Paddle3.label_for(style, paddles),
+            Self::Paddle4 => ComboButton::Paddle4.label_for(style, paddles),
         }
     }
 }

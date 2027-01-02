@@ -888,36 +888,50 @@ fn button_combos_sheet_screenshots() {
             "desktop-list",
             "desktop-list 1280x800@1.5 night pad=xbox | go settings",
             false,
+            false,
+            false,
         ),
         (
             "desktop-add",
             "desktop-add 1280x800@1.5 night pad=xbox | go settings",
             true,
-        ),
-        (
-            "phone-list",
-            "phone-list 393x852@2 night touch safe=47,34 pad=xbox | go settings",
+            true,
             false,
         ),
         (
-            "tv-list",
-            "tv-list 960x540@2 night tv input=remote pad=xbox | go settings",
+            "desktop-empty",
+            "desktop-empty 1280x800@1.5 night pad=xbox | go settings",
             false,
+            false,
+            true,
         ),
     ];
 
-    for (name, line, open_add) in specs {
+    for (name, line, open_add, steam_pad, empty) in specs {
         let sc = scene(line).expect("valid scene");
         let mut f = dressed(&sc);
-        f.l.settings.controller_button_combos = encoded.clone();
+        if steam_pad {
+            for pad in &mut f.pads.pads {
+                pad.key = "usb:28de:1302".into();
+                pad.name = "Steam Controller".into();
+            }
+        }
+        f.l.settings.controller_button_combos = if empty {
+            String::new()
+        } else {
+            encoded.clone()
+        };
         f.l.go(Screen::ButtonCombos);
-        f.l.button_combos_editor
-            .demo_recognise(PADDLE1 | PADDLE2, Target::Guide);
+        if !empty {
+            f.l.button_combos_editor
+                .demo_recognise(PADDLE1 | PADDLE2, Target::Guide);
+        }
         for _ in 0..4 {
             f.settle();
         }
         if open_add {
             f.l.button_combos_editor.demo_start_add(PADDLE1 | PADDLE2);
+            f.l.restore_key = Some("combo-pick:0".into());
             for _ in 0..4 {
                 f.settle();
             }

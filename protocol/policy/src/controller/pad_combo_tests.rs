@@ -556,12 +556,56 @@ fn validation_refuses_reserved_and_invalid_combos_with_clear_messages() {
     assert!(parsed.entries()[1].target.needs_steam_controller());
     assert!(!Target::Misc.needs_steam_controller());
 
-    // Formatting uses controller style.
+    // Formatting uses spaces around "+" and controller-specific back-paddle names when known.
     assert_eq!(
         format_buttons(PADDLE1 | PADDLE2, Style::Xbox),
-        "Paddle 1+Paddle 2"
+        "Paddle 1 + Paddle 2"
     );
-    assert_eq!(format_buttons(BACK | A, Style::PlayStation), "Share+×");
+    assert_eq!(
+        format_buttons_for(
+            PADDLE1 | PADDLE2,
+            Style::Xbox,
+            PaddleNames::detect(0x28DE, 0x1302, "Steam Controller")
+        ),
+        "L4 + R4"
+    );
+    assert_eq!(
+        format_buttons_for(
+            PADDLE3 | PADDLE4,
+            Style::Xbox,
+            PaddleNames::detect(0x28DE, 0x1205, "Steam Deck")
+        ),
+        "L5 + R5"
+    );
+    assert_eq!(
+        format_buttons_for(
+            PADDLE1 | PADDLE2,
+            Style::Xbox,
+            PaddleNames::detect(0x045E, 0x0B05, "Xbox Elite Wireless Controller Series 2")
+        ),
+        "P1 + P2"
+    );
+    assert_eq!(
+        PaddleNames::of_key_and_name("usb:28de:1302", "Controller"),
+        PaddleNames::Steam
+    );
+    assert_eq!(
+        PaddleNames::of_key_and_name("usb:045e:0b00", "Controller"),
+        PaddleNames::XboxElite
+    );
+    assert_eq!(
+        PaddleNames::of_key_and_name("usb:054c:0ce6", "DualSense"),
+        PaddleNames::Neutral
+    );
+    assert_eq!(
+        Target::Paddle2.label_for(Style::Xbox, PaddleNames::Steam),
+        "L4"
+    );
+    assert_eq!(
+        Target::Paddle1.label_for(Style::Xbox, PaddleNames::XboxElite),
+        "P1"
+    );
+    assert_eq!(format_buttons(BACK | A, Style::PlayStation), "Share + ×");
 
     // Unknown entries from a newer version survive round-trip.
     let newer = r#"{"version":1,"data":[{"buttons":["paddle1","paddle2"],"target":"guide"},{"buttons":["future_btn","a"],"target":"guide"}]}"#;

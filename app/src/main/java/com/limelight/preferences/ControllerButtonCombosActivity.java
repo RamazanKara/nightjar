@@ -1,20 +1,27 @@
 package com.limelight.preferences;
 
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.ContextCompat;
 
+import com.google.android.material.color.MaterialColors;
 import com.limelight.R;
 import com.limelight.binding.input.PadCombos;
 import com.limelight.nvstream.input.ControllerPacket;
 import com.limelight.nvstream.jni.NightjarInputJni;
+import com.limelight.ui.GlassButton;
 import com.limelight.ui.NavigationDialogBuilder;
 import com.limelight.ui.NightjarActivity;
 import com.limelight.ui.RowGroup;
@@ -23,6 +30,7 @@ import com.limelight.ui.TopAppBar;
 import com.limelight.ui.WrapRow;
 import com.limelight.utils.UiHelper;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -30,28 +38,24 @@ import java.util.List;
  *
  * <p>Lists saved combinations (empty by default), lets the player add one by holding 2 to 4 buttons together on a
  * controller (or picking them with a remote, mouse or touch) and choosing what the PC receives, lets them remove
- * entries, and shows a live test line whenever a saved combination is recognised.
+ * entries (keeping focus on the next row or Add combination), and shows a live test line with a green online dot
+ * whenever a saved combination is recognised.
  */
 public final class ControllerButtonCombosActivity extends NightjarActivity {
-    private static final int[] PICKABLE_FLAGS = {
-            ControllerPacket.PADDLE1_FLAG, ControllerPacket.PADDLE2_FLAG,
-            ControllerPacket.PADDLE3_FLAG, ControllerPacket.PADDLE4_FLAG,
-            ControllerPacket.LB_FLAG, ControllerPacket.RB_FLAG,
-            ControllerPacket.LS_CLK_FLAG, ControllerPacket.RS_CLK_FLAG,
-            ControllerPacket.BACK_FLAG, ControllerPacket.PLAY_FLAG, ControllerPacket.SPECIAL_BUTTON_FLAG,
-            ControllerPacket.A_FLAG, ControllerPacket.B_FLAG, ControllerPacket.X_FLAG, ControllerPacket.Y_FLAG,
-            ControllerPacket.UP_FLAG, ControllerPacket.DOWN_FLAG,
-            ControllerPacket.LEFT_FLAG, ControllerPacket.RIGHT_FLAG,
-            ControllerPacket.MISC_FLAG, ControllerPacket.TOUCHPAD_FLAG
-    };
+    private static final int FOCUS_INITIAL = -2;
+    private static final int FOCUS_ADD = -1;
 
-    private LinearLayout listHolder;
-    private View addButton;
+    private LinearLayout content;
+    private GlassButton addButton;
+    private ImageView testDot;
     private TextView testLine;
+    private TextView emptyTextView;
+    private final List<View> removeButtons = new ArrayList<>();
     private AlertDialog activeDialog;
 
     private PadCombos.EditResult current;
     private int vendor;
+    private int paddleStyle;
 
     // Capture dialog state when waiting for a controller chord.
     private boolean capturing;
@@ -66,36 +70,21 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
     private final int[] testGateOut = new int[6];
     private int[] testRules = new int[0];
     private int testHeld;
+    private String lastRecognisedButtons;
+    private String lastRecognisedTarget;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         UiHelper.setLocale(this);
-        vendor = connectedVendor();
+        detectConnectedController();
 
-        android.widget.FrameLayout frame = SubPage.inFrame(this, R.string.title_controller_button_combos, this::finish);
-        LinearLayout content = new LinearLayout(this);
+        android.widget.FrameLayout frame = SubPage.alone(this, R.string.title_controller_button_combos, this::finish);
+        content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         TopAppBar.addScrollingBody(frame, content);
 
-        RowPage page = new RowPage(content);
-        page.text(getText(R.string.pad_combos_rule));
-
-        listHolder = new LinearLayout(this);
-        listHolder.setOrientation(LinearLayout.VERTICAL);
-        content.addView(listHolder);
-
-        WrapRow actions = page.buttons();
-        addButton = page.button(actions, R.string.pad_combos_add, true, this::startAdd);
-
-        RowGroup testGroup = page.group(getString(R.string.pad_combos_test_title));
-        View testRow = page.choice(testGroup, getString(R.string.pad_combos_test_idle), "", null);
-        testRow.setClickable(false);
-        testRow.setFocusable(false);
-        testLine = testRow.findViewById(android.R.id.title);
-
-        reload();
-        SubPageFocus.apply(this, findViewById(R.id.page_content));
+        reload(FOCUS_INITIAL);
         UiHelper.notifyNewRootView(this);
     }
 
@@ -113,26 +102,101 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
         }
     }
 
-    private void reload() {
-        current = PadCombos.list(this, vendor);
+    private void reload(int focusAfter) {
+        current = PadCombos.list(this, vendor, paddleStyle);
         rebuildRules();
-        listHolder.removeAllViews();
-        RowPage section = new RowPage(listHolder);
+        content.removeAllViews();
+        removeButtons.clear();
+        emptyTextView = null;
+
+        RowPage page = new RowPage(content);
+        page.text(getText(R.string.pad_combos_rule));
+
         if (current.entries.isEmpty()) {
-            section.text(getText(R.string.pad_combos_empty));
+            emptyTextView = page.text(getText(R.string.pad_combos_empty));
         } else {
-            RowGroup group = section.group(null);
+            RowGroup group = page.group(null);
             for (int i = 0; i < current.entries.size(); i++) {
                 final int index = i;
                 PadCombos.Entry entry = current.entries.get(i);
                 String title = entry.buttonsLabel + " → " + entry.targetLabel;
-                String summary = entry.needsSteam
-                        ? getString(R.string.pad_combos_quick_access_note)
-                        : getString(R.string.pad_combos_remove);
-                section.choice(group, title, summary, () -> confirmRemove(index, title));
+                String hint = entry.needsSteam ? getString(R.string.pad_combos_quick_access_note) : null;
+
+                LinearLayout holder = new LinearLayout(this);
+                holder.setOrientation(LinearLayout.HORIZONTAL);
+                holder.setGravity(Gravity.CENTER_VERTICAL);
+                GlassButton remove = (GlassButton) getLayoutInflater().inflate(R.layout.settings_button, holder, false);
+                remove.setText(R.string.pad_combos_remove);
+                remove.setContentDescription(title + ", " + getString(R.string.pad_combos_remove));
+                remove.setOnClickListener(v -> confirmRemove(index, title));
+                holder.addView(remove);
+
+                page.row(group, title, hint, holder);
+                removeButtons.add(remove);
             }
         }
+
+        WrapRow actions = page.buttons();
+        addButton = page.button(actions, R.string.pad_combos_add, true, this::startAdd);
         addButton.setEnabled(current.entries.size() < 16);
+        if (!removeButtons.isEmpty()) {
+            RowPage.downTo(removeButtons.get(removeButtons.size() - 1), addButton);
+        }
+
+        RowGroup testGroup = page.group(getString(R.string.pad_combos_test_title));
+        buildTestRow(testGroup);
+
+        if (focusAfter == FOCUS_INITIAL) {
+            SubPageFocus.apply(this, findViewById(R.id.page_content));
+        } else if (removeButtons.isEmpty() || focusAfter == FOCUS_ADD) {
+            addButton.requestFocus();
+        } else {
+            int targetIdx = Math.max(0, Math.min(focusAfter, removeButtons.size() - 1));
+            removeButtons.get(targetIdx).requestFocus();
+        }
+    }
+
+    private void buildTestRow(RowGroup group) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int inset = getResources().getDimensionPixelSize(R.dimen.settings_row_inset);
+        int padV = getResources().getDimensionPixelSize(R.dimen.settings_line_padding);
+        row.setPaddingRelative(inset, padV, inset, padV);
+        row.setMinimumHeight(getResources().getDimensionPixelSize(R.dimen.settings_line_height));
+
+        testDot = new ImageView(this);
+        int dotSize = getResources().getDimensionPixelSize(R.dimen.space_s);
+        LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dotSize, dotSize);
+        dotParams.setMarginEnd(getResources().getDimensionPixelSize(R.dimen.space_s));
+        row.addView(testDot, dotParams);
+
+        testLine = new TextView(this);
+        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        row.addView(testLine, textParams);
+
+        group.addView(row, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        renderTestLine();
+    }
+
+    private void renderTestLine() {
+        if (testLine == null || testDot == null) return;
+        if (lastRecognisedButtons != null && lastRecognisedTarget != null) {
+            Drawable ok = ContextCompat.getDrawable(this, R.drawable.dot_ok);
+            testDot.setImageDrawable(ok);
+            testLine.setTextAppearance(this, R.style.TextAppearance_Nightjar_RowName);
+            testLine.setTextColor(ContextCompat.getColor(this, R.color.text_on_surface));
+            testLine.setText(getString(R.string.pad_combos_test_recognized,
+                    lastRecognisedButtons, lastRecognisedTarget));
+        } else {
+            Drawable idle = ContextCompat.getDrawable(this, R.drawable.dot_off);
+            testDot.setImageDrawable(idle);
+            testLine.setTextAppearance(this, R.style.TextAppearance_Nightjar_Supporting);
+            testLine.setTextColor(ContextCompat.getColor(this, R.color.text_on_surface_variant));
+            testLine.setText(R.string.pad_combos_test_idle);
+        }
     }
 
     private void rebuildRules() {
@@ -144,43 +208,70 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
         }
         java.util.Arrays.fill(testGateState, 0);
         testHeld = 0;
+        if (entries.isEmpty()) {
+            lastRecognisedButtons = null;
+            lastRecognisedTarget = null;
+        }
     }
 
     private void confirmRemove(int index, String title) {
         dismissDialog();
         activeDialog = new NavigationDialogBuilder(this)
+                .startOnCancel()
                 .setTitle(title)
-                .setPositiveButton(R.string.pad_combos_remove, (d, which) -> {
-                    PadCombos.remove(this, index, vendor);
-                    reload();
-                })
+                .setPositiveButton(R.string.pad_combos_remove, (d, which) -> removeAt(index))
                 .setNegativeButton(android.R.string.cancel, null)
                 .create();
         UiHelper.showDialog(this, activeDialog);
     }
 
+    /** Removes the entry at {@code index} and moves focus to the next row or Add combination. */
+    void removeAt(int index) {
+        PadCombos.remove(this, index, vendor, paddleStyle);
+        lastRecognisedButtons = null;
+        lastRecognisedTarget = null;
+        reload(index);
+    }
+
     private void startAdd() {
+        openAddDialog(0);
+    }
+
+    void openAddDialog(int initialMask) {
         dismissDialog();
         capturing = true;
         captureHeld = 0;
-        capturePeak = 0;
+        capturePeak = initialMask;
 
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        int pad = getResources().getDimensionPixelSize(R.dimen.space_m);
-        body.setPadding(pad, pad / 2, pad, 0);
+        int padH = getResources().getDimensionPixelSize(R.dimen.space_l);
+        int padTop = getResources().getDimensionPixelSize(R.dimen.space_s);
+        int padGap = getResources().getDimensionPixelSize(R.dimen.space_m);
+        body.setPaddingRelative(padH, padTop, padH, padTop);
 
         TextView prompt = new TextView(this);
+        prompt.setTextAppearance(this, R.style.TextAppearance_Nightjar_Supporting);
+        prompt.setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant, 0));
         prompt.setText(R.string.pad_combos_hold_prompt);
         body.addView(prompt);
 
         captureStatus = new TextView(this);
-        captureStatus.setPadding(0, pad / 2, 0, 0);
-        captureStatus.setText("");
+        captureStatus.setPadding(0, padGap, 0, 0);
+        captureStatus.setTextAppearance(this, R.style.TextAppearance_Nightjar_RowName);
+        captureStatus.setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, 0));
+        if (initialMask != 0) {
+            String formatted = PadCombos.formatButtons(initialMask, vendor, paddleStyle);
+            captureStatus.setText(getString(R.string.pad_combos_holding, formatted));
+        } else {
+            captureStatus.setText(R.string.pad_combos_waiting_buttons);
+        }
         body.addView(captureStatus);
 
         captureError = new TextView(this);
-        captureError.setPadding(0, pad / 4, 0, 0);
+        captureError.setPadding(0, padTop, 0, 0);
+        captureError.setTextAppearance(this, R.style.TextAppearance_Nightjar_Supporting);
+        captureError.setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorError, 0));
         captureError.setVisibility(View.GONE);
         body.addView(captureError);
 
@@ -200,24 +291,26 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
         UiHelper.showDialog(this, dialog);
         captureNext = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         if (captureNext != null) {
-            captureNext.setEnabled(false);
+            captureNext.setEnabled(Integer.bitCount(capturePeak) >= 2);
             captureNext.setOnClickListener(v -> validateAndPickTarget(capturePeak));
         }
     }
 
     private void openButtonPicker() {
         dismissDialog();
-        String[] labels = new String[PICKABLE_FLAGS.length];
-        boolean[] checked = new boolean[PICKABLE_FLAGS.length];
-        for (int i = 0; i < PICKABLE_FLAGS.length; i++) {
-            labels[i] = PadCombos.formatButtons(PICKABLE_FLAGS[i], vendor);
-            checked[i] = (capturePeak & PICKABLE_FLAGS[i]) != 0;
+        List<PadCombos.ButtonOption> options = current != null ? current.pickable : java.util.Collections.emptyList();
+        String[] labels = new String[options.size()];
+        boolean[] checked = new boolean[options.size()];
+        for (int i = 0; i < options.size(); i++) {
+            labels[i] = options.get(i).label;
+            checked[i] = (capturePeak & options.get(i).flag) != 0;
         }
         AlertDialog dialog = new NavigationDialogBuilder(this)
                 .setTitle(R.string.pad_combos_pick_buttons)
                 .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> {
-                    if (isChecked) capturePeak |= PICKABLE_FLAGS[which];
-                    else capturePeak &= ~PICKABLE_FLAGS[which];
+                    int flag = options.get(which).flag;
+                    if (isChecked) capturePeak |= flag;
+                    else capturePeak &= ~flag;
                 })
                 .setPositiveButton(R.string.pad_combos_next, (d, w) -> validateAndPickTarget(capturePeak))
                 .setNegativeButton(android.R.string.cancel, null)
@@ -227,12 +320,13 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
     }
 
     private void validateAndPickTarget(int mask) {
-        PadCombos.EditResult check = PadCombos.validate(this, mask, vendor);
+        PadCombos.EditResult check = PadCombos.validate(this, mask, vendor, paddleStyle);
         if (!check.ok) {
             if (capturing && captureError != null) {
                 captureError.setText(check.error != null ? check.error : "");
                 captureError.setVisibility(View.VISIBLE);
                 capturePeak = 0;
+                if (captureStatus != null) captureStatus.setText(R.string.pad_combos_waiting_buttons);
                 if (captureNext != null) captureNext.setEnabled(false);
             } else {
                 dismissDialog();
@@ -261,7 +355,7 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
                 .setTitle(getString(R.string.pad_combos_choose_target) + " (" + buttonsLabel + ")")
                 .setItems(labels, (d, which) -> {
                     PadCombos.TargetOption picked = targets.get(which);
-                    PadCombos.EditResult saved = PadCombos.add(this, buttonsMask, picked.index, vendor);
+                    PadCombos.EditResult saved = PadCombos.add(this, buttonsMask, picked.index, vendor, paddleStyle);
                     if (!saved.ok && saved.error != null) {
                         activeDialog = new NavigationDialogBuilder(this)
                                 .setTitle(R.string.pad_combos_add)
@@ -270,7 +364,7 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
                                 .create();
                         UiHelper.showDialog(this, activeDialog);
                     } else {
-                        reload();
+                        reload(FOCUS_ADD);
                     }
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -287,7 +381,7 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
                 captureHeld |= flag;
                 capturePeak |= flag;
                 if (captureError != null) captureError.setVisibility(View.GONE);
-                String formatted = PadCombos.formatButtons(capturePeak, vendor);
+                String formatted = PadCombos.formatButtons(capturePeak, vendor, paddleStyle);
                 if (captureStatus != null) {
                     captureStatus.setText(getString(R.string.pad_combos_holding, formatted));
                 }
@@ -358,16 +452,39 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
         return false;
     }
 
+    /** Updates the live test line with the green online dot (package-private for UI/screenshot tests). */
+    void showRecognised(String buttonsLabel, String targetLabel) {
+        lastRecognisedButtons = buttonsLabel;
+        lastRecognisedTarget = targetLabel;
+        renderTestLine();
+    }
+
+    /** Sets a simulated controller identity and reloads labels (for unit and screenshot tests). */
+    void setControllerIdentityForTest(int vendorId, int productId, String name) {
+        vendor = vendorId;
+        paddleStyle = PadCombos.paddleStyle(vendorId, productId, name);
+        reload(FOCUS_INITIAL);
+    }
+
+    AlertDialog activeDialogForTest() {
+        return activeDialog;
+    }
+
+    View addButtonForTest() {
+        return addButton;
+    }
+
+    List<View> removeButtonsForTest() {
+        return removeButtons;
+    }
+
+    TextView emptyTextForTest() {
+        return emptyTextView;
+    }
+
     /** Current text of the live test line (used by unit tests). */
     public CharSequence getTestLineText() {
         return testLine != null ? testLine.getText() : "";
-    }
-
-    /** Updates the live test line (package-private for UI/screenshot tests). */
-    void showRecognised(String buttonsLabel, String targetLabel) {
-        if (testLine != null) {
-            testLine.setText(getString(R.string.pad_combos_test_recognized, buttonsLabel, targetLabel));
-        }
     }
 
     private static boolean isGamepadEvent(KeyEvent event) {
@@ -376,13 +493,23 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
                 || (source & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
     }
 
-    private static int connectedVendor() {
+    private void detectConnectedController() {
+        vendor = 0;
+        paddleStyle = 0;
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice dev = InputDevice.getDevice(id);
             if (dev != null && (dev.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) {
-                return dev.getVendorId();
+                int v = dev.getVendorId();
+                int p = dev.getProductId();
+                String name = dev.getName();
+                int style = PadCombos.paddleStyle(v, p, name);
+                if (vendor == 0) vendor = v;
+                if (style != 0) {
+                    vendor = v;
+                    paddleStyle = style;
+                    return;
+                }
             }
         }
-        return 0;
     }
 }

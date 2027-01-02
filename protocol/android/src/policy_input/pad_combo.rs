@@ -6,7 +6,7 @@ use jni::JNIEnv;
 use jni::objects::{JClass, JIntArray, JString};
 use jni::sys::{jboolean, jint, jintArray, jlong, jstring};
 use nightjar_policy::controller::pad_combo::{
-    Gate, PadCombos, Reserved, Rule, Target, format_buttons,
+    ComboButton, Gate, PadCombos, PaddleNames, Reserved, Rule, Target, format_buttons_for,
 };
 use nightjar_policy::input_glyphs::Style;
 
@@ -134,8 +134,10 @@ fn edit_json(
     remove_idx: i32,
     reserved: Reserved,
     vendor: i32,
+    paddle_style: i32,
 ) -> serde_json::Value {
     let style = Style::of_vendor(u16::try_from(vendor).unwrap_or(0));
+    let paddles = PaddleNames::from_code(paddle_style);
     let read = PadCombos::parse(text);
     let unreadable = read.is_err() && !text.trim().is_empty();
     let mut combos = read.unwrap_or_default();
@@ -181,10 +183,10 @@ fn edit_json(
         .map(|entry| {
             serde_json::json!({
                 "buttons": entry.buttons as i32,
-                "buttonsLabel": format_buttons(entry.buttons, style),
+                "buttonsLabel": format_buttons_for(entry.buttons, style, paddles),
                 "target": entry.target.index(),
                 "targetFlag": entry.target.wire_flag() as i32,
-                "targetLabel": entry.target.label(style),
+                "targetLabel": entry.target.label_for(style, paddles),
                 "needsSteam": entry.target.needs_steam_controller(),
             })
         })
@@ -195,8 +197,18 @@ fn edit_json(
         .map(|target| {
             serde_json::json!({
                 "index": target.index(),
-                "label": target.label(style),
+                "label": target.label_for(style, paddles),
                 "needsSteam": target.needs_steam_controller(),
+            })
+        })
+        .collect();
+
+    let pickable: Vec<serde_json::Value> = ComboButton::display_order(paddles)
+        .into_iter()
+        .map(|button| {
+            serde_json::json!({
+                "flag": button.flag() as i32,
+                "label": button.label_for(style, paddles),
             })
         })
         .collect();
@@ -205,9 +217,10 @@ fn edit_json(
         "ok": ok,
         "error": error,
         "text": encoded,
-        "buttonsLabel": format_buttons(buttons, style),
+        "buttonsLabel": format_buttons_for(buttons, style, paddles),
         "entries": entries,
         "targets": targets,
+        "pickable": pickable,
     })
 }
 
@@ -226,6 +239,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_padCombo
     quit_mask: jint,
     shortcut_mask: jint,
     vendor: jint,
+    paddle_style: jint,
 ) -> jstring {
     let text = string(&mut env, &text).unwrap_or_default();
     let op = string(&mut env, &op).unwrap_or_default();
@@ -243,6 +257,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_padCombo
         remove_idx,
         reserved,
         vendor,
+        paddle_style,
     );
     new_jstring(&mut env, &answer.to_string())
 }
@@ -253,9 +268,28 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_padCombo
     _: JClass,
     mask: jint,
     vendor: jint,
+    paddle_style: jint,
 ) -> jstring {
     let style = Style::of_vendor(u16::try_from(vendor).unwrap_or(0));
-    new_jstring(&mut env, &format_buttons(mask as u32, style))
+    let paddles = PaddleNames::from_code(paddle_style);
+    new_jstring(&mut env, &format_buttons_for(mask as u32, style, paddles))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_padComboPaddleStyle(
+    mut env: JNIEnv,
+    _: JClass,
+    vendor: jint,
+    product: jint,
+    name: JString,
+) -> jint {
+    let name = string(&mut env, &name).unwrap_or_default();
+    PaddleNames::detect(
+        u16::try_from(vendor).unwrap_or(0),
+        u16::try_from(product).unwrap_or(0),
+        &name,
+    )
+    .code()
 }
 
 #[unsafe(no_mangle)]
@@ -317,18 +351,26 @@ mod tests {
             quit: 0,
             pad_shortcuts: 0,
         };
-        let refused = edit_json("", "add", PLAY | BACK, 0, -1, reserved, 0);
+        let refused = edit_json("", "add", PLAY | BACK, 0, -1, reserved, 0, 0);
         assert_eq!(refused["ok"], false);
         assert_eq!(refused["error"], "Already used to open the Control Center.");
 
-        let added = edit_json("", "add", PADDLE1 | PADDLE2, 1, -1, reserved, 0);
+        let added = edit_json("", "add", PADDLE1 | PADDLE2, 1, -1, reserved, 0, 0);
         assert_eq!(added["ok"], true);
+        assert_eq!(added["entries"][0]["buttonsLabel"], "Paddle 1 + Paddle 2");
         assert_eq!(added["entries"][0]["targetLabel"], "Quick Access");
         assert_eq!(added["entries"][0]["targetFlag"], MISC as i32);
         assert_eq!(added["entries"][0]["needsSteam"], true);
 
         let text = added["text"].as_str().unwrap();
-        let removed = edit_json(text, "remove", 0, 0, 0, reserved, 0);
+        let steam_list = edit_json(text, "list", 0, 0, -1, reserved, 0x28DE, 1);
+        assert_eq!(steam_list["entries"][0]["buttonsLabel"], "L4 + R4");
+        assert_eq!(steam_list["pickable"][0]["label"], "L4");
+        let elite_list = edit_json(text, "list", 0, 0, -1, reserved, 0x045E, 2);
+        assert_eq!(elite_list["entries"][0]["buttonsLabel"], "P1 + P2");
+        assert_eq!(elite_list["pickable"][0]["label"], "P1");
+
+        let removed = edit_json(text, "remove", 0, 0, 0, reserved, 0, 0);
         assert_eq!(removed["ok"], true);
         assert!(removed["text"].is_null());
     }

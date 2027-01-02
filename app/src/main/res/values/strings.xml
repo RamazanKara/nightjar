@@ -1248,6 +1248,7 @@
     <string name="pad_combos_add">Add combination</string>
     <string name="pad_combos_remove">Remove</string>
     <string name="pad_combos_hold_prompt">Hold 2 to 4 buttons together on your controller, then release or choose Next.</string>
+    <string name="pad_combos_waiting_buttons">Waiting for buttons…</string>
     <string name="pad_combos_holding">Holding: %1$s</string>
     <string name="pad_combos_captured">Buttons: %1$s</string>
     <string name="pad_combos_pick_buttons">Or pick buttons</string>
