@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="touch_presets_send_pc">Touch-Vorlagen an den PC senden</string>
-    <string name="touch_presets_from_pc">Touch-Vorlagen vom PC importieren</string>
-    <string name="touch_presets_none_pc">Im Übertragungsordner des PCs sind keine .njpresets-Dateien.</string>
-</resources>

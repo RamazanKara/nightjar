@@ -42,4 +42,27 @@
     <string name="library_import_controls_title">%1$s 컨트롤</string>
     <string name="library_import_controls_replace">이 PC에서 이 게임의 화면 컨트롤을 바꿀까요?</string>
     <string name="library_import_controls_error">파일을 읽을 수 없습니다.</string>
+
+<string name="touch_gyro">자이로 조준</string>
+    <string name="touch_gyro_off">사용 안함</string>
+    <string name="touch_gyro_always">플레이 중 항상</string>
+    <string name="touch_gyro_hold">선택한 버튼 중 하나를 누르고 있거나 켜 둔 동안</string>
+    <string name="touch_gyro_move">자이로 조준을 이 영역으로 옮길까요?</string>
+    <string name="touch_gyro_add">먼저 사용자 지정 버튼을 추가하세요.</string>
+    <string name="touch_gyro_sensitivity">자이로 감도</string>
+    <string name="touch_gyro_accel">자이로 가속</string>
+    <string name="touch_gyro_forwarded">기기의 자이로가 컨트롤러 모션에 사용 중이어서 자이로 조준을 일시 중지했습니다.</string>
+    <string name="touch_gyro_unavailable">이 기기에는 조준에 사용할 수 있는 자이로스코프가 없습니다.</string>
+
+<string name="touch_presets_export">저장된 터치 프리셋 내보내기</string>
+    <string name="touch_presets_import">터치 프리셋 가져오기</string>
+    <string name="touch_presets_preview">추가할 프리셋 수: %1$d. 중복된 이름에는 번호가 붙습니다. 기존 레이아웃은 그대로 유지됩니다.</string>
+    <string name="touch_presets_added">터치 프리셋을 추가했습니다</string>
+    <string name="touch_presets_invalid">프리셋 데이터가 잘못되었거나 지원되지 않거나 너무 큽니다.</string>
+    <string name="touch_presets_failed">프리셋을 저장할 수 없습니다. 저장된 프리셋과 여유 공간을 확인한 후 다시 시도하세요.</string>
+    <string name="touch_presets_missing">버튼의 전환 대상 프리셋(%1$s)이 없습니다. 원본 기기에서 프리셋을 복원하거나 버튼을 수정하세요.</string>
+
+<string name="touch_presets_send_pc">터치 프리셋을 PC로 보내기</string>
+    <string name="touch_presets_from_pc">PC에서 터치 프리셋 가져오기</string>
+    <string name="touch_presets_none_pc">PC의 전송 폴더에 .njpresets 파일이 없습니다.</string>
 </resources>

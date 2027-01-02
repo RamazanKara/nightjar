@@ -24,4 +24,41 @@
     <string name="resolution_screen_cutout_portrait">Dimensioni schermo, verticale, evitando il foro della fotocamera (%1$s)</string>
     <string name="fps_screen">Frequenza di aggiornamento dello schermo (%1$d fps)</string>
     <string name="resolution_screen_percent">%1$s delle dimensioni schermo (%2$s)</string>
+
+<string name="settings_scope_all">Tutti i PC e i giochi</string>
+    <string name="settings_scope_title">Impostazioni per</string>
+
+<string name="settings_search_results">Risultati della ricerca</string>
+    <string name="settings_back_to_search">Torna ai risultati della ricerca</string>
+    <string name="settings_back_to_overview">Torna alle impostazioni</string>
+    <string name="settings_search_empty_help">Prova un termine più breve, come risoluzione, audio o controller.</string>
+    <string name="settings_search_breadcrumb">%1$s · %2$s</string>
+    <plurals name="settings_search_count">
+        <item quantity="one">%d impostazione trovata</item>
+        <item quantity="many">%d impostazioni trovate</item>
+        <item quantity="other">%d impostazioni trovate</item>
+    </plurals>
+    <string name="settings_profile_saved_context">Le modifiche si applicano a questo PC dopo il salvataggio.</string>
+    <string name="settings_profile_unsaved_context">Modifiche non salvate per questo PC</string>
+    <string name="settings_profile_reset_message">Usa i valori predefiniti per tutti i PC. Salva per applicare la modifica a questo PC.</string>
+    <string name="settings_profile_display_immediate">La modalità schermo viene salvata a parte nella relativa finestra.</string>
+    <string name="settings_search_also">Anche: %1$s</string>
+
+<string name="fps_show_supported">Mostra solo le frequenze supportate</string>
+    <string name="title_adaptive_quality_setting">Qualità adattiva</string>
+    <string name="summary_adaptive_quality_setting">Riduce la risoluzione o la frequenza dei fotogrammi se la rete o il dispositivo sono in difficoltà, poi la ripristina quando la connessione migliora. Richiede un PC compatibile.</string>
+    <string name="settings_category_compatibility">Compatibilità</string>
+    <string name="theme_high_contrast_note">Il contrasto elevato mantiene l’app nera</string>
+    <string name="title_performance_overlay">Overlay prestazioni</string>
+    <string name="overlay_off">Disattivato</string>
+    <string name="title_theme">Tema</string>
+    <string name="theme_system">Sistema</string>
+    <string name="theme_system_tv">Sistema (scuro sulla TV)</string>
+    <string name="theme_dark">Scuro</string>
+    <string name="theme_light">Chiaro</string>
+    <string name="theme_light_tv">Chiaro (scuro sulla TV)</string>
+
+<string name="settings_more">Altre impostazioni</string>
+    <string name="settings_more_count">Altre impostazioni: %1$s (%2$d)</string>
+    <string name="settings_fewer">Meno impostazioni: %1$s</string>
 </resources>

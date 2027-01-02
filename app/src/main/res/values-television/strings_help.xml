@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- A TV is driven with a remote or a gamepad: select, never tap. -->
-<resources>
-    <string name="help_connect_body">On the PC with your games, open rubylight.de and install Rubylight. It’s free. Apollo, Sunshine and Vibepollo work too.\n\nConnect the PC and this device to the same router, by cable or Wi-Fi. The PC then appears in your list by itself.\n\n<b>PC not here?</b> Stay off guest Wi-Fi and pause any VPN. Or select Add PC and type the PC’s address, which Rubylight shows on the PC. If it still can’t connect, allow the streaming app through the PC’s firewall.</string>
-    <string name="help_pairing_body">Select the PC and keep the PIN on screen. On the PC, click the message about this device and enter the PIN.\n\nNo message? In Rubylight, select Devices. For another streaming app, open its web page and select PIN.\n\nIf the PC has per-device permissions, allow this device to list and launch apps.</string>
-</resources>

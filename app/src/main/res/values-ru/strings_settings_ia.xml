@@ -24,4 +24,42 @@
     <string name="resolution_screen_cutout_portrait">Размер экрана, книжная ориентация, без выреза камеры (%1$s)</string>
     <string name="fps_screen">Частота обновления экрана (%1$d fps)</string>
     <string name="resolution_screen_percent">%1$s от размера экрана (%2$s)</string>
+
+<string name="settings_scope_all">Все ПК и игры</string>
+    <string name="settings_scope_title">Настройки для</string>
+
+<string name="settings_search_results">Результаты поиска</string>
+    <string name="settings_back_to_search">Назад к результатам поиска</string>
+    <string name="settings_back_to_overview">Назад к настройкам</string>
+    <string name="settings_search_empty_help">Попробуйте более короткий запрос, например «разрешение», «звук» или «контроллер».</string>
+    <string name="settings_search_breadcrumb">%1$s · %2$s</string>
+    <plurals name="settings_search_count">
+        <item quantity="one">Найден %d параметр</item>
+        <item quantity="few">Найдено %d параметра</item>
+        <item quantity="many">Найдено %d параметров</item>
+        <item quantity="other">Найдено %d параметра</item>
+    </plurals>
+    <string name="settings_profile_saved_context">Изменения применятся к этому ПК после сохранения.</string>
+    <string name="settings_profile_unsaved_context">Несохранённые изменения для этого ПК</string>
+    <string name="settings_profile_reset_message">Использовать значения по умолчанию для всех ПК. Сохраните, чтобы применить это к данному ПК.</string>
+    <string name="settings_profile_display_immediate">Режим дисплея сохраняется отдельно в своём диалоге.</string>
+    <string name="settings_search_also">Также: %1$s</string>
+
+<string name="fps_show_supported">Показывать только поддерживаемые частоты кадров</string>
+    <string name="title_adaptive_quality_setting">Адаптивное качество</string>
+    <string name="summary_adaptive_quality_setting">При проблемах с сетью или устройством разрешение или частота кадров снижаются, а при улучшении соединения восстанавливаются. Нужна поддержка ПК.</string>
+    <string name="settings_category_compatibility">Совместимость</string>
+    <string name="theme_high_contrast_note">При высокой контрастности приложение остаётся чёрным</string>
+    <string name="title_performance_overlay">Оверлей производительности</string>
+    <string name="overlay_off">Выкл.</string>
+    <string name="title_theme">Тема</string>
+    <string name="theme_system">Системная</string>
+    <string name="theme_system_tv">Системная (тёмная на телевизоре)</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_light_tv">Светлая (тёмная на телевизоре)</string>
+
+<string name="settings_more">Другие настройки</string>
+    <string name="settings_more_count">Другие настройки: %1$s (%2$d)</string>
+    <string name="settings_fewer">Меньше настроек: %1$s</string>
 </resources>

@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="screen_change_scaled">Komputer nie mógł przyjąć rozmiaru tego ekranu, więc obraz jest dopasowywany. Wybierz stałą rozdzielczość, aby zachować jeden rozmiar.</string>
-    <string name="resolution_foldable_help">„Rozmiar ekranu” podąża za urządzeniem składanym: gdy otworzysz je lub zamkniesz podczas strumieniowania, obraz przyjmie rozmiar drugiego ekranu, a wraz z nim ekran wirtualny komputera, jeśli komputer to obsługuje. Stała rozdzielczość zachowuje jeden rozmiar, także ustawiona tylko dla tego komputera.</string>
-</resources>

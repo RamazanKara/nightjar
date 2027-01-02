@@ -23,4 +23,22 @@
         <item>Oszczędzanie baterii</item>
     </string-array>
     <string name="applist_menu_show_app">Pokaż grę</string>
+
+<string name="library_computers">Komputery</string>
+    <string name="pc_offline">Offline</string>
+    <string name="pc_another_answers">Pod adresem tego komputera odpowiada inny komputer lub program. Jeśli ten komputer został skonfigurowany od nowa, sparuj go ponownie.</string>
+    <string name="pair_again">Sparuj ponownie</string>
+    <string name="pair_again_other_pc">Pod tym adresem odpowiada %1$s, a nie %2$s. Ma teraz własną pozycję na liście, a %2$s pozostaje bez zmian.</string>
+    <string name="pc_checking">Sprawdzanie…</string>
+    <string name="app_running">Uruchomiona</string>
+    <string name="app_hidden">Ukryta</string>
+    <string name="app_running_hidden">Uruchomiona · Ukryta</string>
+    <string name="library_item_description">%1$s, %2$s</string>
+    <string name="add_pc_hint">Wpisz adres komputera. Rubylight pokazuje go na komputerze.</string>
+
+<string name="add_pc_address_error">Wpisz adres IP lub nazwę komputera, opcjonalnie z portem (na przykład 192.168.1.10:47989).</string>
+    <string name="add_pc_connecting">Łączenie…</string>
+    <string name="add_pc_service_unavailable">Nightjar nie mógł rozpocząć wyszukiwania komputerów.</string>
+    <string name="sheet_close">Zamknij menu</string>
+    <string name="add_pc_port_error">Wpisz numer portu od 1 do 65535 lub pomiń go, aby użyć portu domyślnego.</string>
 </resources>

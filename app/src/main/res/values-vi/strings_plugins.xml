@@ -6,7 +6,6 @@
     <string name="plugin_own">Giao diện gốc của Nightjar</string>
     <string name="plugin_own_summary">Giao diện có sẵn của Nightjar.</string>
     <string name="plugin_active">Đang dùng</string>
-    <string name="plugin_new">Mới</string>
     <string name="plugin_needs">Cần phiên bản Nightjar mới hơn</string>
     <string name="plugin_try">Dùng thử</string>
     <string name="plugin_use">Dùng %1$s</string>
@@ -40,7 +39,6 @@
     <string name="plugin_dark">%1$s luôn dùng màu tối.</string>
     <string name="plugin_android">Tiện ích cần Android 11 trở lên.</string>
     <string name="plugin_invalid">Nightjar không đọc được tiện ích này.</string>
-    <string name="plugin_too_large">Mỗi tiện ích có dung lượng tối đa 16 KB.</string>
     <string name="plugin_correction">Để tăng độ tương phản, %1$s đã đổi từ %2$s sang %3$s.</string>
     <string name="plugin_alike">Trò chơi tương tự trong thư viện</string>
     <string name="plugin_yours">Trò chơi của bạn</string>

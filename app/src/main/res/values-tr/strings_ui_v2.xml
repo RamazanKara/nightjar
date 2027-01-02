@@ -23,4 +23,22 @@
         <item>Pil tasarrufu</item>
     </string-array>
     <string name="applist_menu_show_app">Oyunu göster</string>
+
+<string name="library_computers">Bilgisayarlar</string>
+    <string name="pc_offline">Çevrimdışı</string>
+    <string name="pc_another_answers">Bu bilgisayarın adresinde başka bir bilgisayar veya program yanıt veriyor. Bu bilgisayar yeniden kurulduysa onu yeniden eşleştirin.</string>
+    <string name="pair_again">Yeniden eşleştir</string>
+    <string name="pair_again_other_pc">Bu adreste %2$s değil, %1$s yanıt veriyor. Artık listede kendi kaydı var; %2$s olduğu gibi kaldı.</string>
+    <string name="pc_checking">Denetleniyor…</string>
+    <string name="app_running">Çalışıyor</string>
+    <string name="app_hidden">Gizli</string>
+    <string name="app_running_hidden">Çalışıyor · Gizli</string>
+    <string name="library_item_description">%1$s, %2$s</string>
+    <string name="add_pc_hint">Bilgisayarın adresini yazın. Rubylight bunu bilgisayarda gösterir.</string>
+
+<string name="add_pc_address_error">Bir IP adresi veya bilgisayar adı girin; isteğe bağlı olarak ardından bir bağlantı noktası ekleyin (örneğin 192.168.1.10:47989).</string>
+    <string name="add_pc_connecting">Bağlanılıyor…</string>
+    <string name="add_pc_service_unavailable">Nightjar bilgisayar aramasını başlatamadı.</string>
+    <string name="sheet_close">Menüyü kapat</string>
+    <string name="add_pc_port_error">1 ile 65535 arasında bir bağlantı noktası girin veya varsayılanı kullanmak için bağlantı noktasını kaldırın.</string>
 </resources>

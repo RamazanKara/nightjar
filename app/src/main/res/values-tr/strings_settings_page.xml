@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="settings_scope_all">Tüm bilgisayarlar ve oyunlar</string>
-    <string name="settings_scope_title">Şunun için ayarlar</string>
-    <string name="settings_group_sound_input">Ses ve kontroller</string>
-</resources>

@@ -670,7 +670,13 @@ android {
     }
 
     lint {
-        enable 'MissingTranslation'
+        if (System.getenv('RUBYLIGHT_I18N_CUT') == '1' || project.findProperty('rubylightI18nCut') == 'true') {
+            enable 'MissingTranslation'
+            // Fatal, not error: lintVitalRelease only stops a release build for fatal findings.
+            fatal 'MissingTranslation'
+        } else {
+            disable 'MissingTranslation'
+        }
         lintConfig file('lint.xml')
     }
 

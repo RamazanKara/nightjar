@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="stream_clipboard_image_send">Enviar imagem da área de transferência ao PC</string>
     <string name="stream_clipboard_image_receive">Copiar imagem da área de transferência do PC</string>
     <string name="stream_clipboard_image_empty">A área de transferência não tem imagem</string>
     <string name="stream_clipboard_image_sent">Imagem da área de transferência enviada ao PC</string>

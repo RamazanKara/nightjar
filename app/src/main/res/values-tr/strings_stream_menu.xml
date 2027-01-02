@@ -182,4 +182,57 @@
     <string name="stream_programs_keep_running">Açık programlarınız bilgisayarda çalışmaya devam eder.</string>
     <string name="stream_end_session_desktop_confirm">Ayrılıp bilgisayar eski hâline getirilsin mi?\nPC ekranını ve sesini geri alır. Açık programlarınız orada çalışmaya devam eder.</string>
     <string name="stream_menu_hint_first">Menüyü açmak veya çıkmak için %1$s.</string>
+
+<string name="control_center_quick">Hızlı</string>
+    <string name="control_center_picture">Görüntü</string>
+    <string name="control_center_audio">Ses</string>
+    <string name="control_center_clips">Klipler</string>
+    <string name="control_center_pc">Bilgisayar</string>
+    <string name="control_center_controller">Kumanda</string>
+    <string name="control_center_guests">Konuklar</string>
+    <string name="control_center_power">Güç</string>
+    <string name="control_center_auto_bitrate">Otomatik bit hızını kullan</string>
+    <string name="control_center_battery">Pil: %%%1$d</string>
+
+<string name="stream_touch_mode">Dokunma modu</string>
+    <string name="stream_controls_show">Ekran kontrollerini göster</string>
+    <string name="stream_controls_hide">Ekran kontrollerini gizle</string>
+    <string name="stream_controls_layout">Kumanda düzenini düzenle</string>
+    <string name="stream_reconnect">Yayına yeniden bağlan</string>
+    <string name="stream_reconnecting">Çalışan uygulamaya yeniden bağlanılıyor…</string>
+    <string name="stream_native_touch_help">Dokunma, bilgisayarı doğrudan kontrol eder.\nKlavye için Kontrol Merkezini açın.</string>
+    <string name="stream_native_touch_fallback">Bilgisayar çoklu dokunmayı desteklemediği için dokunma fareyi hareket ettirir.</string>
+    <string-array name="stream_touch_modes">
+        <item>Trackpad</item>
+        <item>Doğrudan fare</item>
+        <item>Çoklu dokunma</item>
+        <item>Yerel imleç</item>
+        <item>Dokunma kapalı</item>
+        <item>Trackpad (dokunmatik yüzey hareketleri)</item>
+    </string-array>
+    <string name="cover_controls">Kapak ekranı tuşları</string>
+    <string name="cover_hint">İç ekranda oynarken kapak ekranını dört tuş olarak kullanın. Pil tasarrufu için kapalı bırakın.</string>
+    <string name="cover_unavailable">Kapak ekranı tuşları kullanılamıyor. Telefonu tamamen açıp tekrar deneyin.</string>
+
+<string name="title_stream_orientation">Ekran yönü</string>
+    <string name="summary_stream_orientation">Yayın sırasında ekran döndürmeyi denetler. Otomatik, telefonları yataya kilitler ve tabletlerin dönmesine izin verir.</string>
+    <string-array name="stream_orientation_names">
+        <item>Otomatik</item>
+        <item>Yatay</item>
+        <item>Dikey</item>
+        <item>Cihazla döndür</item>
+        <item>Ters yatay</item>
+        <item>Yatay (her iki yön)</item>
+    </string-array>
+    <string name="stream_orientation_scaled">Bu bilgisayar yayının biçimini yayın sürerken değiştirmez; bu yüzden görüntü, döndürülen ekrana sığacak şekilde ölçeklenir.</string>
+    <string name="stream_orientation_decoder_limit">Bu cihazın kod çözücüsü döndürülmüş boyutu desteklemiyor; bu yüzden yayın biçimini korur ve ekrana sığdırılır.</string>
+    <string name="stream_flip_screen">Ekranı 180° çevir</string>
+    <string name="stream_flip_unavailable">Ekran çevirme pencere modunda veya harici ekranda kullanılamaz.</string>
+    <string name="title_screen_timeout">Yayın sırasında ekran</string>
+    <string name="summary_screen_timeout">Her zaman açık, ekranı tüm yayın boyunca açık tutar. Bir süre seçerseniz, o süre boyunca tuş, dokunma, fare veya oyun kumandası kullanılmadığında cihazınızın kendi ekran zaman aşımı ya da ekran koruyucusu devreye girer; herhangi bir giriş ekranı yeniden açık tutar. Kumandanın jiroskop hareketleri sayılmaz.</string>
+    <string name="screen_timeout_never">Her zaman açık</string>
+    <string name="screen_timeout_5">5 dakika giriş olmazsa kapat</string>
+    <string name="screen_timeout_10">10 dakika giriş olmazsa kapat</string>
+    <string name="screen_timeout_20">20 dakika giriş olmazsa kapat</string>
+    <string name="screen_timeout_30">30 dakika giriş olmazsa kapat</string>
 </resources>

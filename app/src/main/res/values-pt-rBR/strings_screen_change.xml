@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="screen_change_scaled">Seu PC não conseguiu adotar o tamanho desta tela, então a imagem é ajustada. Escolha uma resolução fixa para manter um só tamanho.</string>
-    <string name="resolution_foldable_help">“Tamanho da tela” acompanha um dispositivo dobrável: ao abri-lo ou fechá-lo durante a transmissão, a imagem assume o tamanho da outra tela, assim como a tela virtual do PC, se o seu PC oferecer suporte. Uma resolução fixa mantém um só tamanho, mesmo definida apenas para este PC.</string>
-</resources>

@@ -46,4 +46,27 @@
     <string name="library_import_controls_title">Controlli per %1$s</string>
     <string name="library_import_controls_replace">Sostituire i controlli a schermo di questo gioco su questo PC?</string>
     <string name="library_import_controls_error">Impossibile leggere il file.</string>
+
+<string name="touch_gyro">Mira con giroscopio</string>
+    <string name="touch_gyro_off">Disattivata</string>
+    <string name="touch_gyro_always">Sempre durante il gioco</string>
+    <string name="touch_gyro_hold">Finché uno dei pulsanti selezionati è premuto o attivato</string>
+    <string name="touch_gyro_move">Spostare la mira con giroscopio in questa zona?</string>
+    <string name="touch_gyro_add">Aggiungi prima un pulsante personalizzato.</string>
+    <string name="touch_gyro_sensitivity">Sensibilità del giroscopio</string>
+    <string name="touch_gyro_accel">Accelerazione del giroscopio</string>
+    <string name="touch_gyro_forwarded">Mira in pausa. Il controller usa già il giroscopio del dispositivo per il movimento.</string>
+    <string name="touch_gyro_unavailable">Questo dispositivo non dispone di un giroscopio funzionante per mirare.</string>
+
+<string name="touch_presets_export">Esporta preset touch salvati</string>
+    <string name="touch_presets_import">Importa preset touch</string>
+    <string name="touch_presets_preview">Preset da aggiungere: %1$d. I nomi duplicati verranno numerati. I layout esistenti resteranno invariati.</string>
+    <string name="touch_presets_added">Preset touch aggiunti</string>
+    <string name="touch_presets_invalid">I dati dei preset non sono validi, non sono supportati o sono troppo grandi.</string>
+    <string name="touch_presets_failed">Impossibile salvare i preset. Controlla i preset salvati e lo spazio disponibile prima di riprovare.</string>
+    <string name="touch_presets_missing">Un pulsante richiama un preset mancante (%1$s). Ripristinalo o modifica il pulsante sul dispositivo di origine.</string>
+
+<string name="touch_presets_send_pc">Invia preset touch al PC</string>
+    <string name="touch_presets_from_pc">Importa preset touch dal PC</string>
+    <string name="touch_presets_none_pc">Nessun file .njpresets nella cartella di trasferimento del PC.</string>
 </resources>

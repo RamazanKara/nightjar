@@ -46,4 +46,27 @@
     <string name="library_import_controls_title">Controles de %1$s</string>
     <string name="library_import_controls_replace">Substituir os controles na tela deste jogo neste PC?</string>
     <string name="library_import_controls_error">Não foi possível ler o arquivo.</string>
+
+<string name="touch_gyro">Mira com giroscópio</string>
+    <string name="touch_gyro_off">Desativada</string>
+    <string name="touch_gyro_always">Sempre durante o jogo</string>
+    <string name="touch_gyro_hold">Enquanto um botão selecionado estiver pressionado ou ligado</string>
+    <string name="touch_gyro_move">Mover a mira com giroscópio para esta zona?</string>
+    <string name="touch_gyro_add">Adicione um botão personalizado primeiro.</string>
+    <string name="touch_gyro_sensitivity">Sensibilidade do giroscópio</string>
+    <string name="touch_gyro_accel">Aceleração do giroscópio</string>
+    <string name="touch_gyro_forwarded">Mira pausada. O controle já usa o giroscópio do dispositivo para detectar movimento.</string>
+    <string name="touch_gyro_unavailable">Este dispositivo não tem um giroscópio funcional para mirar.</string>
+
+<string name="touch_presets_export">Exportar predefinições de toque salvas</string>
+    <string name="touch_presets_import">Importar predefinições de toque</string>
+    <string name="touch_presets_preview">Predefinições a adicionar: %1$d. Nomes repetidos receberão um número. Os layouts existentes não mudarão.</string>
+    <string name="touch_presets_added">Predefinições de toque adicionadas</string>
+    <string name="touch_presets_invalid">Os dados das predefinições são inválidos, incompatíveis ou grandes demais.</string>
+    <string name="touch_presets_failed">Não foi possível salvar as predefinições. Confira as predefinições salvas e o espaço livre antes de tentar novamente.</string>
+    <string name="touch_presets_missing">Um botão leva a uma predefinição ausente (%1$s). Restaure a predefinição ou edite o botão no dispositivo de origem.</string>
+
+<string name="touch_presets_send_pc">Enviar predefinições de toque para o PC</string>
+    <string name="touch_presets_from_pc">Importar predefinições de toque do PC</string>
+    <string name="touch_presets_none_pc">Não há arquivos .njpresets na pasta de transferência do PC.</string>
 </resources>

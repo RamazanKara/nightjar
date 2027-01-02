@@ -89,4 +89,16 @@
     <string name="title_home_artwork">Ana sayfa görseli</string>
     <string name="summary_home_artwork">Ana sayfanın arkasında öne çıkan oyunun görselini gösterir. Sade bir arka plan için kapatın; oyun kapakları ve oyun sayfaları değişmez.</string>
     <string name="host_menu_manage">Bilgisayarı yönet</string>
+
+<string name="console_filter_all_platforms">Tüm platformlar</string>
+    <string name="game_info_members">Kullanıcı puanı</string>
+    <string name="game_info_critics">Eleştirmen puanı</string>
+    <string name="game_info_released">Çıkış</string>
+    <string name="game_info_publisher">Yayıncı</string>
+    <string name="game_info_ratings_count">%1$s oy</string>
+    <string name="detail_stream_controls">Yayın ve kontroller</string>
+    <string name="detail_quit_on_leave">Ayrılırken oyundan çık</string>
+    <string name="detail_active_profile">Etkin profil</string>
+    <string name="detail_about">Hakkında</string>
+    <string name="game_info_reviews_count">%1$s inceleme</string>
 </resources>

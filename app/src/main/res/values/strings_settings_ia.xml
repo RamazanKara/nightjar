@@ -35,4 +35,46 @@
     <string name="resolution_screen_cutout_portrait">Screen size, portrait, avoiding the camera cutout (%1$s)</string>
     <string name="fps_screen">Screen refresh rate (%1$d fps)</string>
     <string name="resolution_screen_percent">%1$s of screen size (%2$s)</string>
+
+<!-- Who the settings on the page are for: the button beside the page's title, and the heading of the list it opens. -->
+    <string name="settings_scope_all">All PCs and games</string>
+    <string name="settings_scope_title">Settings for</string>
+    <!-- A group on Essentials: audio channels and controllers. -->
+
+<string name="settings_search_results">Search results</string>
+    <string name="settings_back_to_search">Back to search results</string>
+    <string name="settings_back_to_overview">Back to settings</string>
+    <string name="settings_search_empty_help">Try a shorter term, such as resolution, audio or controller.</string>
+    <string name="settings_search_breadcrumb">%1$s · %2$s</string>
+    <plurals name="settings_search_count">
+        <item quantity="one">%d setting found</item>
+        <item quantity="other">%d settings found</item>
+    </plurals>
+    <string name="settings_profile_saved_context">Changes apply to this PC after you save.</string>
+    <string name="settings_profile_unsaved_context">Unsaved changes for this PC</string>
+    <string name="settings_profile_reset_message">Use the defaults for all PCs. Save to apply this change to this PC.</string>
+    <string name="settings_profile_display_immediate">Display mode is saved separately in its dialog.</string>
+    <string name="settings_search_also">Also: %1$s</string>
+
+<string name="fps_show_supported">Show supported frame rates only</string>
+    <string name="title_adaptive_quality_setting">Adaptive quality</string>
+    <string name="summary_adaptive_quality_setting">Lower the resolution or frame rate when the network or device struggles, then restore it when the connection improves. Requires PC support.</string>
+    <string name="settings_category_compatibility">Compatibility</string>
+    <string name="theme_high_contrast_note">High contrast keeps the app black</string>
+    <string name="title_performance_overlay">Performance overlay</string>
+    <string name="overlay_off">Off</string>
+    <string name="title_theme">Theme</string>
+    <string name="theme_system">System</string>
+    <!-- TV screens are drawn for a dark room and stay dark when the system theme is light (AppTheme.isDark). -->
+    <string name="theme_system_tv">System (dark on a TV)</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <!-- A TV keeps the night palette whatever the theme (AppTheme.isDark), and says so, as it does for System. -->
+    <string name="theme_light_tv">Light (dark on a TV)</string>
+    <string-array name="overlay_choice_names" translatable="false"><item>@string/overlay_off</item><item>@string/overlay_micro</item><item>@string/overlay_compact</item><item>@string/overlay_statistics</item><item>@string/overlay_debug</item></string-array>
+    <string-array name="theme_choice_names" translatable="false"><item>@string/theme_system</item><item>@string/theme_dark</item><item>@string/title_oled_black</item><item>@string/theme_light</item></string-array>
+
+<string name="settings_more">More settings</string>
+    <string name="settings_more_count">More %1$s settings (%2$d)</string>
+    <string name="settings_fewer">Fewer %1$s settings</string>
 </resources>

@@ -33,4 +33,40 @@
     <string name="resolution_screen_cutout_portrait">Bildschirmgröße, Hochformat, ohne Kamera-Aussparung (%1$s)</string>
     <string name="fps_screen">Bildwiederholrate des Displays (%1$d fps)</string>
     <string name="resolution_screen_percent">%1$s der Bildschirmgröße (%2$s)</string>
+
+<string name="settings_scope_all">Alle PCs und Spiele</string>
+    <string name="settings_scope_title">Einstellungen für</string>
+
+<string name="settings_search_results">Suchergebnisse</string>
+    <string name="settings_back_to_search">Zurück zu den Suchergebnissen</string>
+    <string name="settings_back_to_overview">Zurück zu den Einstellungen</string>
+    <string name="settings_search_empty_help">Versuche einen kürzeren Begriff wie Auflösung, Audio oder Controller.</string>
+    <string name="settings_search_breadcrumb">%1$s · %2$s</string>
+    <plurals name="settings_search_count">
+        <item quantity="one">%d Einstellung gefunden</item>
+        <item quantity="other">%d Einstellungen gefunden</item>
+    </plurals>
+    <string name="settings_profile_saved_context">Änderungen gelten nach dem Speichern für diesen PC.</string>
+    <string name="settings_profile_unsaved_context">Ungespeicherte Änderungen für diesen PC</string>
+    <string name="settings_profile_reset_message">Standardwerte für alle PCs verwenden. Speichere, um diese Änderung auf diesen PC anzuwenden.</string>
+    <string name="settings_profile_display_immediate">Der Displaymodus wird in seinem Dialog separat gespeichert.</string>
+    <string name="settings_search_also">Auch: %1$s</string>
+
+<string name="fps_show_supported">Nur unterstützte Bildraten anzeigen</string>
+    <string name="title_adaptive_quality_setting">Adaptive Qualität</string>
+    <string name="summary_adaptive_quality_setting">Bei Problemen mit Netz oder Gerät sinken Auflösung oder Bildrate, bis die Verbindung wieder stabil ist. Der PC muss das unterstützen.</string>
+    <string name="settings_category_compatibility">Kompatibilität</string>
+    <string name="theme_high_contrast_note">Hoher Kontrast hält die App schwarz</string>
+    <string name="title_performance_overlay">Leistungs-Overlay</string>
+    <string name="overlay_off">Aus</string>
+    <string name="title_theme">Design</string>
+    <string name="theme_system">System</string>
+    <string name="theme_system_tv">System (auf dem TV dunkel)</string>
+    <string name="theme_dark">Dunkel</string>
+    <string name="theme_light">Hell</string>
+    <string name="theme_light_tv">Hell (auf dem TV dunkel)</string>
+
+<string name="settings_more">Weitere Einstellungen</string>
+    <string name="settings_more_count">Weitere Einstellungen für %1$s (%2$d)</string>
+    <string name="settings_fewer">Weniger Einstellungen für %1$s</string>
 </resources>

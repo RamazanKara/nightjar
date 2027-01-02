@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="screen_change_scaled">PC をこの画面のサイズに合わせられなかったため、映像を拡大縮小して表示しています。サイズを変えたくない場合は、固定の解像度を選んでください。</string>
-    <string name="resolution_foldable_help">「画面サイズ」は折りたたみ式デバイスに追従します。ストリーミング中に開閉すると、映像がもう一方の画面のサイズになり、PC が対応していれば PC の仮想ディスプレイも同じサイズになります。固定の解像度を選ぶと、この PC だけに設定した場合でもサイズは変わりません。</string>
-</resources>

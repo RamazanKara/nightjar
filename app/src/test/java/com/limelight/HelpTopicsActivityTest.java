@@ -96,7 +96,7 @@ public class HelpTopicsActivityTest {
     @Test
     public void aTvSaysSelectWhereAPhoneSaysTapInEveryLanguage() {
         File[] locales = new File("src/main/res").listFiles((dir, name) ->
-                name.matches("values(-[a-z]{2}(-r[A-Z]{2})?)?") && new File(dir, name + "/strings_help.xml").isFile());
+                name.matches("values(-[a-z]{2}(-r[A-Z]{2})?)?") && new File(dir, name + "/strings.xml").isFile());
         assertNotNull(locales);
         assertEquals(15, locales.length);
         int[] taps = {R.string.help_connect_body, R.string.help_pairing_body};
@@ -120,7 +120,7 @@ public class HelpTopicsActivityTest {
     @Test
     public void everyLanguageSaysWhereToGetThePcAppAndKeepsItsParagraphsShort() {
         File[] locales = new File("src/main/res").listFiles((dir, name) ->
-                name.matches("values(-[a-z]{2}(-r[A-Z]{2})?)?") && new File(dir, name + "/strings_help.xml").isFile());
+                name.matches("values(-[a-z]{2}(-r[A-Z]{2})?)?") && new File(dir, name + "/strings.xml").isFile());
         assertNotNull(locales);
         for (File dir : locales) {
             String locale = dir.getName().equals("values") ? "en" : dir.getName().substring(7).replace("-r", "-");
@@ -140,7 +140,7 @@ public class HelpTopicsActivityTest {
     @Test
     public void everyLanguageHelpsWithAStreamThatRunsButIsWrong() {
         File[] locales = new File("src/main/res").listFiles((dir, name) ->
-                name.matches("values(-[a-z]{2}(-r[A-Z]{2})?)?") && new File(dir, name + "/strings_help.xml").isFile());
+                name.matches("values(-[a-z]{2}(-r[A-Z]{2})?)?") && new File(dir, name + "/strings.xml").isFile());
         assertNotNull(locales);
         for (File dir : locales) {
             String locale = dir.getName().equals("values") ? "en" : dir.getName().substring(7).replace("-r", "-");

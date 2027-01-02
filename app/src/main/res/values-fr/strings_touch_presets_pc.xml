@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="touch_presets_send_pc">Envoyer les préréglages tactiles au PC</string>
-    <string name="touch_presets_from_pc">Importer les préréglages tactiles du PC</string>
-    <string name="touch_presets_none_pc">Aucun fichier .njpresets dans le dossier de transfert du PC.</string>
-</resources>

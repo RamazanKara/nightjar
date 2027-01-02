@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="touch_presets_send_pc">Invia preset touch al PC</string>
-    <string name="touch_presets_from_pc">Importa preset touch dal PC</string>
-    <string name="touch_presets_none_pc">Nessun file .njpresets nella cartella di trasferimento del PC.</string>
-</resources>

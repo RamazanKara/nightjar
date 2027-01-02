@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="screen_change_scaled">Votre PC n’a pas pu adopter la taille de cet écran ; l’image est donc ajustée. Choisissez une résolution fixe pour garder une seule taille.</string>
-    <string name="resolution_foldable_help">« Taille de l’écran » suit un appareil pliable : si vous l’ouvrez ou le fermez pendant le streaming, l’image prend la taille de l’autre écran, tout comme l’écran virtuel du PC si votre PC le permet. Une résolution fixe garde une seule taille, même définie pour ce PC uniquement.</string>
-</resources>

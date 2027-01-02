@@ -24,4 +24,40 @@
     <string name="resolution_screen_cutout_portrait">Ekran boyutu, dikey, kamera çentiği hariç (%1$s)</string>
     <string name="fps_screen">Ekran yenileme hızı (%1$d fps)</string>
     <string name="resolution_screen_percent">Ekran boyutunun %1$s kadarı (%2$s)</string>
+
+<string name="settings_scope_all">Tüm bilgisayarlar ve oyunlar</string>
+    <string name="settings_scope_title">Şunun için ayarlar</string>
+
+<string name="settings_search_results">Arama sonuçları</string>
+    <string name="settings_back_to_search">Arama sonuçlarına dön</string>
+    <string name="settings_back_to_overview">Ayarlara dön</string>
+    <string name="settings_search_empty_help">Çözünürlük, ses veya kumanda gibi daha kısa bir terim deneyin.</string>
+    <string name="settings_search_breadcrumb">%1$s · %2$s</string>
+    <plurals name="settings_search_count">
+        <item quantity="one">%d ayar bulundu</item>
+        <item quantity="other">%d ayar bulundu</item>
+    </plurals>
+    <string name="settings_profile_saved_context">Değişiklikler kaydettikten sonra bu bilgisayara uygulanır.</string>
+    <string name="settings_profile_unsaved_context">Bu bilgisayar için kaydedilmemiş değişiklikler</string>
+    <string name="settings_profile_reset_message">Tüm bilgisayarlar için varsayılanları kullanın. Bu değişikliği bu bilgisayara uygulamak için kaydedin.</string>
+    <string name="settings_profile_display_immediate">Ekran modu kendi iletişim kutusunda ayrıca kaydedilir.</string>
+    <string name="settings_search_also">Ayrıca: %1$s</string>
+
+<string name="fps_show_supported">Yalnızca desteklenen kare hızlarını göster</string>
+    <string name="title_adaptive_quality_setting">Uyarlanabilir kalite</string>
+    <string name="summary_adaptive_quality_setting">Ağ veya cihaz zorlanınca çözünürlüğü ya da kare hızını düşürür, bağlantı iyileşince geri yükler. Bilgisayar desteği gerektirir.</string>
+    <string name="settings_category_compatibility">Uyumluluk</string>
+    <string name="theme_high_contrast_note">Yüksek kontrast uygulamayı siyah tutar</string>
+    <string name="title_performance_overlay">Performans katmanı</string>
+    <string name="overlay_off">Kapalı</string>
+    <string name="title_theme">Tema</string>
+    <string name="theme_system">Sistem</string>
+    <string name="theme_system_tv">Sistem (TV\'de koyu)</string>
+    <string name="theme_dark">Koyu</string>
+    <string name="theme_light">Açık</string>
+    <string name="theme_light_tv">Açık (TV\'de koyu)</string>
+
+<string name="settings_more">Diğer ayarlar</string>
+    <string name="settings_more_count">Diğer ayarlar: %1$s (%2$d)</string>
+    <string name="settings_fewer">Daha az ayar: %1$s</string>
 </resources>

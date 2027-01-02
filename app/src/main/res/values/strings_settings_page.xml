@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Who the settings on the page are for: the button beside the page's title, and the heading of the list it opens. -->
-    <string name="settings_scope_all">All PCs and games</string>
-    <string name="settings_scope_title">Settings for</string>
-    <!-- A group on Essentials: audio channels and controllers. -->
-    <string name="settings_group_sound_input">Sound and input</string>
-</resources>

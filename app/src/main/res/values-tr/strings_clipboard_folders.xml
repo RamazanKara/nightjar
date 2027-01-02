@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="stream_clipboard_image_send">Pano görüntüsünü bilgisayara gönder</string>
     <string name="stream_clipboard_image_receive">Bilgisayarın pano görüntüsünü kopyala</string>
     <string name="stream_clipboard_image_empty">Panoda görüntü yok</string>
     <string name="stream_clipboard_image_sent">Pano görüntüsü bilgisayara gönderildi</string>

@@ -24,4 +24,39 @@
     <string name="resolution_screen_cutout_portrait">画面サイズ、縦向き、カメラの切り欠きを避ける（%1$s）</string>
     <string name="fps_screen">画面のリフレッシュレート（%1$d fps）</string>
     <string name="resolution_screen_percent">画面サイズの%1$s（%2$s）</string>
+
+<string name="settings_scope_all">すべての PC とゲーム</string>
+    <string name="settings_scope_title">設定の対象</string>
+
+<string name="settings_search_results">検索結果</string>
+    <string name="settings_back_to_search">検索結果に戻る</string>
+    <string name="settings_back_to_overview">設定に戻る</string>
+    <string name="settings_search_empty_help">「解像度」「音声」「コントローラ」など、短い語句で検索してください。</string>
+    <string name="settings_search_breadcrumb">%1$s · %2$s</string>
+    <plurals name="settings_search_count">
+        <item quantity="other">%d 件の設定が見つかりました</item>
+    </plurals>
+    <string name="settings_profile_saved_context">変更は保存後にこの PC に適用されます。</string>
+    <string name="settings_profile_unsaved_context">この PC の未保存の変更</string>
+    <string name="settings_profile_reset_message">すべての PC のデフォルト設定を使用します。この PC に適用するには保存してください。</string>
+    <string name="settings_profile_display_immediate">表示モードはそのダイアログで別途保存されます。</string>
+    <string name="settings_search_also">別名：%1$s</string>
+
+<string name="fps_show_supported">対応するフレームレートのみ表示</string>
+    <string name="title_adaptive_quality_setting">画質の自動調整</string>
+    <string name="summary_adaptive_quality_setting">ネットワークやデバイスに負荷がかかると解像度かフレームレートを下げ、接続が改善したら戻します。PC 側の対応が必要です。</string>
+    <string name="settings_category_compatibility">互換性</string>
+    <string name="theme_high_contrast_note">ハイコントラストがオンの間、アプリは黒のままです</string>
+    <string name="title_performance_overlay">パフォーマンス オーバーレイ</string>
+    <string name="overlay_off">オフ</string>
+    <string name="title_theme">テーマ</string>
+    <string name="theme_system">システム</string>
+    <string name="theme_system_tv">システム（テレビではダーク）</string>
+    <string name="theme_dark">ダーク</string>
+    <string name="theme_light">ライト</string>
+    <string name="theme_light_tv">ライト（テレビではダーク）</string>
+
+<string name="settings_more">その他の設定</string>
+    <string name="settings_more_count">%1$sのその他の設定（%2$d）</string>
+    <string name="settings_fewer">%1$sの設定を折りたたむ</string>
 </resources>

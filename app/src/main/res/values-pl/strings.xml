@@ -51,8 +51,6 @@
     <string name="error_404">Nie znaleziono komputera (404).\nUruchom lub zaktualizuj jego aplikację do strumieniowania, a potem spróbuj ponownie.</string>
     <string name="title_decoding_error">Awaria dekodera wideo</string>
     <string name="message_decoding_error">To urządzenie przestało wyświetlać obraz.</string>
-    <string name="title_decoding_reset">Ustawienia wideo zresetowane</string>
-    <string name="message_decoding_reset">Po kolejnych błędach obrazu Nightjar przywrócił domyślne ustawienia transmisji.</string>
     <string name="error_usb_prohibited">Administrator urządzenia zablokował dostęp do USB.</string>
     <string name="unable_to_pin_shortcut">Twój launcher nie może dodawać skrótów.</string>
     <string name="video_decoder_init_failed">Nie udało się uruchomić obrazu na tym urządzeniu.</string>
@@ -505,12 +503,9 @@
     <string name="simple_screen_value">%1$d × %2$d przy %3$d Hz</string>
     <string name="title_simple_hdr">HDR</string>
     <string name="simple_hdr_auto">Automatycznie (zalecane)</string>
-    <string name="title_simple_console">Tryb konsoli</string>
-    <string name="summary_simple_console">Otwiera od razu pełnoekranowy launcher gier zaprojektowany dla kontrolerów i pilotów. Wyłącz, aby zamiast tego zaczynać od listy komputerów.</string>
     <string name="simple_back_to_recommended">Resetuj ustawienia strumienia</string>
     <string name="summary_simple_back_to_recommended">Przywróć zalecane ustawienia wideo. Tryb konsoli nie zmieni się.</string>
     <string name="simple_profile_failed">Nie udało się odczytać zalecanych ustawień na tym urządzeniu</string>
-    <string name="settings_section_simple">Zalecane</string>
     <string name="settings_section_simple_summary">Płynność, obraz, dźwięk i sterowanie</string>
     <string name="summary_simple_hdr">Włącza jaśniejsze światła i bogatsze kolory na ekranach HDR. Automatycznie włącza HDR tylko wtedy, gdy ekran, dekoder i komputer go obsługują.</string>
     <string name="home_setup_title">Wszystko gotowe</string>
@@ -1243,4 +1238,66 @@
     <string name="ws_browser_time_hours_minutes">Dostęp z przeglądarki · pozostało %1$d godz. %2$d min</string>
     <string name="ws_browser_time_days">Dostęp z przeglądarki · pozostało %1$d d</string>
     <string name="ws_browser_time_days_hours">Dostęp z przeglądarki · pozostało %1$d d %2$d godz.</string>
+
+<string name="controller_mapping_capture">Przypisz przycisk</string>
+    <string name="controller_mapping_press">Naciśnij przycisk kontrolera do przypisania. Wstecz anuluje.</string>
+
+<string name="stream_auto_bitrate_help">Dopasowuje szybkość transmisji do połączenia.\nZapisywane dla tego komputera; ręczne zmiany to wyłączają.</string>
+    <string name="stream_pyrowave_bitrate_help">Automatycznie dostosowuje PyroWave dla tego komputera.\nRęczna szybkość transmisji to wyłącza.</string>
+    <string name="stream_auto_bitrate_failed">Tymczasowy błąd aktualizacji szybkości transmisji. Ponawianie automatyczne.</string>
+    <string name="stream_auto_bitrate_unavailable">Opcja „Automatycznie” jest wyłączona dla tego strumienia, ponieważ komputer nie podał szybkości transmisji.</string>
+    <string name="stream_auto_bitrate_status">Bieżąca szybkość transmisji: %1$.1f Mbps</string>
+    <string name="stream_bitrate_busy">Komputer jest zajęty. Spróbuj ponownie za chwilę.</string>
+    <string name="stream_host_abr_failed">Komputer nie mógł automatycznie dostosować szybkości transmisji. %1$s</string>
+    <string name="title_thermal_protection">Ochrona termiczna</string>
+    <string name="dialog_thermal_protection">Gdy urządzenie się nagrzewa, Nightjar może zmniejszyć szybkość transmisji, rozdzielczość lub liczbę klatek na sekundę.</string>
+    <string name="title_automatic_bitrate">Automatycznie wybieraj szybkość transmisji</string>
+
+<string name="host_menu_connection_address">Adres połączenia</string>
+    <string name="host_address_automatic">Automatycznie</string>
+    <string name="host_address_unavailable">Nie można użyć tego adresu dla tego komputera. Wybierz inny adres lub opcję Automatycznie.</string>
+
+<string name="help_connect_title">Połącz się z komputerem</string>
+    <string name="help_connect_body">Na komputerze z grami otwórz rubylight.de i zainstaluj Rubylight. Jest darmowy. Apollo, Sunshine i Vibepollo też działają.\n\nPołącz komputer i to urządzenie z tym samym routerem, kablem lub przez Wi-Fi. Komputer sam pojawi się na liście.\n\n<b>Nie widać komputera?</b> Nie używaj sieci Wi-Fi dla gości i wstrzymaj VPN. Albo kliknij „Dodaj komputer” i wpisz adres komputera, który Rubylight pokazuje na komputerze. Jeśli nadal nie można się połączyć, zezwól na aplikację do strumieniowania w zaporze komputera.</string>
+    <string name="help_connect_link">Poradnik konfiguracji</string>
+    <string name="help_pairing_title">Parowanie</string>
+    <string name="help_pairing_body">Kliknij komputer i nie zamykaj ekranu z kodem PIN. Na komputerze kliknij komunikat o tym urządzeniu i wpisz PIN.\n\nNie ma komunikatu? W Rubylight wybierz „Urządzenia”. W innej aplikacji do strumieniowania otwórz jej stronę WWW i wybierz „PIN”.\n\nJeśli komputer ma uprawnienia dla poszczególnych urządzeń, zezwól temu urządzeniu na wyświetlanie listy i uruchamianie aplikacji.</string>
+    <string name="help_pairing_link">Poradnik parowania</string>
+    <string name="help_controls_title">Sterowanie i Centrum sterowania</string>
+    <string name="help_controls_body">Podczas transmisji naciśnij Wstecz, aby otworzyć menu sterowania, dźwięku, szybkości transmisji i opcji „Opuść”. Na kontrolerze naciśnij jednocześnie Start, Back, LB i RB. Opcja „Opuść” pozostawia grę uruchomioną na komputerze, więc możesz do niej wrócić, chyba że w menu tej gry w bibliotece włączono „Zamykaj grę po opuszczeniu strumienia”.\n\nAby sprawdzić przyciski, drążki i wibracje kontrolera, otwórz Ustawienia, Kontroler, Test kontrolera.\n\nW Ustawieniach, Dotyk i klawiatura, Tryb dotyku opcja „Lokalny kursor” rysuje wskaźnik na tym urządzeniu, a „Dotyk wyłączony” ignoruje ekran, gdy grasz na kontrolerze. W Centrum sterowania w sekcji Sterowanie opcja „Sterowanie dla tej gry” rozmieszcza przyciski klawiatury, myszy i kontrolera, drążki, spusty i krzyżak dla tej gry. Aby przenieść układ z Artemis, przytrzymaj grę w bibliotece i wybierz „Importuj sterowanie gry”.\n\nAby używać tego urządzenia tylko jako kontrolera na komputerze bez własnego trybu „Tylko sterowanie”, włącz Ustawienia, Strumieniowanie, „Tylko sterowanie na każdym komputerze”; komputer nadal wysyła wtedy mały strumień wideo, który nie jest pokazywany.</string>
+    <string name="help_controls_link">Poradnik sterowania</string>
+    <string name="help_problems_title">Rozwiązywanie typowych problemów</string>
+    <string name="help_problems_body"><b>Czarny obraz lub brak wideo:</b> zezwól aplikacji do transmisji w zaporze komputera i spróbuj ponownie. Jeśli to nie pomoże, spróbuj H.264 w 720p z wyłączonym HDR i skalowaniem, potem podnoś po jednym ustawieniu.\n\n<b>Przycięcia:</b> zmniejsz szybkość transmisji, podłącz komputer kablem lub podejdź bliżej routera. Używaj Wi-Fi 5 lub 6 GHz zamiast 2,4 GHz. Jeśli obraz przycina się co kilka minut, otwórz „Dlaczego strumień się przycinał?” w Centrum sterowania: wykrywa rytm skanowania Wi-Fi w tle.\n\n<b>Nieostry obraz:</b> zwiększ szybkość transmisji. Jeśli strumień zacznie się wtedy przycinać, sieć nie uniesie więcej: podłącz komputer kablem albo użyj Wi-Fi 5 lub 6 GHz.\n\n<b>Opóźnienie sterowania:</b> włącz nakładkę wydajności, aby zobaczyć, skąd bierze się opóźnienie.\n\n<b>Opóźnione sterowanie na telewizorze:</b> włącz w telewizorze tryb gry. Bez niego telewizor pokazuje każdy obraz później.\n\n<b>Brak dźwięku:</b> podczas strumienia otwórz Centrum sterowania: pierwsza strona mówi, co jest nie tak, jeśli komputer lub to urządzenie to wie. Jeśli nic tam nie ma, wybierz Stereo, sprawdź wyjście audio komputera, potem połącz ponownie.\n\n<b>Kontroler, klawiatura lub mysz nie działa:</b> podczas strumienia otwórz Centrum sterowania: pierwsza strona mówi, czy komputer ignoruje to urządzenie lub czy nie działa jego sterownik kontrolera. Sprawdź też, czy Kontrolery nie są wyłączone w Ustawieniach.</string>
+    <string name="help_problems_link">Rozwiązywanie problemów</string>
+    <string name="help_report_body">Udostępnij log bez danych osobowych. Nic nie zostanie wysłane, dopóki nie wybierzesz aplikacji do udostępnienia.</string>
+    <string name="help_report_link">Co dołączyć</string>
+    <string name="tv_game_picture_mode">Aby zminimalizować opóźnienie sterowania, ustaw tryb obrazu Gra w telewizorze.</string>
+
+<string name="help_profiles_title">Profile i ustawienia gier</string>
+    <string name="help_profiles_body">Profile to nazwane zestawy ustawień strumienia (np. Dom 4K120 lub Hotel). Utwórz je w Ustawieniach › Profile i wybierz profil ręcznie lub automatycznie według sieci. Kolejność pierwszeństwa: gra › komputer › profil › ustawienia główne. „Limit szybkości transmisji dla danych komórkowych” ogranicza ją przy korzystaniu z danych komórkowych.</string>
+    <string name="help_profiles_link">Poradnik profili</string>
+
+<string name="screen_change_scaled">Komputer nie mógł przyjąć rozmiaru tego ekranu, więc obraz jest dopasowywany. Wybierz stałą rozdzielczość, aby zachować jeden rozmiar.</string>
+    <string name="resolution_foldable_help">„Rozmiar ekranu” podąża za urządzeniem składanym: gdy otworzysz je lub zamkniesz podczas strumieniowania, obraz przyjmie rozmiar drugiego ekranu, a wraz z nim ekran wirtualny komputera, jeśli komputer to obsługuje. Stała rozdzielczość zachowuje jeden rozmiar, także ustawiona tylko dla tego komputera.</string>
+
+<string name="video_scaling_title">Skalowanie obrazu</string>
+    <string-array name="video_scaling_modes">
+        <item>Dopasuj</item>
+        <item>Wypełnij (przytnij)</item>
+        <item>Rozciągnij</item>
+        <item>Piksele 1:1</item>
+        <item>Bezpieczne dopasowanie</item>
+    </string-array>
+    <string name="video_scaling_help">Dopasuj: pokazuje cały obraz z pasami, jeśli proporcje są inne.\nWypełnij (przytnij): wypełnia ekran bez zniekształceń, przycinając nadmiar.\nRozciągnij: wypełnia ekran przez rozciągnięcie.\nPiksele 1:1: wyświetla natywne piksele strumienia (ramki, jeśli mniejszy; przycięcie, jeśli większy).\nBezpieczne dopasowanie: jak Dopasuj, z dala od wycięcia aparatu i zaokrąglonych rogów.\n\nPozycja wideo wyrównuje tryb Dopasuj lub 1:1 do górnej krawędzi. Powiększanie szczypnięciem działa w każdym trybie.</string>
+    <string name="title_video_alignment">Pozycja wideo</string>
+    <string name="summary_video_alignment">Ustawia obraz w trybie Dopasuj lub 1:1 na środku albo wyrównany do górnej krawędzi ekranu.</string>
+    <string-array name="video_alignment_names">
+        <item>Środek</item>
+        <item>Góra</item>
+    </string-array>
+    <string name="picture_position_title">Pozycja obrazu</string>
+    <string name="picture_position_horizontal">Lewo / prawo</string>
+    <string name="picture_position_vertical">Góra / dół</string>
+    <string name="picture_position_center">Wyśrodkuj</string>
+    <string name="summary_picture_position">Przesuń obraz, aby ominąć wycięcie aparatu lub zakrzywione krawędzie (zapisywane osobno dla każdego ekranu). Zostaw na środku, chyba że część obrazu jest ucięta.</string>
 </resources>

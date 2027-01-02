@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="touch_presets_send_pc">Отправить наборы сенсорного управления на ПК</string>
-    <string name="touch_presets_from_pc">Импортировать наборы сенсорного управления с ПК</string>
-    <string name="touch_presets_none_pc">В папке передачи на ПК нет файлов .njpresets.</string>
-</resources>

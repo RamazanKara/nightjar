@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="add_pc_address_error">Введіть IP-адресу або ім’я ПК, за потреби з портом (наприклад, 192.168.1.10:47989).</string>
-    <string name="add_pc_connecting">Підключення…</string>
-    <string name="add_pc_service_unavailable">Nightjar не вдалося почати пошук ПК.</string>
-    <string name="sheet_close">Закрити меню</string>
-    <string name="add_pc_port_error">Укажіть порт від 1 до 65535 або приберіть номер порту, щоб використати стандартний.</string>
-</resources>

@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="host_menu_connection_address">Địa chỉ kết nối</string>
-    <string name="host_address_automatic">Tự động</string>
-    <string name="host_address_unavailable">Không thể dùng địa chỉ này cho PC này. Hãy chọn địa chỉ khác hoặc chọn Tự động.</string>
-</resources>

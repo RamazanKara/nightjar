@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="add_pc_address_error">請輸入 IP 位址或電腦名稱，可在後面加上通訊埠 (例如 192.168.1.10:47989)。</string>
-    <string name="add_pc_connecting">正在連線…</string>
-    <string name="add_pc_service_unavailable">Nightjar 無法開始搜尋電腦。</string>
-    <string name="sheet_close">關閉選單</string>
-    <string name="add_pc_port_error">請輸入 1 到 65535 之間的連接埠號碼，或省略連接埠以使用預設值。</string>
-</resources>

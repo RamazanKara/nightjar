@@ -89,4 +89,16 @@
     <string name="title_home_artwork">Illustration d’accueil</string>
     <string name="summary_home_artwork">Affiche l’illustration du jeu mis en avant derrière Accueil. Désactivez-la pour un fond uni ; les jaquettes et pages de jeu restent inchangées.</string>
     <string name="host_menu_manage">Gérer le PC</string>
+
+<string name="console_filter_all_platforms">Toutes les plateformes</string>
+    <string name="game_info_members">Note des joueurs</string>
+    <string name="game_info_critics">Note de la presse</string>
+    <string name="game_info_released">Sortie</string>
+    <string name="game_info_publisher">Éditeur</string>
+    <string name="game_info_ratings_count">%1$s notes</string>
+    <string name="detail_stream_controls">Stream et commandes</string>
+    <string name="detail_quit_on_leave">Quitter le jeu en partant</string>
+    <string name="detail_active_profile">Profil actif</string>
+    <string name="detail_about">À propos</string>
+    <string name="game_info_reviews_count">%1$s critiques</string>
 </resources>

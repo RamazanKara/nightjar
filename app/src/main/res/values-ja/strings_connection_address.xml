@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="host_menu_connection_address">接続先アドレス</string>
-    <string name="host_address_automatic">自動</string>
-    <string name="host_address_unavailable">この PC にはこのアドレスを使用できません。別のアドレスまたは「自動」を選択してください。</string>
-</resources>

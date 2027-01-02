@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="settings_scope_all">Mọi PC và trò chơi</string>
-    <string name="settings_scope_title">Cài đặt cho</string>
-    <string name="settings_group_sound_input">Âm thanh và điều khiển</string>
-</resources>

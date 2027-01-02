@@ -182,4 +182,57 @@
     <string name="stream_programs_keep_running">Tus programas abiertos siguen en ejecución en el PC.</string>
     <string name="stream_end_session_desktop_confirm">¿Salir y restaurar el PC?\nEl PC recupera su pantalla y su sonido. Tus programas abiertos siguen en ejecución allí.</string>
     <string name="stream_menu_hint_first">Para abrir el menú o salir, %1$s.</string>
+
+<string name="control_center_quick">Rápido</string>
+    <string name="control_center_picture">Imagen</string>
+    <string name="control_center_audio">Audio</string>
+    <string name="control_center_clips">Clips</string>
+    <string name="control_center_pc">PC</string>
+    <string name="control_center_controller">Mando</string>
+    <string name="control_center_guests">Invitados</string>
+    <string name="control_center_power">Energía</string>
+    <string name="control_center_auto_bitrate">Usar tasa de bits automática</string>
+    <string name="control_center_battery">Batería: %1$d %%</string>
+
+<string name="stream_touch_mode">Modo táctil</string>
+    <string name="stream_controls_show">Mostrar controles en pantalla</string>
+    <string name="stream_controls_hide">Ocultar controles en pantalla</string>
+    <string name="stream_controls_layout">Editar diseño de controles</string>
+    <string name="stream_reconnect">Reconectar transmisión</string>
+    <string name="stream_reconnecting">Reconectando con la aplicación en ejecución…</string>
+    <string name="stream_native_touch_help">La pantalla táctil controla el PC directamente.\nAbre el Centro de control para usar el teclado.</string>
+    <string name="stream_native_touch_fallback">El PC no admite multitáctil, así que la pantalla táctil mueve el ratón.</string>
+    <string-array name="stream_touch_modes">
+        <item>Trackpad</item>
+        <item>Ratón directo</item>
+        <item>Multitáctil</item>
+        <item>Cursor local</item>
+        <item>Táctil desactivado</item>
+        <item>Trackpad (gestos de panel táctil)</item>
+    </string-array>
+    <string name="cover_controls">Controles en la pantalla exterior</string>
+    <string name="cover_hint">Usa la pantalla exterior como cuatro botones al jugar en la interior. Déjala apagada para ahorrar batería.</string>
+    <string name="cover_unavailable">Los controles exteriores no están disponibles. Abre el teléfono por completo e inténtalo de nuevo.</string>
+
+<string name="title_stream_orientation">Orientación</string>
+    <string name="summary_stream_orientation">Controla la rotación de pantalla en transmisiones. Automática fija teléfonos en horizontal y permite girar tabletas.</string>
+    <string-array name="stream_orientation_names">
+        <item>Automática</item>
+        <item>Horizontal</item>
+        <item>Vertical</item>
+        <item>Girar con el dispositivo</item>
+        <item>Horizontal (invertida)</item>
+        <item>Horizontal (ambos lados)</item>
+    </string-array>
+    <string name="stream_orientation_scaled">Este PC mantiene la forma de la transmisión mientras dura, así que la imagen se ajusta a la pantalla girada.</string>
+    <string name="stream_orientation_decoder_limit">El decodificador de este dispositivo no admite el tamaño girado, así que la transmisión mantiene su forma y se ajusta a la pantalla.</string>
+    <string name="stream_flip_screen">Girar pantalla 180°</string>
+    <string name="stream_flip_unavailable">Girar la pantalla no está disponible en una ventana ni en una pantalla externa.</string>
+    <string name="title_screen_timeout">Pantalla durante la transmisión</string>
+    <string name="summary_screen_timeout">«Siempre encendida» mantiene la pantalla encendida durante toda la transmisión. Con un tiempo, tras ese rato sin tecla, toque, ratón ni mando se aplica el tiempo de espera o el salvapantallas de tu dispositivo, y cualquier entrada vuelve a mantenerla encendida. Mover el giroscopio de un mando no cuenta.</string>
+    <string name="screen_timeout_never">Siempre encendida</string>
+    <string name="screen_timeout_5">Apagar tras 5 minutos sin actividad</string>
+    <string name="screen_timeout_10">Apagar tras 10 minutos sin actividad</string>
+    <string name="screen_timeout_20">Apagar tras 20 minutos sin actividad</string>
+    <string name="screen_timeout_30">Apagar tras 30 minutos sin actividad</string>
 </resources>

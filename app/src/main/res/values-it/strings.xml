@@ -51,8 +51,6 @@
     <string name="error_404">PC non trovato (404).\nAvvia o aggiorna la sua app di streaming, poi riprova.</string>
     <string name="title_decoding_error">Arresto anomalo del decoder video</string>
     <string name="message_decoding_error">Questo dispositivo ha smesso di mostrare il video.</string>
-    <string name="title_decoding_reset">Impostazioni video ripristinate</string>
-    <string name="message_decoding_reset">Nightjar ha ripristinato le impostazioni dello streaming dopo vari errori video.</string>
     <string name="error_usb_prohibited">L’amministratore del dispositivo ha bloccato l’accesso USB.</string>
     <string name="unable_to_pin_shortcut">Il launcher non può aggiungere scorciatoie.</string>
     <string name="video_decoder_init_failed">Impossibile avviare il video su questo dispositivo.</string>
@@ -505,12 +503,9 @@
     <string name="simple_screen_value">%1$d × %2$d a %3$d Hz</string>
     <string name="title_simple_hdr">HDR</string>
     <string name="simple_hdr_auto">Auto (consigliato)</string>
-    <string name="title_simple_console">Modalità console</string>
-    <string name="summary_simple_console">Apre subito un launcher di giochi a schermo intero pensato per controller e telecomandi. Disattiva per partire dall’elenco dei PC.</string>
     <string name="simple_back_to_recommended">Ripristina impostazioni dello stream</string>
     <string name="summary_simple_back_to_recommended">Ripristina le impostazioni video consigliate. La modalità console non cambia.</string>
     <string name="simple_profile_failed">Impossibile leggere le impostazioni consigliate su questo dispositivo</string>
-    <string name="settings_section_simple">Consigliato</string>
     <string name="settings_section_simple_summary">Fluidità, immagine, audio e comandi</string>
     <string name="summary_simple_hdr">Attiva alte luci più brillanti e colori più ricchi sui display HDR. Auto attiva l’HDR solo quando schermo, decoder e PC lo supportano.</string>
     <string name="home_setup_title">È tutto pronto</string>
@@ -1239,4 +1234,66 @@
     <string name="ws_browser_time_hours_minutes">Accesso da browser · ancora %1$d h %2$d min</string>
     <string name="ws_browser_time_days">Accesso da browser · ancora %1$d g</string>
     <string name="ws_browser_time_days_hours">Accesso da browser · ancora %1$d g %2$d h</string>
+
+<string name="controller_mapping_capture">Mappa un pulsante</string>
+    <string name="controller_mapping_press">Premi il pulsante del controller da mappare. Indietro annulla.</string>
+
+<string name="stream_auto_bitrate_help">Adatta il bitrate alla connessione.\nSalvato per questo PC; le modifiche manuali lo disattivano.</string>
+    <string name="stream_pyrowave_bitrate_help">Regola PyroWave automaticamente per questo PC.\nIl bitrate manuale lo disattiva.</string>
+    <string name="stream_auto_bitrate_failed">Errore temporaneo nell’aggiornamento del bitrate. Nuovo tentativo automatico.</string>
+    <string name="stream_auto_bitrate_unavailable">La modalità «Automatico» è disattivata per questo stream perché il PC non ha comunicato il bitrate.</string>
+    <string name="stream_auto_bitrate_status">Bitrate attuale: %1$.1f Mbps</string>
+    <string name="stream_bitrate_busy">PC occupato. Riprova tra poco.</string>
+    <string name="stream_host_abr_failed">Il PC non ha potuto regolare automaticamente il bitrate. %1$s</string>
+    <string name="title_thermal_protection">Protezione termica</string>
+    <string name="dialog_thermal_protection">Se il dispositivo si scalda, Nightjar può ridurre il bitrate, la risoluzione o la frequenza dei fotogrammi.</string>
+    <string name="title_automatic_bitrate">Scegli automaticamente il bitrate</string>
+
+<string name="host_menu_connection_address">Indirizzo di connessione</string>
+    <string name="host_address_automatic">Automatico</string>
+    <string name="host_address_unavailable">Impossibile usare questo indirizzo per il PC. Scegli un altro indirizzo o seleziona Automatico.</string>
+
+<string name="help_connect_title">Connetti un PC</string>
+    <string name="help_connect_body">Sul PC con i tuoi giochi, apri rubylight.de e installa Rubylight. È gratis. Vanno bene anche Apollo, Sunshine e Vibepollo.\n\nCollega il PC e questo dispositivo allo stesso router, via cavo o Wi-Fi. Il PC comparirà da solo nell’elenco.\n\n<b>Il PC non appare?</b> Non usare il Wi-Fi per gli ospiti e metti in pausa l’eventuale VPN. Oppure tocca «Aggiungi PC» e scrivi l’indirizzo del PC, che Rubylight mostra sul PC. Se ancora non riesce a connettersi, consenti l’app di streaming nel firewall del PC.</string>
+    <string name="help_connect_link">Guida configurazione</string>
+    <string name="help_pairing_title">Accoppiamento</string>
+    <string name="help_pairing_body">Tocca il PC e lascia il PIN sullo schermo. Sul PC, fai clic sul messaggio su questo dispositivo e inserisci il PIN.\n\nNessun messaggio? In Rubylight, scegli «Dispositivi». Con un’altra app di streaming, apri la sua pagina web e scegli «PIN».\n\nSe il PC ha autorizzazioni per i singoli dispositivi, consenti a questo dispositivo di elencare e avviare le app.</string>
+    <string name="help_pairing_link">Guida accoppiamento</string>
+    <string name="help_controls_title">Controlli e Centro di controllo</string>
+    <string name="help_controls_body">Durante lo streaming, premi Indietro per aprire il menu con i comandi, l’audio, il bitrate e «Esci». Su un controller, premi insieme Start, Back, LB e RB. «Esci» lascia il gioco in esecuzione sul PC, così puoi riprenderlo in seguito, a meno che tu non abbia attivato «Chiudi il gioco quando lascio lo stream» nel menu di quel gioco nella libreria.\n\nPer verificare pulsanti, stick e vibrazione di un controller, apri Impostazioni, Controller, Test del controller.\n\nIn Impostazioni, Touch e tastiera, Modalità touch, Cursore locale disegna il puntatore su questo dispositivo e Touch disattivato ignora lo schermo mentre giochi con un controller. Nel Centro di controllo, Input, Controlli per questo gioco posiziona pulsanti di tastiera, mouse e controller, stick, grilletti e una croce direzionale per quel gioco. Per portare un layout da Artemis, tieni premuto il gioco nella libreria e scegli «Importa controlli del gioco».\n\nPer usare questo dispositivo solo come controller su un PC senza una propria modalità solo input, attiva Impostazioni, Streaming, Solo input su qualsiasi PC; il PC invia comunque un piccolo stream video che non viene mostrato.</string>
+    <string name="help_controls_link">Guida controlli</string>
+    <string name="help_problems_title">Risolvere i problemi comuni</string>
+    <string name="help_problems_body"><b>Immagine nera o nessun video:</b> consenti l’app di streaming nel firewall del PC, poi riprova. Se non basta, prova H.264 a 720p con HDR e upscaling disattivati, poi alza un’impostazione alla volta.\n\n<b>Scatti:</b> abbassa il bitrate, collega il PC via cavo o avvicinati al router. Usa il Wi-Fi a 5 o 6 GHz invece di 2,4 GHz. Se scatta ogni pochi minuti, apri «Perché lo stream ha scattato?» nel Centro di controllo: riconosce il ritmo delle ricerche Wi-Fi in background.\n\n<b>Immagine sfocata:</b> aumenta il bitrate. Se poi lo stream va a scatti, la rete non regge di più: collega il PC via cavo o usa il Wi-Fi a 5 o 6 GHz.\n\n<b>Ritardo dell’input:</b> attiva l’overlay delle prestazioni per vedere da dove viene il ritardo.\n\n<b>Comandi lenti su un televisore:</b> attiva la modalità gioco del televisore. Senza, il televisore mostra ogni immagine più tardi.\n\n<b>Nessun audio:</b> durante lo stream, apri il Centro di controllo: la prima pagina dice cosa non va, se il PC o questo dispositivo lo sanno. Se non dice nulla, scegli Stereo, controlla l’uscita audio del PC, poi riconnetti.\n\n<b>Il controller, la tastiera o il mouse non rispondono:</b> durante lo stream, apri il Centro di controllo: la prima pagina dice se il PC ignora questo dispositivo o se il suo driver del controller non funziona. Controlla anche che Controller non sia disattivato nelle Impostazioni.</string>
+    <string name="help_problems_link">Guida alla risoluzione</string>
+    <string name="help_report_body">Condividi un log senza dati personali. Non viene inviato nulla finché non scegli un’app con cui condividerlo.</string>
+    <string name="help_report_link">Cosa includere</string>
+    <string name="tv_game_picture_mode">Per ridurre al minimo il ritardo dei comandi, scegli la modalità immagine Gioco sulla TV.</string>
+
+<string name="help_profiles_title">Profili e impostazioni per gioco</string>
+    <string name="help_profiles_body">I profili sono insiemi con nome di impostazioni dello stream (come Casa 4K120 o Hotel). Creali in Impostazioni › Profili e scegline uno manualmente o automaticamente in base alla rete. Ordine di priorità: gioco › PC › profilo › impostazioni principali. Limite bitrate su rete mobile limita il bitrate su rete mobile.</string>
+    <string name="help_profiles_link">Guida ai profili</string>
+
+<string name="screen_change_scaled">Il PC non ha potuto adottare le dimensioni di questo schermo, quindi l’immagine viene adattata. Scegli una risoluzione fissa per mantenere una sola dimensione.</string>
+    <string name="resolution_foldable_help">«Dimensioni schermo» segue un dispositivo pieghevole: se lo apri o lo chiudi durante lo streaming, l’immagine prende le dimensioni dell’altro schermo, e così il display virtuale del PC se il PC lo supporta. Una risoluzione fissa mantiene una sola dimensione, anche se impostata solo per questo PC.</string>
+
+<string name="video_scaling_title">Ridimensionamento video</string>
+    <string-array name="video_scaling_modes">
+        <item>Adatta</item>
+        <item>Riempi (ritaglia)</item>
+        <item>Allunga</item>
+        <item>Pixel 1:1</item>
+        <item>Adatta (area sicura)</item>
+    </string-array>
+    <string name="video_scaling_help">Adatta: mostra l’immagine intera con bande se le proporzioni differiscono.\nRiempi (ritaglia): riempie lo schermo senza distorsioni, ritagliando l’eccesso.\nAllunga: riempie lo schermo allungando l’immagine.\nPixel 1:1: mostra i pixel nativi dello stream (con bordi se è più piccolo, ritagliato se è più grande).\nAdatta (area sicura): come Adatta, evitando i fori della fotocamera e gli angoli arrotondati.\n\n«Posizione video» allinea Adatta o 1:1 in alto. Lo zoom con due dita funziona in ogni modalità.</string>
+    <string name="title_video_alignment">Posizione video</string>
+    <string name="summary_video_alignment">Posiziona il video in modalità Adatta o 1:1 al centro oppure allineato in alto.</string>
+    <string-array name="video_alignment_names">
+        <item>Centro</item>
+        <item>In alto</item>
+    </string-array>
+    <string name="picture_position_title">Posizione dell’immagine</string>
+    <string name="picture_position_horizontal">Sinistra / destra</string>
+    <string name="picture_position_vertical">Su / giù</string>
+    <string name="picture_position_center">Centra</string>
+    <string name="summary_picture_position">Sposta il video per evitare fori fotocamera o bordi curvi (salvato per schermo). Lascia centrato salvo che parte dell’immagine sia tagliata.</string>
 </resources>

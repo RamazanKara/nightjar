@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="screen_change_scaled">Il PC non ha potuto adottare le dimensioni di questo schermo, quindi l’immagine viene adattata. Scegli una risoluzione fissa per mantenere una sola dimensione.</string>
-    <string name="resolution_foldable_help">«Dimensioni schermo» segue un dispositivo pieghevole: se lo apri o lo chiudi durante lo streaming, l’immagine prende le dimensioni dell’altro schermo, e così il display virtuale del PC se il PC lo supporta. Una risoluzione fissa mantiene una sola dimensione, anche se impostata solo per questo PC.</string>
-</resources>

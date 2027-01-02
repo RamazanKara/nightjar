@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="stream_clipboard_image_send">Invia immagine degli appunti al PC</string>
     <string name="stream_clipboard_image_receive">Copia immagine degli appunti del PC</string>
     <string name="stream_clipboard_image_empty">Gli appunti non contengono immagini</string>
     <string name="stream_clipboard_image_sent">Immagine degli appunti inviata al PC</string>

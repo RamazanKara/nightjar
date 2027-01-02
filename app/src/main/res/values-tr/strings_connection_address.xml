@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="host_menu_connection_address">Bağlantı adresi</string>
-    <string name="host_address_automatic">Otomatik</string>
-    <string name="host_address_unavailable">Bu adres bu bilgisayar için kullanılamadı. Başka bir adres veya Otomatik seçeneğini belirleyin.</string>
-</resources>

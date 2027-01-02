@@ -2,7 +2,7 @@
 
 [Nightjar docs](index.md) › [For developers](index.md#for-developers)
 
-Nightjar ships in 15 languages on Android, Windows, Linux and macOS. English (`values`) is the source text. Lint treats a missing translation as an error.
+Nightjar ships in 15 languages on Android, Windows, Linux and macOS. English (`values`) is the source text. Feature branches carry English only (runtime falls back to English automatically); translations are filled once per beta cut, where `tools/i18n.py check --cut` and `RUBYLIGHT_I18N_CUT=1` (also `-PrubylightI18nCut=true` for Android Lint) enforce 100% completeness across every locale. Legacy branches with edited locale files can be folded into a single pack with `python3 tools/i18n.py fold --branch <ref>` and applied at the cut with `apply-pack`.
 
 ## Languages
 

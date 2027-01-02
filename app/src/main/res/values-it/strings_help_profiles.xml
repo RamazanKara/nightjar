@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="help_profiles_title">Profili e impostazioni per gioco</string>
-    <string name="help_profiles_body">I profili sono insiemi con nome di impostazioni dello stream (come Casa 4K120 o Hotel). Creali in Impostazioni › Profili e scegline uno manualmente o automaticamente in base alla rete. Ordine di priorità: gioco › PC › profilo › impostazioni principali. Limite bitrate su rete mobile limita il bitrate su rete mobile.</string>
-    <string name="help_profiles_link">Guida ai profili</string>
-</resources>

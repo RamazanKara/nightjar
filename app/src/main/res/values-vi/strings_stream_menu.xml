@@ -182,4 +182,57 @@
     <string name="stream_programs_keep_running">Các chương trình đang mở vẫn tiếp tục chạy trên PC.</string>
     <string name="stream_end_session_desktop_confirm">Rời đi và khôi phục PC?\nPC lấy lại màn hình và âm thanh. Các chương trình đang mở vẫn tiếp tục chạy trên đó.</string>
     <string name="stream_menu_hint_first">Để mở menu hoặc thoát, %1$s.</string>
+
+<string name="control_center_quick">Nhanh</string>
+    <string name="control_center_picture">Hình ảnh</string>
+    <string name="control_center_audio">Âm thanh</string>
+    <string name="control_center_clips">Clip</string>
+    <string name="control_center_pc">PC</string>
+    <string name="control_center_controller">Tay cầm</string>
+    <string name="control_center_guests">Khách</string>
+    <string name="control_center_power">Nguồn</string>
+    <string name="control_center_auto_bitrate">Dùng tốc độ bit tự động</string>
+    <string name="control_center_battery">Pin: %1$d%%</string>
+
+<string name="stream_touch_mode">Chế độ cảm ứng</string>
+    <string name="stream_controls_show">Hiện điều khiển trên màn hình</string>
+    <string name="stream_controls_hide">Ẩn điều khiển trên màn hình</string>
+    <string name="stream_controls_layout">Sửa bố cục tay cầm</string>
+    <string name="stream_reconnect">Kết nối lại stream</string>
+    <string name="stream_reconnecting">Đang kết nối lại với ứng dụng đang chạy…</string>
+    <string name="stream_native_touch_help">Thao tác chạm điều khiển trực tiếp PC.\nMở Trung tâm điều khiển để dùng bàn phím.</string>
+    <string name="stream_native_touch_fallback">PC không nhận cảm ứng đa điểm nên thao tác chạm sẽ di chuyển con trỏ.</string>
+    <string-array name="stream_touch_modes">
+        <item>Bàn di chuột</item>
+        <item>Chuột trực tiếp</item>
+        <item>Cảm ứng đa điểm</item>
+        <item>Con trỏ cục bộ</item>
+        <item>Tắt cảm ứng</item>
+        <item>Bàn di chuột (cử chỉ như touchpad)</item>
+    </string-array>
+    <string name="cover_controls">Nút trên màn hình ngoài</string>
+    <string name="cover_hint">Dùng màn hình ngoài làm bốn nút khi chơi trên màn hình trong. Hãy tắt để tiết kiệm pin.</string>
+    <string name="cover_unavailable">Không dùng được nút trên màn hình ngoài. Hãy mở hẳn điện thoại rồi thử lại.</string>
+
+<string name="title_stream_orientation">Hướng màn hình</string>
+    <string name="summary_stream_orientation">Kiểm soát việc xoay màn hình khi stream. “Tự động” khóa điện thoại ở chiều ngang và cho phép máy tính bảng xoay.</string>
+    <string-array name="stream_orientation_names">
+        <item>Tự động</item>
+        <item>Ngang</item>
+        <item>Dọc</item>
+        <item>Xoay theo thiết bị</item>
+        <item>Ngang đảo ngược</item>
+        <item>Ngang (cả hai chiều)</item>
+    </string-array>
+    <string name="stream_orientation_scaled">PC này giữ nguyên hình dạng của stream khi đang chạy, nên hình ảnh được thu phóng cho vừa màn hình đã xoay.</string>
+    <string name="stream_orientation_decoder_limit">Bộ giải mã của thiết bị này không hỗ trợ kích thước sau khi xoay, nên stream giữ nguyên hình dạng và được thu vừa màn hình.</string>
+    <string name="stream_flip_screen">Lật màn hình 180°</string>
+    <string name="stream_flip_unavailable">Không thể lật màn hình khi ở chế độ cửa sổ hoặc màn hình ngoài.</string>
+    <string name="title_screen_timeout">Màn hình khi đang stream</string>
+    <string name="summary_screen_timeout">Luôn bật giữ màn hình sáng trong suốt buổi stream. Khi chọn thời gian, sau chừng đó không có phím, chạm, chuột hay tay cầm, thời gian tắt màn hình hoặc trình bảo vệ màn hình của thiết bị sẽ hoạt động, và mọi thao tác lại giữ màn hình sáng. Chuyển động con quay của tay cầm không được tính.</string>
+    <string name="screen_timeout_never">Luôn bật</string>
+    <string name="screen_timeout_5">Tắt sau 5 phút không thao tác</string>
+    <string name="screen_timeout_10">Tắt sau 10 phút không thao tác</string>
+    <string name="screen_timeout_20">Tắt sau 20 phút không thao tác</string>
+    <string name="screen_timeout_30">Tắt sau 30 phút không thao tác</string>
 </resources>

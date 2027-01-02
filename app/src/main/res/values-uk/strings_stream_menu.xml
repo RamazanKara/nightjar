@@ -182,4 +182,57 @@
     <string name="stream_programs_keep_running">Відкриті програми продовжать працювати на ПК.</string>
     <string name="stream_end_session_desktop_confirm">Вийти й відновити ПК?\nПК поверне собі екран і звук. Відкриті програми продовжать працювати на ньому.</string>
     <string name="stream_menu_hint_first">Щоб відкрити меню або вийти, %1$s.</string>
+
+<string name="control_center_quick">Швидкі дії</string>
+    <string name="control_center_picture">Картинка</string>
+    <string name="control_center_audio">Звук</string>
+    <string name="control_center_clips">Кліпи</string>
+    <string name="control_center_pc">ПК</string>
+    <string name="control_center_controller">Контролер</string>
+    <string name="control_center_guests">Гості</string>
+    <string name="control_center_power">Живлення</string>
+    <string name="control_center_auto_bitrate">Увімкнути автобітрейт</string>
+    <string name="control_center_battery">Заряд: %1$d %%</string>
+
+<string name="stream_touch_mode">Сенсорний режим</string>
+    <string name="stream_controls_show">Показати екранне керування</string>
+    <string name="stream_controls_hide">Сховати екранне керування</string>
+    <string name="stream_controls_layout">Змінити розкладку контролера</string>
+    <string name="stream_reconnect">Перепідключити трансляцію</string>
+    <string name="stream_reconnecting">Повторне підключення до запущеного застосунку…</string>
+    <string name="stream_native_touch_help">Дотики керують ПК напряму.\nКлавіатура — у Центрі керування.</string>
+    <string name="stream_native_touch_fallback">ПК не підтримує мультитач, тому дотики рухають мишу.</string>
+    <string-array name="stream_touch_modes">
+        <item>Трекпад</item>
+        <item>Пряме керування мишею</item>
+        <item>Мультитач</item>
+        <item>Локальний курсор</item>
+        <item>Сенсор вимкнено</item>
+        <item>Трекпад (жести тачпада)</item>
+    </string-array>
+    <string name="cover_controls">Кнопки на зовнішньому екрані</string>
+    <string name="cover_hint">Використовуйте зовнішній екран як чотири кнопки під час гри на внутрішньому. Щоб заощадити заряд, залиште його вимкненим.</string>
+    <string name="cover_unavailable">Кнопки на зовнішньому екрані недоступні. Повністю розгорніть телефон і повторіть спробу.</string>
+
+<string name="title_stream_orientation">Орієнтація</string>
+    <string name="summary_stream_orientation">Керує поворотом екрана під час трансляції. «Автоматично» фіксує телефони в альбомній орієнтації, а планшетам дозволяє повертатися.</string>
+    <string-array name="stream_orientation_names">
+        <item>Автоматично</item>
+        <item>Альбомна</item>
+        <item>Книжкова</item>
+        <item>Повертати з пристроєм</item>
+        <item>Зворотна альбомна</item>
+        <item>Альбомна (обидва боки)</item>
+    </string-array>
+    <string name="stream_orientation_scaled">Цей ПК зберігає форму трансляції, поки вона триває, тому зображення вписується в повернутий екран.</string>
+    <string name="stream_orientation_decoder_limit">Декодер цього пристрою не підтримує повернутий розмір, тому трансляція зберігає форму й вписується в екран.</string>
+    <string name="stream_flip_screen">Перевернути екран на 180°</string>
+    <string name="stream_flip_unavailable">Перевертання екрана недоступне у вікні та на зовнішньому дисплеї.</string>
+    <string name="title_screen_timeout">Екран під час трансляції</string>
+    <string name="summary_screen_timeout">«Завжди ввімкнено» не дає екрану згаснути всю трансляцію. Якщо вибрати час, то після такої перерви без клавіш, дотиків, миші та контролера діє тайм-аут екрана або заставка самого пристрою, а будь-яке введення знову тримає екран увімкненим. Рухи гіроскопа контролера не враховуються.</string>
+    <string name="screen_timeout_never">Завжди ввімкнено</string>
+    <string name="screen_timeout_5">Вимикати через 5 хвилин без введення</string>
+    <string name="screen_timeout_10">Вимикати через 10 хвилин без введення</string>
+    <string name="screen_timeout_20">Вимикати через 20 хвилин без введення</string>
+    <string name="screen_timeout_30">Вимикати через 30 хвилин без введення</string>
 </resources>

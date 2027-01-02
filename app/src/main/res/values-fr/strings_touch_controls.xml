@@ -46,4 +46,27 @@
     <string name="library_import_controls_title">Commandes pour %1$s</string>
     <string name="library_import_controls_replace">Remplacer les commandes à l’écran de ce jeu sur ce PC ?</string>
     <string name="library_import_controls_error">Impossible de lire le fichier.</string>
+
+<string name="touch_gyro">Visée gyroscopique</string>
+    <string name="touch_gyro_off">Désactivé</string>
+    <string name="touch_gyro_always">Toujours en jeu</string>
+    <string name="touch_gyro_hold">Tant qu’un des boutons choisis est maintenu ou activé</string>
+    <string name="touch_gyro_move">Déplacer la visée gyroscopique vers cette zone ?</string>
+    <string name="touch_gyro_add">Ajoutez d’abord un bouton personnalisé.</string>
+    <string name="touch_gyro_sensitivity">Sensibilité du gyroscope</string>
+    <string name="touch_gyro_accel">Accélération du gyroscope</string>
+    <string name="touch_gyro_forwarded">Visée en pause. Le gyroscope de l’appareil sert déjà à détecter les mouvements de la manette.</string>
+    <string name="touch_gyro_unavailable">Cet appareil ne dispose pas d’un gyroscope fonctionnel pour viser.</string>
+
+<string name="touch_presets_export">Exporter les préréglages tactiles enregistrés</string>
+    <string name="touch_presets_import">Importer des préréglages tactiles</string>
+    <string name="touch_presets_preview">Préréglages à ajouter : %1$d. Les noms identiques seront numérotés. Les dispositions existantes resteront inchangées.</string>
+    <string name="touch_presets_added">Préréglages tactiles ajoutés</string>
+    <string name="touch_presets_invalid">Les données des préréglages sont invalides, incompatibles ou trop volumineuses.</string>
+    <string name="touch_presets_failed">Impossible d’enregistrer les préréglages. Vérifiez les préréglages enregistrés et l’espace disponible avant de réessayer.</string>
+    <string name="touch_presets_missing">Un bouton renvoie à un préréglage manquant (%1$s). Restaurez-le ou modifiez le bouton sur l’appareil source.</string>
+
+<string name="touch_presets_send_pc">Envoyer les préréglages tactiles au PC</string>
+    <string name="touch_presets_from_pc">Importer les préréglages tactiles du PC</string>
+    <string name="touch_presets_none_pc">Aucun fichier .njpresets dans le dossier de transfert du PC.</string>
 </resources>

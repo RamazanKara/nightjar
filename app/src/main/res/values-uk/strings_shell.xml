@@ -89,4 +89,16 @@
     <string name="title_home_artwork">Фон на Головній</string>
     <string name="summary_home_artwork">Показує фонове зображення виділеної гри на Головній. Вимкніть для чистого фону; обкладинки плиток і сторінки ігор залишаються без змін.</string>
     <string name="host_menu_manage">Керування ПК</string>
+
+<string name="console_filter_all_platforms">Усі платформи</string>
+    <string name="game_info_members">Оцінка гравців</string>
+    <string name="game_info_critics">Оцінка критиків</string>
+    <string name="game_info_released">Вихід</string>
+    <string name="game_info_publisher">Видавець</string>
+    <string name="game_info_ratings_count">%1$s оцінок</string>
+    <string name="detail_stream_controls">Трансляція і керування</string>
+    <string name="detail_quit_on_leave">Закривати гру під час виходу</string>
+    <string name="detail_active_profile">Активний профіль</string>
+    <string name="detail_about">Про гру</string>
+    <string name="game_info_reviews_count">%1$s оглядів</string>
 </resources>

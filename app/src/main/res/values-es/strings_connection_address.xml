@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="host_menu_connection_address">Dirección de conexión</string>
-    <string name="host_address_automatic">Automática</string>
-    <string name="host_address_unavailable">No se pudo usar esta dirección para este PC. Elige otra dirección o selecciona Automática.</string>
-</resources>

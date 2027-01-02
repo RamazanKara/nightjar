@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="help_profiles_title">配置与游戏设置</string>
-    <string name="help_profiles_body">配置是一组命名的串流设置（如“家里 4K120”或“酒店”）。在“设置 › 配置”中创建，可手动选择或按网络自动切换。优先级：游戏 › 电脑 › 配置 › 主设置。“移动数据码率上限”会限制移动数据下的码率。</string>
-    <string name="help_profiles_link">配置指南</string>
-</resources>

@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="host_menu_connection_address">Адрес подключения</string>
-    <string name="host_address_automatic">Автоматически</string>
-    <string name="host_address_unavailable">Не удалось использовать этот адрес для ПК. Выберите другой адрес или вариант «Автоматически».</string>
-</resources>

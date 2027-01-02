@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="help_profiles_title">Profils et paramètres par jeu</string>
-    <string name="help_profiles_body">Les profils sont des ensembles nommés de paramètres de stream (comme Maison 4K120 ou Hôtel). Créez-les dans Paramètres › Profils et sélectionnez-en un manuellement ou automatiquement selon le réseau. Ordre de priorité : jeu › PC › profil › paramètres principaux. « Plafond de débit sur données mobiles » limite le débit quand vous utilisez les données mobiles.</string>
-    <string name="help_profiles_link">Guide des profils</string>
-</resources>
