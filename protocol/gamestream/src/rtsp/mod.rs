@@ -243,6 +243,8 @@ pub struct RtspOutcome {
     pub wifi_keepawake_ms: u16,
     /// Negotiated Hi-Res PCM format (`x-rl-audio.pcmFormat`), or `None` for legacy 48 kHz s16le.
     pub audio_pcm_format: Option<rubylight_protocol::audio_ext::PcmFormat>,
+    /// Negotiated Hi-Res PCM wire version (`0` unset, `1` = 1200 B, `2` = 1152 B).
+    pub audio_pcm_version: u8,
     /// Negotiated loss-gated repeated-packet audio redundancy (`x-rl-audio.redundancy:1`).
     pub audio_redundancy: bool,
     /// Negotiated session cipher bit (`x-rl-cipher.choice`: 0/1 = AES-128-GCM, 2 = ChaCha20-Poly1305).
@@ -295,6 +297,7 @@ impl From<&RtspOutcome> for NegotiatedStream {
             audio_codec: outcome.audio_codec,
             audio_unchunked: outcome.audio_unchunked,
             audio_pcm_format: outcome.audio_pcm_format,
+            audio_pcm_version: outcome.audio_pcm_version,
             host_packed444_modes: outcome.host_packed444_modes,
             pyrowave_records_enabled: outcome.pyrowave_records_enabled,
             packed_hdr10_plus: outcome.packed_hdr10_plus,
