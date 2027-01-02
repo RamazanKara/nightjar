@@ -1313,6 +1313,7 @@ fn expected_default_rows() -> Vec<(&'static str, &'static str)> {
         rows.push(("Audio", "sound_period"));
     }
     if cfg!(target_os = "linux") {
+        rows.push(("Audio", "sound_quality"));
         rows.push(("Controller", "local_steam_buttons"));
         rows.push(("Expert", "display_output"));
         rows.push(("Expert", "renderer"));

@@ -73,9 +73,12 @@ pub struct DescribeInfo {
     pub fec_gf16: bool,
     /// `a=x-rl-video.wifiKeepAwake:1`: the stream accepts opt-in Wi-Fi radio keep-awake.
     pub wifi_keepawake: bool,
-    /// `a=x-rl-audio.pcmFormats:<maxHz>,<maxBits>`: highest Hi-Res PCM format offered (and
-    /// loss-gated audio redundancy support).
+    /// `a=x-rl-audio.pcmFormats:<maxHz>,<maxBits>`: highest legacy-safe Hi-Res PCM format offered
+    /// (and loss-gated audio redundancy support).
     pub hires_pcm: Option<audio_ext::PcmFormat>,
+    /// `a=x-rl-audio.pcmRates:<hz,...>`: exact allowed sample-rate bitmask (`audio_ext::pcm_rates_mask`),
+    /// `0` when absent (older hosts).
+    pub hires_pcm_rates: u8,
     /// `a=x-rl-cipher:<mask>`: session cipher capabilities (`1` AES-GCM, `2` ChaCha20, `4` AEAD audio/mic).
     pub cipher_mask: u8,
     /// `a=x-rl-rtsp-parallel:1`: the host takes the SETUP requests together.
@@ -286,6 +289,9 @@ impl DescribeInfo {
                 .is_some_and(wifi_keepawake::parse_describe),
             hires_pcm: attribute(sdp, audio_ext::HIRES_PCM_DESCRIBE_ATTRIBUTE)
                 .and_then(audio_ext::PcmFormat::parse),
+            hires_pcm_rates: attribute(sdp, audio_ext::HIRES_PCM_RATES_DESCRIBE_ATTRIBUTE)
+                .map(audio_ext::parse_pcm_rates)
+                .unwrap_or(0),
             cipher_mask: attribute_bits(sdp, session_cipher::DESCRIBE_ATTRIBUTE, session_cipher::MASK_ALL),
             parallel_setup: attribute(sdp, rubylight_protocol::rtsp_parallel::DESCRIBE_ATTRIBUTE)
                 .is_some_and(rubylight_protocol::rtsp_parallel::offered),

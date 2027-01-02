@@ -48,6 +48,7 @@ fn params<'a>(
         fec_gf16_offered: false,
         wifi_keepawake_offered: false,
         hires_pcm_offered: None,
+        hires_pcm_rates_offered: 0,
         cipher_mask_offered: 0,
     }
 }
@@ -72,6 +73,116 @@ fn hevc_without_rfi_requests_one_reference_and_one_slice() {
         for attr in ["maxNumReferenceFrames", "videoEncoderSlicesPerFrame"] {
             assert!(sdp.text.contains(&format!("a=x-nv-video[0].{attr}:1 \r\n")));
         }
+    }
+}
+
+#[test]
+fn old_nightjar_keeps_pcm_and_redundancy_against_new_host_192khz_describe() {
+    use rubylight_protocol::audio_ext;
+    // Exact DESCRIBE lines a new Linux host sends when PipeWire allows 48..=192 kHz.
+    let sdp_text = document(
+        14,
+        "IPv4 127.0.0.1",
+        &[
+            "x-rl-audio.codecs:2",
+            "x-rl-audio.pcmFormats:176400,24",
+            "x-rl-audio.pcmRates:48000,88200,96000,176400,192000",
+        ],
+        47998,
+    );
+    // Simulate shipped Nightjar's pre-192 kHz rules: rejects 192000,24 in pcmFormats and
+    // skips unknown x-rl-audio.pcmRates lines.
+    let old_parse_pcm_format = |line: &str| {
+        let fmt = audio_ext::PcmFormat::parse(line)?;
+        (fmt.rate_hz <= audio_ext::PCM_MAX_LEGACY_RATE).then_some(fmt)
+    };
+    let old_hires_offer = sdp_text
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("a=x-rl-audio.pcmFormats:"))
+        .and_then(old_parse_pcm_format);
+    assert_eq!(
+        old_hires_offer,
+        Some(audio_ext::PcmFormat {
+            rate_hz: 176_400,
+            bits: 24
+        }),
+        "old Nightjar must still parse pcmFormats and keep redundancy + 24-bit PCM"
+    );
+
+    let config = StreamConfig {
+        audio_pcm_format: Some(audio_ext::PcmFormat {
+            rate_hz: 176_400,
+            bits: 24,
+        }),
+        audio_redundancy: true,
+        ..Default::default()
+    };
+    let mut old_p = params(&config, SUNSHINE, "127.0.0.1", VIDEO_FORMAT_H265);
+    old_p.audio_codec = audio_ext::CODEC_PCM;
+    old_p.audio_codecs_offered = audio_ext::CODEC_PCM;
+    old_p.hires_pcm_offered = old_hires_offer;
+    old_p.hires_pcm_rates_offered = 0; // old client ignores pcmRates
+    let old_out = generate(&old_p);
+    assert!(old_out.audio_redundancy);
+    assert_eq!(
+        old_out.audio_pcm_format,
+        Some(audio_ext::PcmFormat {
+            rate_hz: 176_400,
+            bits: 24
+        })
+    );
+
+    // New Nightjar against old host (pcmFormats:48000,24, no pcmRates): refuses 192 kHz.
+    let old_host_sdp = document(
+        14,
+        "IPv4 127.0.0.1",
+        &["x-rl-audio.codecs:2", "x-rl-audio.pcmFormats:48000,24"],
+        47998,
+    );
+    let parsed_old_host = crate::rtsp::DescribeInfo::parse(&old_host_sdp);
+    assert_eq!(parsed_old_host.hires_pcm_rates, 0);
+    let cfg_192 = StreamConfig {
+        audio_pcm_format: Some(audio_ext::PcmFormat::MAX),
+        audio_redundancy: true,
+        ..Default::default()
+    };
+    let mut p_old_host = params(&cfg_192, SUNSHINE, "127.0.0.1", VIDEO_FORMAT_H265);
+    p_old_host.audio_codec = audio_ext::CODEC_PCM;
+    p_old_host.audio_codecs_offered = audio_ext::CODEC_PCM;
+    p_old_host.hires_pcm_offered = parsed_old_host.hires_pcm;
+    p_old_host.hires_pcm_rates_offered = parsed_old_host.hires_pcm_rates;
+    assert_eq!(generate(&p_old_host).audio_pcm_format, None);
+
+    // New Nightjar against non-contiguous pcmRates (48k, 96k, 192k): accepts 96/192, refuses 88.2/176.4.
+    let gap_sdp = document(
+        14,
+        "IPv4 127.0.0.1",
+        &[
+            "x-rl-audio.codecs:2",
+            "x-rl-audio.pcmFormats:48000,24",
+            "x-rl-audio.pcmRates:48000,96000,192000",
+        ],
+        47998,
+    );
+    let parsed_gap = crate::rtsp::DescribeInfo::parse(&gap_sdp);
+    for (rate, allowed) in [(88_200, false), (96_000, true), (176_400, false), (192_000, true)] {
+        let cfg = StreamConfig {
+            audio_pcm_format: Some(audio_ext::PcmFormat {
+                rate_hz: rate,
+                bits: 24,
+            }),
+            ..Default::default()
+        };
+        let mut p = params(&cfg, SUNSHINE, "127.0.0.1", VIDEO_FORMAT_H265);
+        p.audio_codec = audio_ext::CODEC_PCM;
+        p.audio_codecs_offered = audio_ext::CODEC_PCM;
+        p.hires_pcm_offered = parsed_gap.hires_pcm;
+        p.hires_pcm_rates_offered = parsed_gap.hires_pcm_rates;
+        assert_eq!(
+            generate(&p).audio_pcm_format.is_some(),
+            allowed,
+            "rate {rate} allowed={allowed}"
+        );
     }
 }
 
@@ -508,5 +619,57 @@ fn standard_surround_opus_requests_normal_51_at_5ms() {
             .contains("a=x-nv-audio.surround.AudioQuality:1 \r\n"),
         "{}",
         sdp_hq.text
+    );
+}
+
+#[test]
+fn hires_fallback_does_not_force_pcm_when_passthrough_was_off() {
+    use rubylight_protocol::audio_ext::{CODEC_PCM, PcmFormat};
+    let config = StreamConfig {
+        audio_passthrough: CODEC_PCM,
+        audio_pcm_format: Some(PcmFormat {
+            rate_hz: 96_000,
+            bits: 24,
+        }),
+        audio_force_pcm_for_hires: true,
+        ..Default::default()
+    };
+    let mut p = params(&config, SUNSHINE, "10.0.0.1", VIDEO_FORMAT_H264);
+    p.audio_codec = CODEC_PCM;
+    p.audio_codecs_offered = CODEC_PCM;
+    p.hires_pcm_offered = Some(PcmFormat {
+        rate_hz: 48_000,
+        bits: 24,
+    });
+    let sdp = generate(&p);
+    assert_eq!(sdp.audio_pcm_format, None);
+    assert_eq!(sdp.audio_codec, 0, "must fall back to Opus, not 16-bit PCM");
+    assert!(
+        !sdp.text.contains("x-rl-audio.codec:"),
+        "must not emit CODEC_PCM when passthrough was off: {}",
+        sdp.text
+    );
+
+    // When the player explicitly enabled Audio passthrough, keep 48 kHz 16-bit PCM.
+    let explicit = StreamConfig {
+        audio_force_pcm_for_hires: false,
+        ..config
+    };
+    let mut p_explicit = params(&explicit, SUNSHINE, "10.0.0.1", VIDEO_FORMAT_H264);
+    p_explicit.audio_codec = CODEC_PCM;
+    p_explicit.audio_codecs_offered = CODEC_PCM;
+    p_explicit.hires_pcm_offered = Some(PcmFormat {
+        rate_hz: 48_000,
+        bits: 24,
+    });
+    let sdp_explicit = generate(&p_explicit);
+    assert_eq!(sdp_explicit.audio_pcm_format, None);
+    assert_eq!(sdp_explicit.audio_codec, CODEC_PCM);
+    assert!(
+        sdp_explicit
+            .text
+            .contains(&format!("x-rl-audio.codec:{CODEC_PCM}")),
+        "{}",
+        sdp_explicit.text
     );
 }
