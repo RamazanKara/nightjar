@@ -837,13 +837,15 @@ impl Launcher {
                     }
                 },
             );
-            // A finger moves a shelf, not the focus: the game it brings to the start of the row is the one it is at. Under a stage in
-            // the middle it only looks.
+            // A finger moves a shelf, not the focus: the game it brings to the start of the row is the one it is at.
             let swiped = id.with("whole");
             let last = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or(swiped, whole), whole));
+            if ui.input(|i| i.pointer.is_decidedly_dragging()) {
+                self.pressed.tapped = false;
+            }
             if last != whole
+                && !self.pressed.tapped
                 && self.stage_follows()
-                && !self.stage_is_center()
                 && safe_area::is_touch_device(ui.ctx())
             {
                 self.follow.swiped = (whole < items.len()).then(|| items.key(whole).to_owned());
