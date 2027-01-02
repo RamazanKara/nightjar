@@ -400,7 +400,7 @@ final class ControllerGamepadRouter {
                 }
             }
             if (handler.defaultContext.controllerNumber == controllerNumber) {
-                count = packFusionContext(count, handler.defaultContext.inputMap, handler.defaultContext.leftTrigger, handler.defaultContext.rightTrigger,
+                count = packFusionContext(count, handler.defaultContext.inputMap | handler.defaultContext.comboInjected, handler.defaultContext.leftTrigger, handler.defaultContext.rightTrigger,
                         handler.defaultContext.leftStickX, handler.defaultContext.leftStickY, handler.defaultContext.rightStickX, handler.defaultContext.rightStickY);
                 long rear = handler.coverState;
                 if (rear != 0) count = packFusionContext(count, (int) rear, (byte) (rear >>> 32),
@@ -409,7 +409,7 @@ final class ControllerGamepadRouter {
                         handler.layoutLeftStickX, handler.layoutLeftStickY, handler.layoutRightStickX, handler.layoutRightStickY);
             }
             if (physical && handler.handheldContext != handler.defaultContext && handler.handheldContext.controllerNumber == controllerNumber) {
-                count = packFusionContext(count, handler.handheldContext.inputMap, handler.handheldContext.leftTrigger, handler.handheldContext.rightTrigger,
+                count = packFusionContext(count, handler.handheldContext.inputMap | handler.handheldContext.comboInjected, handler.handheldContext.leftTrigger, handler.handheldContext.rightTrigger,
                         handler.handheldContext.leftStickX, handler.handheldContext.leftStickY, handler.handheldContext.rightStickX, handler.handheldContext.rightStickY);
             }
             NightjarInputJni.fuseControllerInputs(
