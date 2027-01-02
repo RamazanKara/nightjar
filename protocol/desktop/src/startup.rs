@@ -77,13 +77,55 @@ pub(crate) fn display_of_with_info(
     }
 }
 
-/// The screen a stream starts at: the window's own, and on an iPhone Duo always its inner one. With
-/// a monitor connected to an iPhone or iPad that the start may use, that monitor.
-pub(crate) fn stream_display_of(window: *mut SDL_Window) -> Display {
+/// The screen a stream starts at: the window's own oriented the way the stream will stand on
+/// iPhone and full-screen iPad, and on an iPhone Duo always its inner one. With a monitor
+/// connected to an iPhone or iPad that the start may use, that monitor.
+pub(crate) fn stream_display_of(
+    window: *mut SDL_Window,
+    orientation: nightjar_policy::touch_modes::StreamOrientation,
+) -> Display {
     if let Some(scene) = ios_bridge::monitor::for_next_stream(ios_bridge::uikit_window(window)) {
         return stream::display_of_monitor(&scene.monitor());
     }
-    duo_inner(display_of(window))
+    device_stream_display_of(window, orientation)
+}
+
+/// The device's own stream display (ignoring any connected monitor), oriented the way the stream
+/// will stand on iPhone and full-screen iPad, and on an iPhone Duo always its inner screen.
+pub(crate) fn device_stream_display_of(
+    window: *mut SDL_Window,
+    orientation: nightjar_policy::touch_modes::StreamOrientation,
+) -> Display {
+    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    let ios_info = ios_bridge::display_info(ios_bridge::uikit_window(window));
+    #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+    let ios_info = None;
+    let display = display_of_with_info(window, ios_info);
+    #[cfg(target_os = "tvos")]
+    let display = sdl::tv_display(display);
+    let display = duo_inner(display);
+    #[cfg(target_os = "ios")]
+    let display = if ios_bridge::known_foldable() {
+        display
+    } else if let Some(info) = ios_info {
+        let (width, height) = nightjar_policy::panel_follow::oriented_stream_size(
+            (display.width, display.height),
+            orientation,
+            info.is_pad,
+            info.fills_screen,
+            false,
+        );
+        Display {
+            width,
+            height,
+            ..display
+        }
+    } else {
+        display
+    };
+    #[cfg(not(target_os = "ios"))]
+    let _ = orientation;
+    display
 }
 
 /// The pixels of iPhone Duo's inner screen, lying down, as iOS gives them (`nativeBounds`).

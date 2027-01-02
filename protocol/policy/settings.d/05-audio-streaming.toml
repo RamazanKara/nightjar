@@ -1,0 +1,949 @@
+# Audio, decoder, network & streaming settings (Android + Desktop).
+# Part of the Nightjar settings catalog loaded alongside ../settings.toml.
+
+[[android_setting]]
+key = "list_audio_config"
+search = ["surround sound", "5.1", "7.1", "stereo", "home theater"]
+category = "category_audio_main"
+tier = "main"
+kind = "list"
+xml_default = "2"
+scope = "layer"
+desktop_key = "audio"
+advice = "Choose 5.1, 7.1 or 7.1.4 for a matching audio output and host configuration; use stereo for headphones or two speakers. 7.1.4 needs Android 12L or newer, a 12-channel output and a Rubylight 3.0 PC; it is hidden for an output with fewer channels, and other PCs and outputs get 7.1."
+
+[[android_setting]]
+key = "checkbox_spatial_sound"
+search = ["3d sound", "3d audio", "head tracking", "virtual surround", "airpods", "galaxy buds"]
+category = "category_audio_main"
+tier = "main"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "spatial_sound"
+advice = "Off by default. Turn on if you play with headphones. This device places the game's surround around you where Android can do it on the output in use (Android 12L or newer, with its own spatial audio switched on), and follows your head where the headphones report it; other headphones get the PC's headphone surround (Rubylight 3.0). Loudspeakers get nothing, unless this device places sound for them too. It asks for the channels it needs, whatever Audio channels says, and turns Audio passthrough off for the stream. When the device does it, the sound arrives later. See [Spatial sound](video-and-latency.md#spatial-sound)."
+
+[[android_setting]]
+key = "checkbox_host_audio"
+search = ["no sound on pc", "mute pc", "pc speakers", "sound on both"]
+category = "category_audio_main"
+tier = "main"
+kind = "action"
+scope = "layer"
+desktop_key = "play_audio_on_host"
+picker = { array = "@array/sound_destination_names", default_index = 0 }
+advice = "This device by default. Choose whether game sound plays on this device, on both this device and the PC, or only on the PC. Stored as the switches `checkbox_host_audio` and `checkbox_mute_audio`; saved silence shows Muted until changed. Temporary mute stays in the Control Center. Applies from the next stream."
+
+[[android_setting]]
+key = "checkbox_enable_mic"
+search = ["voice chat", "headset", "discord", "talk"]
+category = "category_audio_main"
+tier = "main"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "microphone"
+advice = "Enable to talk in games and chat apps on the PC. Asks for microphone access; if it is not allowed, the setting stays off. The PC hears it as its streaming microphone. Mute it from the Control Center; the overlay shows whether it is sending."
+
+[[android_setting]]
+key = "checkbox_sound_as_media"
+search = ["bluetooth", "earbuds", "sound quality", "le audio"]
+category = "category_audio_main"
+tier = "main"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_only = "while Bluetooth LE Audio earbuds are connected"
+advice = "Off by default. Try it if your Bluetooth LE Audio earbuds sound worse during a stream than in a music app: the stream's sound is then played as media, like a music or video app's, instead of as a game's. Can add a little delay. Applies to the next stream. See [Bluetooth LE Audio earbuds](controls.md#microphone)."
+
+[[android_setting]]
+key = "checkbox_mic_button"
+category = "category_audio_main"
+tier = "main"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+shown_while = { parent = "checkbox_enable_mic", on = true }
+advice = "Leave on for a round button on the stream that mutes and unmutes with one tap; drag it anywhere and it stays there. Shown only while the PC takes the microphone. Turn off to mute from the Control Center only; the menu's Input section can show or hide it during a stream."
+
+[[android_setting]]
+key = "more_audio"
+category = "category_more_audio"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Shows or hides the Audio rows that are not main: microphone processing, audio effects and passthrough. Settings search and links find them while it is closed."
+
+[[android_setting]]
+key = "list_mic_echo_cancel"
+search = ["hear myself", "feedback"]
+category = "category_audio_settings"
+tier = "more"
+kind = "list"
+xml_default = "auto"
+scope = "global"
+desktop_key = "mic_echo_cancel"
+shown_while = { parent = "checkbox_enable_mic", on = true }
+advice = "Leave on Automatic: it cancels echo with the speaker and turns off with headphones or a Bluetooth headset, following a switch during the stream. Pick On if the PC hears its own game sound through a headset."
+
+[[android_setting]]
+key = "checkbox_mic_noise_suppression"
+search = ["background noise", "fan noise", "keyboard noise"]
+category = "category_audio_settings"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "mic_noise_suppression"
+shown_while = { parent = "checkbox_enable_mic", on = true }
+advice = "Enable to filter fans and other steady noise out of the microphone."
+
+[[android_setting]]
+key = "checkbox_mic_auto_gain"
+category = "category_audio_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "mic_auto_gain"
+shown_while = { parent = "checkbox_enable_mic", on = true }
+advice = "Enable when your voice swings between quiet and loud. Some devices level speech on their own."
+
+[[android_setting]]
+key = "seekbar_mic_gain"
+category = "category_audio_settings"
+tier = "more"
+kind = "int"
+xml_default = "100"
+scope = "global"
+desktop_key = "mic_gain"
+shown_while = { parent = "checkbox_enable_mic", on = true }
+advice = "Raise if the PC hears you too quietly, lower if it hears you too loudly. Applied before sending; loud peaks are rounded off rather than clipped. 100 % leaves the sound as it is."
+
+[[android_setting]]
+key = "list_mic_input_device"
+category = "category_audio_settings"
+tier = "more"
+kind = "list"
+xml_default = "auto"
+scope = "global"
+advice = "Choose an input or use Test microphone to record up to five seconds and listen once on this device without turning on forwarding. Automatic normally uses the built-in microphone to keep classic Bluetooth headphones in stereo. You can also switch inputs in the Control Center while playing."
+
+[[android_setting]]
+key = "checkbox_mic_allow_bluetooth"
+desktop_key = "mic_allow_bluetooth"
+category = "category_audio_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_while = { parent = "checkbox_enable_mic", on = true }
+advice = "Off by default so classic Bluetooth headphones keep high-quality stereo A2DP audio. Enable to opt in to capturing from a classic Bluetooth headset microphone (HFP/SCO), which drops classic Bluetooth audio to mono hands-free quality while unmuted. LE Audio headsets stay stereo regardless."
+
+[[android_setting]]
+key = "audio_output_device"
+search = ["headphones", "speakers", "wrong speaker", "bluetooth audio"]
+category = "category_audio_settings"
+tier = "more"
+kind = "list"
+xml_default = "auto"
+scope = "global"
+desktop_key = "audio_output_device"
+advice = "Choose which output plays stream audio on this device. Automatic follows Android while avoiding USB game-controller audio interfaces (such as DualSense or DS5Dongle) when TV/HDMI or speakers are available; pick TV / HDMI, Device speaker, Bluetooth, or USB audio to force one output."
+
+[[android_setting]]
+key = "checkbox_mute_on_focus_loss"
+category = "category_audio_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "mute_on_focus_loss"
+advice = "Enable to silence the stream while another app is in front: in split screen, in a freeform window or in picture-in-picture. The stream keeps running and the sound returns as soon as it is back in front; what plays meanwhile is not heard later. Applies to the next stream."
+
+[[android_setting]]
+key = "list_during_calls"
+category = "category_audio_settings"
+tier = "more"
+kind = "list"
+xml_default = "pause"
+scope = "global"
+picker = { array = "@array/during_calls_names", default_index = 0 }
+advice = "Pause keeps a private call away from the PC: while a call is on, this device plays no game sound and sends no microphone, and the stream says so with a Keep playing button for that call. Choose Keep playing for voice chat in an app on this device, such as Discord; Android may still give the microphone to that app alone. A phone call always pauses. With Pause the game is also quieter for as long as the assistant or a navigation app speaks on this device; music and notification tones change nothing. Applies to the next stream."
+
+[[android_setting]]
+key = "checkbox_enable_audiofx"
+category = "category_audio_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Enable for Android equalizers or effects. Can add delay and changes the audio output path."
+
+[[android_setting]]
+key = "list_audio_passthrough_format"
+search = ["dolby", "dts", "atmos", "av receiver", "soundbar"]
+category = "category_audio_settings"
+tier = "more"
+kind = "list"
+xml_default = "off"
+scope = "global"
+desktop_key = "audio_passthrough"
+picker = { array = "@array/audio_passthrough_format_names", default_index = 0 }
+advice = "Off keeps Opus. Automatic prefers multichannel PCM, then E-AC3, then AC3, or choose one Dolby format for stereo or 5.1 on the next stream. If an optical or older ARC receiver plays only stereo, choose Dolby Digital for optical or ARC, listed only where the output takes it. Dolby comes in 32 ms frames, so sound arrives later than Opus. Android 10 and later; hidden elsewhere."
+
+[[android_setting]]
+key = "list_sound_buffer"
+search = ["sound buffer", "crackle", "stutter", "audio delay"]
+desktop_key = "sound_buffer"
+category = "category_audio_settings"
+tier = "more"
+kind = "list"
+xml_default = "auto"
+scope = "global"
+picker = { array = "@array/sound_buffer_names", default_index = 0 }
+advice = "Leave on Automatic. If sound still crackles, try 40 ms, then more. A larger buffer delays the sound. Dolby passthrough skips it. Applies to the next stream."
+
+[[android_setting]]
+key = "checkbox_audio_haptics"
+desktop_key = "audio_haptics"
+category = "category_audio_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Off by default (zero CPU or battery overhead when off). Converts the decoded stream audio into vibration on this device or a connected controller. This runs on this device and is separate from the host's own audio-to-haptics setting; authored game rumble always takes priority. Toggleable live in the Control Center."
+
+[[android_setting]]
+key = "list_audio_haptics_scene"
+desktop_key = "audio_haptics_scene"
+category = "category_audio_settings"
+tier = "more"
+kind = "list"
+xml_default = "auto"
+scope = "global"
+shown_while = { parent = "checkbox_audio_haptics", on = true }
+advice = "Selects the DSP profile for audio-to-haptics: Game emphasizes sustained low-frequency bass and impacts, Music highlights rhythmic beat transients, and Auto-detect adapts smoothly between both."
+
+[[android_setting]]
+key = "list_audio_haptics_target"
+desktop_key = "audio_haptics_target"
+category = "category_audio_settings"
+tier = "more"
+kind = "list"
+xml_default = "device"
+scope = "global"
+shown_while = { parent = "checkbox_audio_haptics", on = true }
+advice = "Selects where Nightjar's audio-to-haptics plays: this device's motor, connected controllers, or both. On a controller it yields to authored game rumble and to host waveform haptics played through the waveform rumble fallback."
+
+[[android_setting]]
+key = "seekbar_audio_haptics_intensity"
+desktop_key = "audio_haptics_intensity"
+category = "category_audio_settings"
+tier = "more"
+kind = "int"
+xml_default = "100"
+scope = "global"
+shown_while = { parent = "checkbox_audio_haptics", on = true }
+advice = "Scales audio-to-haptics vibration strength from 10 % to 200 %."
+
+[[android_setting]]
+key = "seekbar_audio_haptics_noise_gate"
+category = "category_audio_settings"
+tier = "more"
+kind = "int"
+xml_default = "15"
+scope = "global"
+shown_while = { parent = "checkbox_audio_haptics", on = true }
+advice = "Suppresses quiet ambient audio below the threshold so dialogue and soft backgrounds do not buzz."
+
+[[android_setting]]
+key = "checkbox_enable_perf_overlay"
+search = ["fps counter", "ping", "stats", "latency", "frame time"]
+category = "category_streaming_main"
+tier = "main"
+kind = "action"
+scope = "global"
+desktop_key = "overlay"
+advice = "Choose Micro, Compact, Statistics or Debug while diagnosing frame rate, network loss or delay; Off hides the overlay. Compact is one line: rendered FPS, network round trip (RTT) and frame loss behind a green, amber or red dot. Micro shows the same three numbers without their labels (\"● 120 · 8ms · 0%\"), in smaller text, for an overlay kept on. Statistics summarizes the stream with a status line of lasting facts. Debug shows detailed measured stages and is always available. Stored as `checkbox_enable_perf_overlay` (On for any choice but Off) and `performance_overlay_mode` (micro, compact, statistics or debug; Off keeps the last mode). Can also be changed in the Control Center → Display → Overlay and diagnostics; Copy stats includes Debug details."
+
+[[android_setting]]
+key = "performance_overlay_position"
+category = "category_streaming"
+tier = "more"
+kind = "list"
+xml_default = "top_left"
+scope = "global"
+desktop_key = "overlay_position"
+shown_only = "while the performance overlay is on, or with Dual screen mode (the second screen's Control Center shows its overlay without saving it)"
+advice = "Choose the corner the performance overlay starts in. It moves to a free corner when on-screen controls would cover it, and always stays inside the camera cutout. Right-hand corners align the text to the right. Can also be changed in the Control Center → Display → Overlay and diagnostics → Position, which takes effect at once."
+
+[[android_setting]]
+key = "performance_overlay_size"
+search = ["smaller overlay", "overlay too large", "text size"]
+category = "category_streaming"
+tier = "more"
+kind = "list"
+xml_default = "auto"
+scope = "global"
+desktop_key = "overlay_size"
+shown_only = "while the performance overlay is on, or with Dual screen mode (the second screen's Control Center shows its overlay without saving it)"
+advice = "How large the performance overlay is. Automatic is small and readable: 85% of the full text size. 100% has the text size of 8.1.1; larger text is easier to read from a sofa, smaller text covers less of the game. The text never gets smaller than 9 sp. Can also be changed in the Control Center → Display → Overlay and diagnostics → Size, which takes effect at once."
+
+[[android_setting]]
+key = "performance_overlay_panel_opacity"
+search = ["solid overlay", "transparent overlay", "game shines through"]
+category = "category_streaming"
+tier = "more"
+kind = "int"
+xml_default = "80"
+scope = "global"
+desktop_key = "overlay_panel_opacity"
+shown_only = "while the performance overlay is on, or with Dual screen mode (the second screen's Control Center shows its overlay without saving it)"
+advice = "How solid the performance overlay's panel is. At 100% nothing of the game shines through; the default is 80%. Lower it to see more of the game through the overlay and soften it on OLED screens; text gets harder to read over bright scenes. The lowest is 20%, where the panel fades to a fifth and the text to 70%. Up to 8.1.1 this setting was a share of 80%: an earlier choice is carried over once and looks as it did (100% becomes 80%, 50% becomes 40%). Can also be changed in the Control Center → Display → Overlay and diagnostics → Opacity, which takes effect at once."
+
+[[android_setting]]
+key = "checkbox_auto_reconnect"
+search = ["wifi drops", "connection lost", "disconnects"]
+category = "category_streaming_connection"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "auto_reconnect"
+advice = "On by default. Resume the same running game after transport failures or returning from screen lock, up to five attempts within one minute. Back or leaving during a retry cancels it. Graceful termination, pairing, permissions and decoder failures stay manual; recovery never launches or replaces a game. Installs that stored the old default (off) were switched on once; turning it off again is kept."
+
+[[android_setting]]
+key = "checkbox_auto_quick_suspend"
+category = "category_streaming_connection"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Off by default. Automatically suspends the game on the PC when you press Power to sleep this device (never when pressing Home, switching apps, or in picture-in-picture), and reconnects and resumes once unlocked even if Auto-reconnect is off. Requires Quick Suspend on the PC; set its paused display timeout to \"Until the app closes\" for overnight sleep."
+
+[[android_setting]]
+key = "network_tests"
+search = ["speed test", "wifi speed", "ping", "lag"]
+category = "category_streaming_main"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Opens a saved PC's Connection test on that PC's settings; with several saved PCs it asks which one first. Hidden until a PC is saved. Desktop has a Connection test row too, which measures the download speed. Stores nothing."
+
+[[android_setting]]
+key = "more_streaming"
+category = "category_more_streaming"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Shows or hides the Streaming rows that are not main, such as overlay appearance, network grace and client roaming. Settings search and links find them while it is closed."
+
+[[android_setting]]
+key = "checkbox_client_roaming"
+search = ["mesh wifi", "switch wifi", "access point"]
+category = "category_streaming_connection"
+tier = "more"
+kind = "action"
+scope = "global"
+desktop_key = "client_roaming"
+picker = { array = "@array/roaming_names", default_index = 1 }
+advice = "Except mobile data by default. When this device changes networks, the stream moves to the new address instead of waiting for the old one; Any network also lets it move onto mobile data or another metered network, which uses a lot of data. The stream also moves to a new port when a firewall on the PC blocks the old one while picture or sound still arrive. On a device without mobile data, Any network is offered once chosen only. Needs a PC that offers client roaming (Rubylight 3.0); other PCs keep the network grace period. Stored as the switches `checkbox_client_roaming` and `checkbox_roaming_metered`."
+
+[[android_setting]]
+key = "list_network_grace"
+search = ["wifi drops", "connection lost", "disconnects"]
+category = "category_streaming_connection"
+tier = "more"
+kind = "list"
+xml_default = "0"
+scope = "global"
+desktop_key = "network_grace_ms"
+advice = "Off by default: the stream ends after 10 seconds without contact. 15, 20, 30 or 60 seconds keeps it open through a Wi-Fi roam, a short dropout or a VPN moving between Wi-Fi and mobile data; the picture freezes until the network returns. Longer waits only help if the host waits too, so raise its own client timeout. When the wait runs out the stream ends with a message saying so, and Auto-reconnect, if on, then reconnects. See [network drops](video-and-latency.md#network-drops)."
+
+[[android_setting]]
+key = "jumbo_frames"
+search = ["mtu", "packet size"]
+category = "category_streaming_connection"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "jumbo_frames"
+advice = "Off by default, and shown only when a saved PC offers more than stock 1400-byte video packets. Sends video in fewer, larger packets when the PC and every link carry 9000-byte jumbo frames. The first stream to a PC over a wired network starts a few seconds later while Nightjar tests the network, and uses normal packets if the test fails. A passed test counts for a week, unless the network changes or a stream loses video. Leave it off unless your wired network is set up for jumbo frames."
+
+[[android_setting]]
+key = "checkbox_wifi_keepawake"
+search = ["wifi drops", "lag spikes", "power saving"]
+category = "category_streaming_connection"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "wifi_keepawake"
+advice = "Off by default. On Wi-Fi streams to a PC that supports it, asks the PC to fill idle gaps between video frames with tiny 4-byte packets so aggressive Wi-Fi power saving does not batch the stream into choppy bursts. Sends up to 500 of them a second and uses slightly more Wi-Fi battery. Turn it on only if **Why did my stream stutter?** offers it and the stream is smoother with it."
+
+[[android_setting]]
+key = "checkbox_internet_play"
+search = ["away from home", "remote access", "vpn", "port forwarding", "outside network"]
+category = "category_streaming_connection"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "internet_play"
+advice = "On by default. Away from home, Nightjar reaches a PC that offers Play over the internet (Rubylight with the option on) without port forwarding: it tries the local network, the PC's IPv6 address and a forwarded port, and, if none of them answers within a second, also a direct internet path that both sides punch through their routers, found through public servers and a public peer-to-peer directory that holds only encrypted notes (see Privacy). Connect once at home or through a VPN so the PC can give this device its key. At home nothing changes: the local network answers first. The host list shows the path in use. Turn it off to never look up or punch a path."
+
+[[android_setting]]
+key = "private_networks"
+search = ["tailscale", "zerotier", "vpn", "subnet routes"]
+category = "category_streaming_connection"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Join the same Tailscale or managed ZeroTier network as your PC for Nightjar only, on builds with the provider installed. Turn on Play over the internet on both devices and pair at home. A relay may add delay. Removing a membership here stops Nightjar using it on this device."
+
+[[android_setting]]
+key = "checkbox_wake_relay"
+search = ["relay", "wake from away"]
+category = "category_streaming_connection"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "wake_relay"
+advice = "Lets paired devices wake sleeping PCs on this local network through this TV without port forwarding. Runs in the background with a quiet notification and pauses while streaming; Android TV in the GitHub build only."
+
+[[android_setting]]
+key = "checkbox_wake_on_lan"
+search = ["wake up pc", "turn on pc", "magic packet", "start computer", "sleeping pc"]
+category = "category_streaming_connection"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "wake_on_lan"
+advice = "On by default. Turn it off to prevent Nightjar from sending any Wake-on-LAN magic packets (manual wake actions, shortcuts, widgets, or launching an offline PC)."
+
+[[android_setting]]
+key = "checkbox_disable_warnings"
+category = "category_streaming_connection"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "hide_connection_warnings"
+advice = "On by default. Hides automatic in-stream and post-stream warnings, hints, and stutter popups (manual Stream Doctor in the Control Center stays available). Turn off to restore automatic stream warnings and hints. Shown either way, once per stream: the PC lowered a bitrate you chose yourself, or 4:4:4 full color you turned on is not in this stream. The daily word that a network may charge for data shows either way."
+
+[[android_setting]]
+key = "checkbox_dual_screen"
+search = ["second monitor", "multi monitor", "two displays", "extended desktop"]
+category = "category_streaming"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "dual_screen"
+advice = "Enable on a device with a second screen to stream the same game to both: the second screen gets a stream of its own at its own resolution, while sound, controllers and microphone stay with the first and a touch mode change on either screen applies to both. The second stream is the same device as the first, so the PC pairs once. It needs a Rubylight host that supports it, which decides which of its screens each stream shows. Applies to the next stream."
+
+[[android_setting]]
+key = "list_resolution_screen2"
+category = "category_streaming"
+tier = "more"
+kind = "list"
+xml_default = "native"
+scope = "global"
+desktop_key = "second_screen_width"
+shown_while = { parent = "checkbox_dual_screen", on = true }
+shown_only = "while Dual screen mode is on"
+advice = "The resolution of the second screen's stream in Dual screen mode, apart from the first screen's: the second screen's own full size, or a standard size. Applies to the next stream."
+
+[[android_setting]]
+key = "checkbox_darken_second_screen"
+search = ["black screen", "second screen", "oled", "unused screen", "darken"]
+category = "category_streaming"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "On a device with two built-in screens, turn the other screen black while streaming on one (an OLED stays dark). Tap the black screen to bring it back. Stops at once when the screen is removed, the app moves to the background or the stream ends. Not used during Dual screen mode."
+
+[[android_setting]]
+key = "checkbox_enable_pip"
+search = ["small window", "pip", "multitasking"]
+category = "category_streaming"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Enable to keep a small video window when leaving the app. Input and overlay are hidden there; requires device support."
+
+[[android_setting]]
+key = "checkbox_input_only_any_host"
+search = ["controller only", "no video", "remote control"]
+category = "category_streaming"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "input_only_any_host"
+advice = "Enable to add Input-only to a game's menu on PCs whose host has no Input-only mode of its own (Sunshine, GameStream, Apollo with its input-only mode off). The PC still streams video and audio at 640x360, 30 FPS and 500 kbps, about 0.7 Mbit/s with overhead; Nightjar discards both. Hosts with their own mode keep using their Input-only tile. See [Input-only on any PC](controls.md#input-only-on-any-pc)."
+
+[[android_setting]]
+key = "checkbox_compact_overlay_device_info"
+category = "category_streaming"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "compact_overlay_device_info"
+shown_only = "with Compact mode, a customized Standard HUD or Dual screen mode"
+advice = "Shows this device’s battery percentage and local time. If you customize the HUD, choose Standard to show them. Debug always uses its own layout."
+
+[[android_setting]]
+key = "performance_overlay_customize"
+category = "category_streaming"
+tier = "more"
+kind = "action"
+scope = "global"
+desktop_key = "compact_overlay_metrics"
+advice = "Choose Mini, Standard, Detailed or Classic HUD style, toggle individual metrics (FPS, decode time, bitrate, RTT/loss, host CPU/GPU), enable HDR contrast boost, or reset a custom dragged overlay position. Also available live from the Control Center's Overlay and diagnostics page. When Performance overlay and Dual screen mode are both off, the editor is hidden by default. Search leads to Performance overlay. Saved customizations keep the row visible but inactive."
+
+[[desktop_setting]]
+key = "decoder"
+search = ["hardware decoding", "software decoding", "gpu decoding"]
+rust_type = "DecoderPreference"
+default_expr = "DecoderPreference::Auto"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "pyrowave_decoder"
+rust_type = "PyroWaveDecoder"
+default_expr = "PyroWaveDecoder::default()"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "native_decoding"
+rust_type = "NativeDecoding"
+default_expr = "NativeDecoding::Automatic"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "renderer"
+search = ["vulkan", "directx", "d3d11", "metal"]
+rust_type = "Renderer"
+default_expr = "Renderer::Auto"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "graphics_card"
+search = ["gpu", "integrated graphics", "dedicated gpu", "laptop graphics"]
+rust_type = "GraphicsCard"
+default_expr = "GraphicsCard::Automatic"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "display_output"
+rust_type = "DisplayOutput"
+default_expr = "DisplayOutput::Automatic"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "amd_low_latency_decode"
+search = ["amd", "battery", "power", "lowlatencydec", "vcn"]
+rust_type = "AmdLowLatencyDecode"
+default_expr = "AmdLowLatencyDecode::Automatic"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "amd_stable_clocks"
+search = ["amd", "gpu clocks", "power profile", "decode time"]
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "microphone"
+search = ["voice chat", "headset", "discord", "talk"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_enable_mic"
+
+[[desktop_setting]]
+key = "mic_echo_cancel"
+rust_type = "MicEcho"
+default_expr = "MicEcho::Auto"
+scope = "layer"
+override_allowed = true
+android_key = "list_mic_echo_cancel"
+
+[[desktop_setting]]
+key = "mic_gain"
+rust_type = "u32"
+default_expr = "100"
+scope = "layer"
+override_allowed = true
+android_key = "seekbar_mic_gain"
+
+[[desktop_setting]]
+key = "mic_input_device"
+rust_type = "String"
+default_expr = "String::new()"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "mic_input_channel"
+search = ["mic channel", "input channel", "loopback"]
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "mic_noise_suppression"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_mic_noise_suppression"
+
+[[desktop_setting]]
+key = "mic_auto_gain"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_mic_auto_gain"
+
+[[desktop_setting]]
+key = "network_grace_ms"
+rust_type = "u32"
+default_expr = "3000"
+scope = "layer"
+override_allowed = true
+android_key = "list_network_grace"
+
+[[desktop_setting]]
+key = "client_command_start"
+search = ["start command", "run before launch"]
+rust_type = "String"
+default_expr = "String::new()"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "client_command_end"
+search = ["end command", "run after stream"]
+rust_type = "String"
+default_expr = "String::new()"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "client_command_wait"
+search = ["wait for command"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "hide_connection_warnings"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_disable_warnings"
+
+[[desktop_setting]]
+key = "stream_tips"
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+android_key = "stream_tips"
+
+[[desktop_setting]]
+key = "client_roaming"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_client_roaming"
+
+[[desktop_setting]]
+key = "roaming_metered"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "jumbo_frames"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "jumbo_frames"
+
+[[desktop_setting]]
+key = "webos_root_tune"
+search = ["rooted", "homebrew", "udp buffer", "packet loss", "out of memory"]
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "wifi_keepawake"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_wifi_keepawake"
+
+[[desktop_setting]]
+key = "packet_size"
+rust_type = "u32"
+default_expr = "0"
+scope = "runtime"
+override_allowed = false
+
+[[desktop_setting]]
+key = "internet_play"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_internet_play"
+
+[[desktop_setting]]
+key = "wake_on_lan"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_wake_on_lan"
+
+[[desktop_setting]]
+key = "no_usb_devices"
+rust_type = "bool"
+default_expr = "false"
+scope = "runtime"
+override_allowed = false
+
+[[desktop_setting]]
+key = "usb_ask"
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_usb_ask"
+
+[[desktop_setting]]
+key = "usb_auto_forwarding"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_usb_auto_forwarding"
+
+[[desktop_setting]]
+key = "usb_auto"
+rust_type = "Vec<String>"
+default_expr = "Vec::new()"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "usb_ignored"
+rust_type = "Vec<String>"
+default_expr = "Vec::new()"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "clipboard_sync"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_clipboard_sync"
+
+[[desktop_setting]]
+key = "keyboard_follows_text_fields"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_keyboard_follows_text_fields"
+
+[[desktop_setting]]
+key = "pc_keyboard_function_keys"
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_pc_keyboard_function_keys"
+
+[[desktop_setting]]
+key = "pc_keyboard_number_row"
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_pc_keyboard_number_row"
+
+[[desktop_setting]]
+key = "pc_keyboard_navigation_keys"
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_pc_keyboard_navigation_keys"
+
+[[desktop_setting]]
+key = "dual_screen"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_dual_screen"
+
+[[desktop_setting]]
+key = "second_screen_width"
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+android_key = "list_resolution_screen2"
+
+[[desktop_setting]]
+key = "second_screen_height"
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "auto_reconnect"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_auto_reconnect"
+
+[[desktop_setting]]
+key = "virtual_display"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "virtual_display_scale"
+rust_type = "u32"
+default_expr = "100"
+scope = "layer"
+override_allowed = true
+android_key = "seekbar_virtual_display_scale"
+
+[[desktop_setting]]
+key = "virtual_display_dpi"
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+android_key = "list_virtual_display_dpi"
+
+[[desktop_setting]]
+key = "host_display"
+rust_type = "HostDisplay"
+default_expr = "HostDisplay::HostDefault"
+scope = "layer"
+override_allowed = true
+android_key = "host_display_location"
+
+[[desktop_setting]]
+key = "error_correction"
+rust_type = "ErrorCorrection"
+default_expr = "ErrorCorrection::Host"
+scope = "layer"
+override_allowed = true
+android_key = "list_fec_choice"
+
+[[desktop_setting]]
+key = "rtx_hdr"
+rust_type = "Option<bool>"
+default_expr = "None"
+scope = "layer"
+override_allowed = true
+android_key = "list_rtx_hdr"
+
+[[desktop_setting]]
+key = "rtx_video"
+rust_type = "Option<bool>"
+default_expr = "None"
+scope = "layer"
+override_allowed = true
+android_key = "list_rtx_video"
+
+[[desktop_setting]]
+key = "full_range"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_full_range"
+
+[[desktop_setting]]
+key = "upscaling"
+rust_type = "Upscaling"
+default_expr = "Upscaling::Bilinear"
+scope = "layer"
+override_allowed = true
+android_key = "upscaling_mode"
+
+[[desktop_setting]]
+key = "upscale_sharpness"
+rust_type = "u32"
+default_expr = "50"
+scope = "layer"
+override_allowed = true
+android_key = "upscaling_sharpness"
+
+[[desktop_setting]]
+key = "frame_warp"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_frame_warp"
+
+[[desktop_setting]]
+key = "motion_cover"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_motion_cover"
+
+[[desktop_setting]]
+key = "frame_generation"
+search = ["frame gen", "interpolation", "fluid motion", "generated frames"]
+rust_type = "FrameGeneration"
+default_expr = "FrameGeneration::Off"
+scope = "layer"
+override_allowed = true
+android_key = "list_frame_generation"

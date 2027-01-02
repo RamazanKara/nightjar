@@ -1,0 +1,822 @@
+# Video, HDR, display, scaling & overlay settings (Android + Desktop).
+# Part of the Nightjar settings catalog loaded alongside ../settings.toml.
+
+# ---------- Android settings rows (preferences.xml + stream_profiles) ----------
+
+[[android_setting]]
+key = "simple_smoothness"
+search = ["stutter", "judder", "input lag", "latency", "vsync"]
+category = "category_simple_main"
+tier = "main"
+kind = "list"
+scope = "global"
+desktop_key = "simple_smoothness"
+advice = "Auto follows the screen and decoder: uses Variable refresh rate where available (or tear-free V-Sync with even cadence on higher-refresh screens); Balanced paces to the stream's frame rate with the newest frame (VRR off); Smoothest holds every frame in order for a steady cadence with extra delay (VRR off); Low delay sets Low latency and turns VRR and Fractional V-Sync off, and in Nightjar for the desktop V-Sync too, for less delay. Changing it writes frame pacing, VRR, V-Sync/fractional V-Sync, and latency switches together (SimpleProfile, nightjar-policy's simple_profile), so the sections below show the same values. Stored as `simple_smoothness` (auto, smoothest, balanced or lowest-delay)."
+
+[[android_setting]]
+key = "simple_picture"
+search = ["blurry", "blocky picture", "compression"]
+category = "category_simple_main"
+tier = "main"
+kind = "list"
+scope = "global"
+desktop_key = "simple_picture"
+advice = "Auto uses the bitrate for the resolution, frame rate and Automatic codec; Best spends 1.5 times that for a sharper picture; Save data uses 0.6 times and lets the bitrate and quality fall when the link struggles. Changing it sets the bitrate, codec (Automatic), adjustment policy and Automatic quality together (SimpleProfile). Stored as `simple_picture` (auto, best or save-data)."
+
+[[android_setting]]
+key = "simple_screen"
+category = "category_simple_main"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "The resolution and frame rate the next stream asks for: this device's own until you change them under Video. Then it shows Custom with your values, and the profile's name where a profile sets them. A PC or game with its own values still uses those. Tap it to open Video."
+
+[[android_setting]]
+key = "simple_hdr"
+category = "category_simple_main"
+tier = "main"
+kind = "list"
+scope = "global"
+desktop_key = "simple_hdr"
+advice = "New installs start on Auto. It uses HDR when the screen, decoder and PC support it. Choose Off to keep the picture in SDR. Upgrading keeps your previous choice, and changing smoothness or picture quality leaves HDR alone."
+
+[[android_setting]]
+key = "simple_back_to_recommended"
+category = "category_simple_main"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Sets the three choices above back to Auto, which writes the settings the device measured as best. Your other settings keep their values until then. Opens nothing; the values show in the sections below."
+
+[[android_setting]]
+key = "list_resolution"
+search = ["4k", "1440p", "1080p", "ultrawide", "wrong resolution", "aspect ratio"]
+category = "category_video_main"
+tier = "main"
+kind = "list"
+xml_default = "1280x720"
+scope = "layer"
+desktop_key = "width"
+advice = "Choose Custom to enter a fixed width and height (64–16384 pixels each) for every stream without a resolution override. Named profiles, PC and game overrides retain their priority. Custom dimensions stay fixed when the screen changes. Raise for detail; lower for less network and decoding load. The picker also includes screen and standard sizes; larger fixed presets stay listed while chosen. Changing resolution preserves an explicitly chosen bitrate."
+
+[[android_setting]]
+key = "list_fps"
+search = ["120 fps", "60 fps", "120 hz", "144 hz"]
+category = "category_video_main"
+tier = "main"
+kind = "list"
+xml_default = "60"
+scope = "layer"
+desktop_key = "fps"
+advice = "Raise for smoother motion on a fast screen. Open the list and choose Show all frame rates to include rates the screen may not support (possible stutter; compare rendered FPS in the overlay), or Show supported frame rates only to go back, or Custom… to enter any rate from 10 to 500 fps. Stored as `checkbox_unlock_fps`. The screen's own refresh rate is added as Screen refresh rate. Changing resolution or FPS preserves an explicitly chosen bitrate."
+
+[[android_setting]]
+key = "seekbar_bitrate_kbps"
+search = ["blocky picture", "blurry", "bandwidth", "mbps", "automatic bitrate", "adaptive bitrate"]
+category = "category_video_main"
+tier = "main"
+kind = "int"
+scope = "layer"
+desktop_key = "bitrate_kbps"
+advice = "Auto and Adjust sooner use recent measurements for this PC and network when available. For new H.264, HEVC and AV1 streams, both also cap the starting bitrate at 80% of this device’s wired port speed when known. That cap goes down to 2 Mbps and respects lower picture and mobile limits. Starting lower can prevent lost frames but reduce detail. Adjust sooner responds earlier to missing frames. Manual keeps the selected rate where the PC allows it. Existing combinations appear as Custom until changed. The single editor keeps the stored target, bitrate_user_set and lower_bitrate together."
+
+[[android_setting]]
+key = "list_mobile_bitrate_kbps"
+search = ["data usage", "5g", "lte", "cellular", "roaming"]
+desktop_key = "mobile_bitrate_kbps"
+category = "category_basic_settings"
+tier = "more"
+kind = "list"
+xml_default = "0"
+scope = "global"
+advice = "Choose a cap for streams that start on mobile data or on Wi-Fi that Android marks as metered, such as a phone's hotspot. It caps the bitrate from every layer, including profiles, PC and game values; Off sets no limit. Read once at stream start. See [named profiles](#named-profiles-and-game-settings)."
+
+[[android_setting]]
+key = "video_format"
+search = ["h265", "h264", "hevc", "av1", "pyrowave"]
+category = "category_advanced_settings"
+tier = "main"
+kind = "list"
+xml_default = "auto"
+scope = "layer"
+desktop_key = "codec"
+advice = "Start with Automatic. Choose a specific codec to compare decoder performance; Prefer AV1 and Prefer HEVC fall back when the PC or device lacks them. PyroWave requires a host that supports it (Rubylight, or Vibepollo with PyroWave available) and Vulkan capabilities; on a PC whose host has none, that PC uses the setting for all PCs or Automatic instead."
+
+[[android_setting]]
+key = "checkbox_enable_hdr"
+category = "category_video_main"
+tier = "main"
+kind = "bool"
+xml_default = "false"
+scope = "layer"
+desktop_key = "hdr"
+advice = "Enable with an HDR screen, a compatible decoder and HDR configured on the host display. HDR10 works with any host that streams HDR; HDR10+, HLG and Dolby Vision are used where the screen, the decoder and the PC support them (Rubylight 3.0). Availability is device-filtered."
+
+[[android_setting]]
+key = "list_hdr_format"
+category = "category_advanced_compatibility"
+tier = "more"
+kind = "list"
+xml_default = "auto"
+scope = "layer"
+desktop_key = "hdr_format"
+shown_only = "while HDR is on"
+advice = "Automatic by default. No Dolby Vision never asks for Dolby Vision (any profile) and keeps HDR10, HDR10+ and HLG as Automatic picks them; HDR10 only asks for plain HDR10 and tells a PC that offers `HdrDynamicControl` to leave out HDR10+ and HDR Vivid (`rlHdrDynamic=0`), while other PCs may still send HDR10+. On newer Snapdragon devices, whose decoders lose HDR10+ in their fastest mode, Automatic and No Dolby Vision show HDR10 instead of HDR10+; HDR10+ (adds delay) shows HDR10+ there for up to 10 ms more decoding time, never asks for Dolby Vision or HLG, and is listed only on such a device with an HDR10+ screen, or while it is selected. No Dolby Vision is listed only where the app asks for Dolby Vision, or while it is selected."
+
+[[android_setting]]
+key = "checkbox_hdr_window_color_mode"
+search = ["hdr washed out", "hdr dim", "color mode", "hdr window"]
+category = "category_advanced_compatibility"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_only = "on Android 14 and newer on HDR10 displays while HDR is on"
+advice = "Off by default. On Android 14 and newer, switches the stream window to HDR color mode while an HDR stream is active; this may increase GPU composition work or affect overlay brightness. Leave off unless HDR looks washed out or dim on your display."
+
+[[android_setting]]
+key = "hdr_calibration"
+search = ["hdr too dark", "washed out colors", "nits", "brightness", "tone mapping"]
+category = "category_basic_settings"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Opens an interactive 3-step HDR display calibration tool (minimum luminance / black floor, 10% window peak brightness, and full-frame sustained luminance). Saves the measured luminance volume per display and sends it to hosts that advertise `HdrCalibrationVersion` (Rubylight 7.4+) to configure virtual display HDR metadata and tone mapping."
+
+[[android_setting]]
+key = "color_lut"
+category = "category_basic_settings"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Imports per-display Adobe .cube 3D LUT files (up to 65×65×65) with separate SDR and HDR10 slots for client-side color calibration. Applied once at the display output stage after upscaling, tone mapping, and Frame Warp without modifying overlays; Dolby Vision and HLG bypass automatically."
+
+[[android_setting]]
+key = "checkbox_hdr_max_brightness"
+search = ["hdr too dark", "dim screen"]
+desktop_key = "hdr_max_brightness"
+category = "category_basic_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Off by default. Temporarily sets the stream window to maximum screen brightness while an HDR stream is active in the foreground so panels that scale HDR headroom with the system brightness slider reach their full peak luminance, then restores your normal brightness on SDR, pause, picture-in-picture, or exit."
+
+[[android_setting]]
+key = "more_video"
+category = "category_more_video"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Shows or hides the Video rows that are not main, such as automatic quality and HDR calibration. Settings search and links find them while it is closed."
+
+[[android_setting]]
+key = "sharp_color"
+search = ["blurry text", "chroma", "yuv444", "remote desktop", "text clarity"]
+category = "category_advanced_compatibility"
+tier = "more"
+kind = "action"
+scope = "layer"
+desktop_key = "prefer_yuv444"
+picker = { array = "@array/sharp_color_names", default_index = 0 }
+advice = "Off by default. On streams full color detail (4:4:4) so colored text and thin lines stay crisp: native 4:4:4 where this device decodes it and the PC encodes it, else packed full chroma where both offer it (HEVC or AV1), else neither, and the start of the stream says why not. With PyroWave it asks for PyroWave 4:4:4 where the PC and this device offer it. HDR keeps priority: packed full chroma runs with HDR only where both sides have a 10-bit packed mode. Stored as `checkbox_yuv444`; older `experimental_packed_444` values migrate automatically. The decision is nightjar-core's, the same as desktop Nightjar's."
+
+[[android_setting]]
+key = "checkbox_enable_sdr_10bit"
+search = ["banding", "gradient", "stripes in the sky", "10 bit"]
+category = "category_advanced_compatibility"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "layer"
+desktop_key = "sdr_10bit"
+advice = "Enable if you see banding in gradients and the screen has no HDR, or HDR is off. Streams SDR in 10-bit HEVC or AV1 and needs a Main10 decoder on this device and a PC that offers 10-bit; otherwise the stream is 8-bit and the app says so. The PC's display must be in SDR: with HDR on it, the stream is HDR. Not used with PyroWave. Takes effect on the next stream."
+
+[[android_setting]]
+key = "checkbox_frame_warp"
+category = "category_basic_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "layer"
+desktop_key = "frame_warp"
+advice = "Off by default. Makes camera turns feel quicker: turn on to see a mouse, right-stick or gyro camera turn on the next refresh of this screen, each picture shifted by the turn the PC has not drawn yet, and the game's HUD stays in place. Rubylight learns each game first, so it starts working after a little play; the overlay reads learning until it locks. It needs a compatible PC that offers Frame Warp (Rubylight 6.5 or newer). It draws through Vulkan (Android 10 and a GPU with Vulkan 1.1) or else OpenGL ES, which adds a render pass and may replace upscaling; PyroWave streams draw it in their own renderer, with their upscaling and HDR. Without Vulkan, HDR10 needs Android 13 or later and a compatible 10-bit OpenGL ES output. Packed full chroma disables the effect with a message. A Dolby Vision screen streams HDR10 with it on, since its Dolby Vision decoder cannot feed a drawn picture. The shift is a translation: right for a turn, approximate near the edges at wide fields of view, and not used for movement."
+
+[[android_setting]]
+key = "checkbox_motion_cover"
+category = "category_basic_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "motion_cover"
+advice = "Off by default. For weak Wi-Fi or mobile connections: when a frame is lost, the last whole frame keeps moving with the game's camera instead of freezing. The PC (Rubylight) sends how the camera moved, about 50 kbit/s more. A turn or a sidestep looks right for up to a quarter of a second; a walking figure usually keeps its pose, and edges may blur. Even on a clean connection, drawing through Vulkan or OpenGL ES can increase delay and power use. With MediaCodec it replaces upscaling. Vulkan uses HDR10 in place of Dolby Vision. Without Vulkan, HDR10 needs Android 13 or later and a compatible 10-bit OpenGL ES output. With Frame generation on this device enabled too, moving objects can keep moving briefly while frames are missing. It needs the GPU path, as Frame Warp does, and works with Frame Warp or alone."
+
+[[android_setting]]
+key = "list_frame_generation"
+search = ["frame gen", "interpolation", "fluid motion", "generated frames"]
+category = "category_basic_settings"
+tier = "more"
+kind = "string"
+xml_default = "off"
+scope = "layer"
+desktop_key = "frame_generation"
+advice = "Off by default. Makes motion smoother when the screen refreshes faster than the stream, such as 60 fps on 120 Hz: this device predicts how the picture moves on and shows that in the refreshes between two frames. It does not make controls respond sooner. Fast or busy scenes, fine edges and fading text may show small errors, and the graphics chip works harder and uses more battery. It needs Balanced frame pacing, which can add a little delay; it is not used with Low latency or Ultra low latency frame pacing. On Android, video other than PyroWave is drawn with Vulkan, where a few frames can come one refresh later. It works with any PC. Automatic takes the fastest search for the motion that works here; Nightjar's own runs on any graphics chip, and Graphics chip's own uses the one built into the chip or its driver, where there is one. If the chosen one fails or is too slow, the other takes over, with a message. It can be changed in the stream menu while playing, to compare by eye. With Frame Warp on, your own turns are smoothed by Frame Warp. Other camera movement, such as strafing or cutscenes, may look less smooth. While Frame Warp is still learning, frame generation handles the camera movement too. With Smooth over lost frames, moving objects can keep moving briefly while frames are missing. This is not the PC's own frame generation (Frame generation on the PC in the stream menu): with both on, the PC's generated frames arrive as part of the stream and this device adds more only where the screen still has free refreshes; one of the two is usually enough. It switches itself off for a stream, with a message, when the graphics chip takes too long or the picture cannot be drawn by it. With Variable refresh rate it only fills in where the screen has time for two refreshes a frame."
+
+[[android_setting]]
+key = "list_rtx_hdr"
+category = "category_basic_settings"
+tier = "more"
+kind = "string"
+xml_default = "host"
+scope = "layer"
+desktop_key = "rtx_hdr"
+advice = "Use NVIDIA RTX HDR on a supported PC to convert SDR games into HDR during HDR streams. Use PC setting follows the PC's own setting."
+
+[[android_setting]]
+key = "list_rtx_video"
+category = "category_basic_settings"
+tier = "more"
+kind = "string"
+xml_default = "host"
+scope = "layer"
+desktop_key = "rtx_video"
+advice = "Use NVIDIA RTX Video enhancement on a supported PC to sharpen and clean up video before encoding. Adds delay to every picture, more at higher resolutions. Use PC setting follows the PC's own setting."
+
+[[android_setting]]
+key = "adaptive_quality_mode"
+category = "category_basic_settings"
+tier = "more"
+kind = "list"
+xml_default = "off"
+scope = "layer"
+desktop_key = "adaptive_quality"
+advice = "Off by default. Motion preserves FPS first, Detail preserves resolution first, and Battery also reduces work on healthy links. Lowers resolution or frame rate when the network, slow decoding or heat keep the stream from running well; not available with PyroWave. The Control Center can override the mode per PC."
+
+[[android_setting]]
+key = "adaptive_quality_min_resolution"
+category = "category_basic_settings"
+tier = "more"
+kind = "list"
+xml_default = "720"
+scope = "global"
+desktop_key = "quality_min_short_edge"
+always_listed = "Automatic quality is off"
+advice = "Sets the smallest short edge for automatic quality, with the aspect ratio preserved. The selected starting resolution is the ceiling; a minimum above that ceiling is clamped down."
+
+[[android_setting]]
+key = "adaptive_quality_min_fps"
+category = "category_basic_settings"
+tier = "more"
+kind = "list"
+xml_default = "30"
+scope = "global"
+desktop_key = "quality_min_fps"
+always_listed = "Automatic quality is off"
+advice = "Sets the lowest FPS automatic quality may request, including Battery mode. Recovery increases one step after 30 healthy seconds; reductions are at least 15 seconds apart."
+
+[[android_setting]]
+key = "checkbox_thermal_protection"
+search = ["overheating", "hot phone", "throttling"]
+category = "category_basic_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Turn on only if the device throttles or gets uncomfortably hot while streaming. When the device reports heat, Aggressive lowers the bitrate in steps and automatic quality lowers the resolution, and PyroWave stops forcing the top clocks. Off by default, because most phones and TV sticks run hot in normal use."
+
+[[android_setting]]
+key = "video_scaling"
+search = ["black bars", "stretch", "letterbox", "crop", "aspect ratio", "fill screen"]
+category = "category_display_main"
+tier = "main"
+kind = "action"
+scope = "global"
+desktop_key = "video_scaling"
+advice = "How the stream fills a screen of another shape: Fit shows all of it with bars, Safe fit does the same but keeps the picture clear of a camera cutout and rounded screen corners, Fill (crop) fills the screen and cuts off the edges that do not fit, Stretch fills it and distorts shapes, 1:1 pixels shows the stream at its own size, centred. The key is the older Stretch switch, still written (on only for Stretch) so older versions behave sensibly; the mode itself is stored as `video_scaling`. Also in the Control Center. See [video scaling](video-and-latency.md#video-scaling)."
+
+[[android_setting]]
+key = "stream_orientation"
+search = ["portrait", "landscape", "rotate screen"]
+desktop_key = "stream_orientation"
+category = "category_display_main"
+tier = "main"
+kind = "list"
+xml_default = "auto"
+scope = "global"
+advice = "Automatic uses landscape on phones and any orientation on tablets, squarish screens, windows and external displays. Landscape, Reverse landscape and Portrait lock the screen; Landscape (either side) turns over with the phone even when rotation is locked, but never to portrait; Rotate with device follows it within the system rotation lock. A host streaming from its virtual display starts the stream in the screen's shape, and with Rotate with device asks for the turned size while the stream runs where the host takes in-stream reconfigure. Other hosts keep the stream's size and Video scaling fits it into the turned screen. Hidden on TVs. See [orientation](video-and-latency.md#orientation)."
+
+[[android_setting]]
+key = "screen_timeout_minutes"
+search = ["screen off", "screensaver", "sleep", "screen timeout", "burn in", "keep awake"]
+category = "category_display_main"
+tier = "main"
+kind = "list"
+xml_default = "0"
+scope = "global"
+desktop_key = "screen_timeout_minutes"
+advice = "Minutes without input after which a stream stops keeping the screen on; 0, the default, keeps it on for the whole stream. The device's own screen timeout, or the screensaver of a TV, then counts from that moment, so the screen goes off a little later than the chosen time. Keys, touches, a mouse, a remote and a controller's buttons, sticks and triggers keep it on again; a gyro and the small drift of a stick at rest do not. When the screen goes off, the stream is kept or ended as when you leave Nightjar. Read at stream start. See [Screen during a stream](video-and-latency.md#screen-during-a-stream)."
+
+[[android_setting]]
+key = "checkbox_vrr"
+search = ["gsync", "freesync", "screen tearing", "adaptive sync"]
+category = "category_display_main"
+tier = "main"
+kind = "bool"
+xml_default = "false"
+scope = "layer"
+desktop_key = "vrr"
+advice = "Off by default. Offered only on Android 16 or newer displays that report Adaptive Refresh Rate (ARR) support; on non-ARR displays or earlier Android versions the row is hidden, reads as Off, and preserves any saved choice if an ARR display is attached later. On enables Android's automatic ARR policy with Real VRR (showing each frame at its host timestamp plus a steady delay so the screen refreshes in step with the game), overrides pacing to Low latency, disables lower refresh rate, and asks compatible hosts for VRR. Desktop Nightjar's Variable refresh rate (`vrr`) is the same setting, offered only where the platform and display support VRR/tearing."
+
+[[android_setting]]
+key = "frame_pacing"
+search = ["vsync", "input lag", "stutter", "screen tearing", "judder", "lowest latency"]
+category = "category_display_main"
+tier = "main"
+kind = "list"
+xml_default = "balanced"
+scope = "layer"
+desktop_key = "frame_pacing"
+shown_while = { parent = "checkbox_vrr", on = false }
+advice = "Balanced by default; a main row of Display & image. An older install keeps its Low latency and is asked once whether to switch. Low latency for response; Ultra low latency for the lowest delay there is: it shows every frame at once, never holds one back for the frame before it, for a turn of refreshes or for an uneven game, and adds no reserve. The price is motion that can be less even: two frames that come close together share a refresh, so the first is not seen, above all at the screen's own frame rate over Wi-Fi. Balanced aims for even motion and shows the newest frame at each refresh, which can add up to about one refresh of delay. On Android 13 and later, a fixed local screen with reliable timing can give each picture its turn in advance when the screen runs at two, three or four times the stream rate, such as 60 fps on 120 Hz. The screen has to refresh at the rate it reports for that: while one drops to 60 Hz inside its 120 Hz mode to save power, Balanced waits for each refresh instead. It also waits with HDR, picture-in-picture, an upscaler, Render through Vulkan, Frame Warp, frame generation and a Bluetooth sound delay, and in Balanced with a frame rate limit. If two pictures finish decoding together, the older one may be skipped. Where Balanced waits for each refresh and the network keeps delivering frames in bunches, as a phone's hotspot can, a second one waits for the next refresh instead of being thrown away, so more frames are shown there, up to one frame later (on devices whose video decoder has a low-latency mode, and with a Rubylight PC only in a stream slower than the screen); Balanced with FPS limit to cap pacing; Smoothest video to retain frames at the cost of delay: it keeps a refresh in reserve while late frames need it and for ten seconds after the last one that did, which adds about 10 ms on average at 60 Hz and 4 ms at 120 Hz where frames are often late, for example on a busy Wi-Fi, and up to one refresh (17 ms at 60 Hz) where they keep arriving just before the latest moment the screen takes them. On Android 13 and later, when the stream matches a fixed refresh rate, Low latency can delay a frame by one refresh so the previous frame stays visible. At about 120 Hz and above this can happen the first time two frames compete for the same refresh. Slower screens require repeated conflicts. Ultra low latency never does this. On a screen of up to about 60 Hz, a game that runs steadily at an even fraction of the refresh rate, such as 30 fps on 60 Hz, keeps its own rhythm in every mode but the two low latency ones, so its pictures mostly stay on the screen for the same time. A picture waits one refresh at most for that, usually a few milliseconds on average, but up to three quarters of a refresh for minutes where pictures keep coming right at the last moment for one. It is not used with an upscaler, Render through Vulkan, PC frame timing or a Bluetooth sound delay. On such a screen, with an upscaler or a Bluetooth sound delay, or after 10 seconds without such a rhythm, Rubylight 8.1 evens slower games out by sending their latest picture again in between. In all other cases it sends each picture once. With a PC that takes phase-lock reports (Rubylight), frames are timed to the screen (the overlay's and problem report's “Timed to your screen”) except with Balanced on the vsync queue, an upscaler, Render through Vulkan, Frame Warp or an adaptive refresh screen. Hidden while Variable refresh rate is on."
+
+[[android_setting]]
+key = "more_display"
+category = "category_more_display"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Shows or hides the Display & image rows that are not main: refresh, image and PC display settings. Settings search and links find them while it is closed."
+
+[[android_setting]]
+key = "checkbox_fractional_vsync"
+category = "category_display_refresh"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "fractional_vsync"
+advice = "On by default. On a display at 2 to 4 times the stream's frame rate (60 fps on 120 Hz), with V-Sync on and no active VRR, shows every frame for the same number of refreshes. Not used with Ultra low latency, which holds no frame for its turn. The desktop holds each picture until the refresh that opens its turn and gives its present to the swap chain just after it, with the phase lock aimed at that present lead; on Android each Low latency frame is stamped for its turn and the phase lock aims at the turn. Holding adds ~6-16 ms of presentation delay on 60 fps at 120 Hz and has zero delay or overhead on 1:1 or non-multiple streams; turn it off for lowest delay on 2x-4x streams if judder is acceptable. Desktop Linux holds frames with Wayland's presentation feedback or KMS; on X11 and macOS, which don't report when a picture was shown, the row is not listed. With VRR chosen on Android the row says it is not used and a saved choice does nothing; on desktop it stands aside while VRR is active and engages when VRR falls back to V-Sync on a fixed-refresh or windowed display. Balanced already shows a stream at a half to a quarter of the refresh at that cadence and FPS-capped and Smoothest pacing hold a frame that comes early for its turn without it, so the row says it is not used with those, as it does with Ultra low latency, a Low-latency release method other than Standard, VRR, a screen that sets its own refresh, Render through Vulkan and Frame Warp (both show a frame at the next refresh), and a refresh that is not 2 to 4 times the frame rate at the mode the stream switches the screen to (the highest whole multiple of the frame rate the screen has, else it keeps the highest refresh); with Reduce refresh rate Android picks the refresh during the stream, so the row says nothing of it. Two cases the row can't tell: on an external display, which gives Android no refresh timing, nothing is held, and with Upscaling frames are held but the phase lock is off. The desktop row sits under V-Sync and is hidden while V-Sync is off; it says it is not used at a display refresh that is not 2 to 4 times the frame rate, on Windows in Fullscreen with VRR off at the refresh of the mode Fullscreen switches to (the one closest to the stream's size and frame rate), and says nothing of the refresh under KMS, whose video planes pick their own mode. On the main settings page both apps judge the main frame rate and resolution; a PC, game or profile with its own frame rate is judged on its own page on desktop, and can differ from the main page's note on Android."
+
+[[android_setting]]
+key = "checkbox_phase_lock"
+category = "category_display_refresh"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "phase_lock"
+advice = "On by default. Reports display refresh timing to a compatible PC (such as Rubylight) so frames arrive right before scanout, lowering latency and stutter. Leave on unless display refresh timing is unstable. On Android, not used with Variable refresh rate, Render through Vulkan, PyroWave, Frame Warp, Upscaling, or an external display; turning it off also stops the Fractional V-Sync holds of Low latency and moves Balanced pacing back to the vsync queue. On desktop, sits next to V-Sync and Fractional V-Sync (overridable per PC, game, or profile) and is not used while Variable refresh rate is active or V-Sync is off."
+
+[[android_setting]]
+key = "checkbox_reduce_refresh_rate"
+search = ["battery life", "power saving", "60 hz"]
+category = "category_display_refresh"
+tier = "more"
+kind = "list"
+xml_default = "off"
+scope = "global"
+shown_while = { parent = "checkbox_vrr", on = false }
+advice = "Off by default. Off, On or On, matched to the game, stored as before in `checkbox_reduce_refresh_rate` and `checkbox_content_rate_frame_rate`. On allows a lower screen refresh for power savings. Matched to the game: on a screen with several refresh modes, once the game's frame rate has held steady for two seconds, Android is told that rate and may move the screen to a mode that divides it evenly, for example 60 Hz for a 60 fps game in a 120 fps stream. Only seamless changes are requested (Android 11 or newer), at most one every two seconds. It needs a host that announces clock sync (Rubylight); with another host, a TextureView or PyroWave it works as On. Hidden while Variable refresh rate is on."
+
+[[android_setting]]
+key = "upscaling_mode"
+search = ["fsr", "sharpen image", "super resolution", "sgsr"]
+category = "category_upscaling"
+tier = "more"
+kind = "list"
+xml_default = "off"
+scope = "layer"
+desktop_key = "upscaling"
+advice = "Choose a stream resolution below the screen size for SDR upscaling. Smooth is bilinear; Sharp (FSR) and Sharp, Snapdragon (SGSR) add edge sharpening. PyroWave uses SGSR for both FSR and SGSR selections. HDR and 10-bit streams use direct output; the row says so."
+
+[[android_setting]]
+key = "upscaling_sharpness"
+search = ["sharpen image", "cas", "soft picture"]
+category = "category_upscaling"
+tier = "more"
+kind = "int"
+xml_default = "50"
+scope = "layer"
+desktop_key = "upscale_sharpness"
+shown_only = "while an upscaler that sharpens (FSR or SGSR) is chosen"
+advice = "Reduce for halos or ringing; raise for soft edges. Applies on the next stream. At 0%, FSR skips extra sharpening; SGSR still reconstructs edges."
+
+[[android_setting]]
+key = "video_alignment"
+category = "category_upscaling"
+tier = "more"
+kind = "list"
+xml_default = "center"
+scope = "global"
+desktop_key = "align_video_top"
+advice = "Top places a Fit or 1:1 picture at the top of the screen, leaving the space below for the soft keyboard or the lower half of a half-folded phone. No effect on Fill and Stretch, which cover the whole screen."
+
+[[android_setting]]
+key = "picture_position"
+category = "category_upscaling"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Moves the picture by hand to make up for a camera cutout or curved screen edges, up to 15% of the screen's side, saved for each screen of the device in its natural orientation so it stays on the same side when the phone is turned over. Leave it centred unless part of the picture is hidden. Also in the Control Center, where the picture moves live. Hidden on TVs."
+
+[[android_setting]]
+key = "checkbox_full_range"
+search = ["washed out colors", "crushed blacks", "grey blacks", "limited range"]
+category = "category_upscaling"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "layer"
+desktop_key = "full_range"
+advice = "Use when the host and display both send full-range color, for full shadow and highlight detail."
+
+[[android_setting]]
+key = "host_display_location"
+search = ["turn off monitor", "black screen on pc", "virtual display", "headless", "dummy plug", "privacy"]
+category = "category_host_display"
+tier = "more"
+kind = "action"
+scope = "layer"
+desktop_key = "host_display"
+advice = "Where the PC streams from, for every PC; a PC's own choice wins. Use PC setting keeps the PC's display settings; Virtual display asks for a virtual display matching the stream in the PC's own arrangement; the Extend choices place it beside the PC's monitors, Exclusive switches them off for the stream, and Physical display streams a monitor. The arrangements need a PC with display modes (Rubylight); other PCs follow only whether a virtual display is asked for. Stored as `host_display_location` and the switch `checkbox_virtual_display`, as before: Use PC setting and Virtual display set the switch, the arrangements leave it, so Remote Monitor, which follows the switch alone, asks for what it did before. A pair saved by an older version shows its arrangement and streams as before until a choice is made. A PC's own page offers only Use PC setting and Virtual display when the PC has no display modes."
+
+[[android_setting]]
+key = "seekbar_virtual_display_scale"
+search = ["supersampling", "downscaling", "render scale"]
+category = "category_host_display"
+tier = "more"
+kind = "int"
+xml_default = "100"
+scope = "layer"
+desktop_key = "virtual_display_scale"
+advice = "Change the PC's render resolution relative to the stream. Desktop text size stays as set on the host. Shown while PC display mode asks for a virtual display."
+
+[[android_setting]]
+key = "list_virtual_display_dpi"
+search = ["small text", "dpi", "windows scaling", "text size"]
+category = "category_host_display"
+tier = "more"
+kind = "list"
+xml_default = "0"
+scope = "layer"
+desktop_key = "virtual_display_dpi"
+advice = "Raise for larger text and interface on the virtual display, for example on a small screen; the resolution does not change. PC's own keeps the scale set on the PC. Rubylight PCs read it; other hosts ignore it."
+
+# ---------- Desktop Settings struct fields (client/protocol/desktop-config) ----------
+
+[[desktop_setting]]
+key = "settings_version"
+rust_type = "u32"
+default_expr = "8"
+scope = "migration"
+override_allowed = false
+
+[[desktop_setting]]
+key = "width"
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+android_key = "list_resolution"
+
+[[desktop_setting]]
+key = "height"
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "native_scale"
+rust_type = "u32"
+default_expr = "100"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "fps"
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+android_key = "list_fps"
+
+[[desktop_setting]]
+key = "bitrate_kbps"
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+android_key = "seekbar_bitrate_kbps"
+
+[[desktop_setting]]
+key = "lower_bitrate"
+rust_type = "nightjar_policy::choices::LowerBitrate"
+default_expr = "nightjar_policy::choices::LowerBitrate::Off"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "adaptive_quality"
+rust_type = "QualityMode"
+default_expr = "QualityMode::Off"
+scope = "layer"
+override_allowed = true
+android_key = "adaptive_quality_mode"
+
+[[desktop_setting]]
+key = "quality_min_short_edge"
+rust_type = "u32"
+default_expr = "720"
+scope = "layer"
+override_allowed = true
+android_key = "adaptive_quality_min_resolution"
+
+[[desktop_setting]]
+key = "quality_min_fps"
+rust_type = "u32"
+default_expr = "30"
+scope = "layer"
+override_allowed = true
+android_key = "adaptive_quality_min_fps"
+
+[[desktop_setting]]
+key = "codec"
+rust_type = "CodecPreference"
+default_expr = "CodecPreference::Auto"
+scope = "layer"
+override_allowed = true
+android_key = "video_format"
+
+[[desktop_setting]]
+key = "hdr"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_enable_hdr"
+
+[[desktop_setting]]
+key = "hdr_screen_switch"
+search = ["use hdr", "windows hdr", "auto hdr"]
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "hdr_desktop_brightness"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "hdr_format"
+rust_type = "nightjar_policy::video_codec::hdr::HdrFormatChoice"
+default_expr = "nightjar_policy::video_codec::hdr::HdrFormatChoice::Auto"
+scope = "layer"
+override_allowed = true
+android_key = "list_hdr_format"
+
+[[desktop_setting]]
+key = "prefer_yuv444"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "sharp_color"
+
+[[desktop_setting]]
+key = "sdr_10bit"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_enable_sdr_10bit"
+
+[[desktop_setting]]
+key = "audio"
+rust_type = "AudioChannels"
+default_expr = "AudioChannels::Stereo"
+scope = "layer"
+override_allowed = true
+android_key = "list_audio_config"
+
+[[desktop_setting]]
+key = "audio_output_device"
+search = ["headphones", "speakers", "wrong speaker", "bluetooth audio"]
+rust_type = "String"
+default_expr = "String::new()"
+scope = "layer"
+override_allowed = true
+android_key = "audio_output_device"
+
+[[desktop_setting]]
+key = "spatial_sound"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_spatial_sound"
+
+[[desktop_setting]]
+key = "play_audio_on_host"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_host_audio"
+
+[[desktop_setting]]
+key = "mute_audio"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "mute_on_focus_loss"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_mute_on_focus_loss"
+
+[[desktop_setting]]
+key = "audio_passthrough"
+search = ["dolby", "dts", "atmos", "av receiver", "soundbar"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "list_audio_passthrough_format"
+
+[[desktop_setting]]
+key = "sound_buffer"
+search = ["sound buffer", "crackle", "stutter", "audio delay"]
+rust_type = "nightjar_policy::audio_reserve::SoundBuffer"
+default_expr = "nightjar_policy::audio_reserve::SoundBuffer::Automatic"
+scope = "global"
+override_allowed = false
+android_key = "list_sound_buffer"
+
+[[desktop_setting]]
+key = "sound_period"
+search = ["crackle", "stutter", "audio delay", "audio latency"]
+rust_type = "SoundPeriod"
+default_expr = "SoundPeriod::Automatic"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "window_mode"
+search = ["full screen", "borderless", "exclusive fullscreen", "windowed"]
+rust_type = "WindowMode"
+default_expr = "WindowMode::Borderless"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "windowed_launcher"
+rust_type = "bool"
+default_expr = "cfg!(target_os = \"macos\")"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "video_scaling"
+rust_type = "VideoScaling"
+default_expr = "VideoScaling::Fit"
+scope = "layer"
+override_allowed = true
+android_key = "video_scaling"
+
+[[desktop_setting]]
+key = "screen_timeout_minutes"
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+android_key = "screen_timeout_minutes"
+
+[[desktop_setting]]
+key = "align_video_top"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "video_alignment"
+
+[[desktop_setting]]
+key = "vrr"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_vrr"
+
+[[desktop_setting]]
+key = "vrr_tear_free"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "vsync"
+search = ["vsync", "screen tearing", "input lag", "torn picture"]
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "frame_pacing"
+search = ["input lag", "stutter", "judder", "lowest latency"]
+rust_type = "FramePacing"
+default_expr = "FramePacing::STANDARD"
+scope = "layer"
+override_allowed = true
+android_key = "frame_pacing"
+
+[[desktop_setting]]
+key = "fractional_vsync"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_fractional_vsync"
+
+[[desktop_setting]]
+key = "phase_lock"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_phase_lock"
+
+[[desktop_setting]]
+key = "webos_game_mode"
+search = ["homebrew", "picture mode", "trumotion", "oled motion", "low latency", "input lag"]
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "overlay"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_enable_perf_overlay"
+
+[[desktop_setting]]
+key = "overlay_mode"
+rust_type = "OverlayMode"
+default_expr = "OverlayMode::Compact"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "overlay_position"
+rust_type = "OverlayCorner"
+default_expr = "OverlayCorner::TopLeft"
+scope = "layer"
+override_allowed = true
+android_key = "performance_overlay_position"
+
+[[desktop_setting]]
+key = "overlay_size"
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+android_key = "performance_overlay_size"
+
+[[desktop_setting]]
+key = "overlay_panel_opacity"
+rust_type = "u32"
+default_expr = "80"
+scope = "layer"
+override_allowed = true
+android_key = "performance_overlay_panel_opacity"
+
+[[desktop_setting]]
+key = "compact_overlay_metrics"
+search = ["customize performance hud", "decode time", "round trip", "packet loss", "cpu usage", "gpu usage"]
+rust_type = "u32"
+default_expr = "nightjar_policy::overlay::COMPACT_METRICS"
+scope = "layer"
+override_allowed = true
+android_key = "performance_overlay_customize"
+
+[[desktop_setting]]
+key = "compact_overlay_device_info"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_compact_overlay_device_info"

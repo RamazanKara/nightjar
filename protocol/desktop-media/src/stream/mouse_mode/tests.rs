@@ -1161,3 +1161,33 @@ fn a_touch_scroll_runs_on_only_where_no_game_holds_the_pointer() {
     // A Mac.
     assert!(pointer_is_free(false, None, true));
 }
+
+/// A Mac says where its pointer is and keeps it in the video. Only the Siri Remote's click asks.
+#[test]
+fn a_host_without_shapes_is_asked_for_positions_on_apple_tv_alone() {
+    let mac = CursorAsk {
+        host_shapes: false,
+        ..ask()
+    };
+    let tv = CursorAsk {
+        overlay_only: true,
+        ..mac
+    };
+    for absolute in [false, true] {
+        let on = |ask| cursor_mode_asked(CursorAsk { absolute, ..ask });
+        assert_eq!(on(mac), CursorMode::Off);
+        assert_eq!(on(tv), CursorMode::PositionOnly);
+    }
+    for off in [
+        CursorAsk {
+            captured: false,
+            ..tv
+        },
+        CursorAsk {
+            host_position: false,
+            ..tv
+        },
+    ] {
+        assert_eq!(cursor_mode_asked(off), CursorMode::Off);
+    }
+}

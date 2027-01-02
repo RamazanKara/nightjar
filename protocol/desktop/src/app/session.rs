@@ -6,9 +6,7 @@ use nightjar_policy::launch::Leaving;
 mod loop_times;
 pub(crate) use loop_times::LoopTimes;
 mod runtime;
-pub(crate) use runtime::{
-    MenuHold, PendingEnd, StreamDiskIo, StreamEnd, TimerResolution,
-};
+pub(crate) use runtime::{MenuHold, PendingEnd, StreamDiskIo, StreamEnd, TimerResolution};
 use runtime::{REASON_WAIT, StreamAgain, save_stream_settings};
 
 fn numbered_macro(saved: &shortcuts::Shortcuts, digit: usize) -> Option<&shortcuts::Shortcut> {
@@ -896,7 +894,10 @@ impl App {
         self.refresh_hdr_display();
         #[cfg(target_os = "ios")]
         {
-            self.launcher.display = startup::duo_inner(display_of(self.window));
+            self.launcher.display = startup::device_stream_display_of(
+                self.window,
+                self.launcher.settings.stream_orientation,
+            );
         }
         self.open_play.left_by_player = matches!(exit, Exit::User | Exit::CloseWindow);
         let renderer_lost = self.note_stream_end_device(&exit, &mut streaming);
@@ -2823,7 +2824,8 @@ impl App {
                 .is_some_and(|(streaming, _)| streaming.panel_resized(size))
         {
             // Settings shows the screen's size once the stream ends.
-            self.launcher.display = stream_display_of(self.window);
+            self.launcher.display =
+                stream_display_of(self.window, self.launcher.settings.stream_orientation);
             self.stream_display_changed();
             if let Some((streaming, _)) = self.streaming.as_mut() {
                 // The fingers were on the other screen, and the orb lay in another place: both start over.

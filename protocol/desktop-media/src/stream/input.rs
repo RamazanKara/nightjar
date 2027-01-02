@@ -1813,7 +1813,9 @@ impl Streaming {
         // while input is captured. A paired keyboard still sends Pause and arrows to the PC.
         if remote_key(cfg!(target_os = "tvos"), k.which) {
             let typing = text_field::is_tv_typing(k.raw, self.text_field.active());
-            if !typing && (self.remote_pointer_press(k, window) || self.remote_press(k)) {
+            if !typing
+                && (self.remote_pointer_press(k, window) || self.remote_press(k, window, pads))
+            {
                 return;
             }
             if k.down && !k.repeat && k.scancode == SDL_SCANCODE_PAUSE {
@@ -2155,7 +2157,7 @@ impl Streaming {
 
     fn send_out(&mut self, out: text_field::Out) {
         match out {
-            text_field::Out::Key(key) => {
+            text_field::Out::Key(key) | text_field::Out::Cursor(key) => {
                 self.send_keys_now(&[(key, true, 0, 0), (key, false, 0, 0)]);
             }
             text_field::Out::Keys(events) => self.send_keys_now(&events),

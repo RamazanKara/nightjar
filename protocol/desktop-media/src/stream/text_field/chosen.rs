@@ -10,11 +10,14 @@ use std::time::{Duration, Instant};
 
 use rubylight_protocol::text_input::{FieldRect, NoticeKind, TextInputNotice};
 
-use super::{Props, TextField, props};
+use super::{Click, Props, TextField, line, props, typed_before};
 
 /// How long after the click the field it chose may come. A page can bring up its next field only
 /// once it has loaded.
 const ANSWER: Duration = Duration::from_millis(3000);
+
+/// A press this long is no click: it began a drag, or let go of it.
+const HELD: Duration = Duration::from_millis(400);
 
 /// How far the pointer goes with the button down before it drags, in pixels of a 1080p picture. The
 /// press itself moves the finger a little.
@@ -110,7 +113,7 @@ impl TextField {
             return;
         };
         self.chosen = None;
-        if chosen.at.elapsed() >= ANSWER {
+        if chosen.at.elapsed() >= HELD {
             return;
         }
         let here = at.zip(self.host).is_some_and(|(at, host)| host.holds(at));
@@ -144,11 +147,24 @@ impl TextField {
     /// Whether the PC tells of the field the player chose, which uses the click up.
     #[cfg(any(not(target_os = "ios"), test))]
     pub(super) fn is_chosen(&mut self, notice: &TextInputNotice) -> bool {
+        let prev = self.host.map(|host| host.element);
         self.host = (notice.kind != NoticeKind::Lower).then(|| HostField {
             element: notice.element,
             props: props(notice),
             rect: notice.rect,
         });
+        let same = self.host.is_some() && prev == Some(notice.element);
+        (self.line, self.before) = if cfg!(any(target_os = "tvos", test))
+            && self.host.is_some()
+            && notice.input_type != rubylight_protocol::text_input::InputType::Multiline
+        {
+            (line(notice), typed_before(notice))
+        } else {
+            Default::default()
+        };
+        if !same || (self.clicked.as_ref().is_some_and(|c| c.passed) && self.line.1 == 0) {
+            self.drop_cursor();
+        }
         let Some(chosen) = &mut self.chosen else {
             return false;
         };
@@ -158,18 +174,23 @@ impl TextField {
             return false;
         }
         let late = chosen.at.elapsed() >= ANSWER;
+        let clicked = matches!(chosen.step, Step::Clicked);
         if means || late {
             self.chosen = None;
+        }
+        if means && !late && clicked {
+            self.clicked = Some(Click::now());
         }
         means && !late
     }
 
-    /// The text in the field is not known here, so the keyboard starts empty.
+    /// With the text the PC told of last, until it tells where the click put the cursor.
     fn open_chosen(&mut self, host: HostField) {
         eprintln!("nightjar: text field: clicked");
         self.accept();
         self.element = host.element;
-        self.text.clear();
+        self.text.clone_from(&self.before);
+        self.clicked = Some(Click::now());
         self.lowered = None;
         self.focused = Some(host.props);
     }

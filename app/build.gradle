@@ -1345,7 +1345,8 @@ def rustcVersionProvider = providers.provider { CargoAndroidBuild.resolveRustcVe
 def androidRustSources = fileTree(protocolRoot) {
     include 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', '*/Cargo.toml', 'vendor/rusty_enet/Cargo.toml'
     include 'android/**/*.rs', 'client/**/*.rs', 'core/**/*.rs', 'engine/**/*.rs', 'gamestream/**/*.rs',
-            'native-api/**/*.rs', 'policy/**/*.rs', 'traverse/**/*.rs', 'wire/**/*.rs', 'vendor/rusty_enet/**/*.rs',
+            'native-api/**/*.rs', 'policy/**/*.rs', 'policy/settings.toml', 'policy/settings.d/*.toml',
+            'traverse/**/*.rs', 'wire/**/*.rs', 'vendor/rusty_enet/**/*.rs',
             'vendor/rusty_enet/**/*.c', 'vendor/rusty_enet/**/*.h'
     exclude '**/target/**'
 }

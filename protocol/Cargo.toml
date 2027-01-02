@@ -69,6 +69,12 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+[profile.dev.build-override]
+debug = false
+
+[profile.test.build-override]
+debug = false
+
 # RSA key generation and ring crypto/TLS (client identities, test hosts) take minutes unoptimized.
 [profile.dev.package.num-bigint-dig]
 opt-level = 3

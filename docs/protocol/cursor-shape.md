@@ -35,6 +35,14 @@ a=x-rl-control:0x5540
 
 `0x5540` may share the line with other ids. The serverinfo field says the host build supports the extension; the DESCRIBE entry says this stream can use it (the host may leave it out, for example when it cannot hide the cursor from capture on the current display). The client sends a request only when both are present.
 
+**Positions alone.** A host that cannot leave its cursor out of the video may still say where it is. It lists `0x5542` without `0x5540`, and sends no `CursorShapeVersion`:
+
+```text
+a=x-rl-control:0x5542
+```
+
+The client may then send the version 2 request with `flags` bit 0. The host answers with `0x5542` version 1 only: the cursor stays in the video, no `0x5541` follows, and the client draws nothing. As a lost position would not show, the last one goes again, each time under the next `seq`, about 50 and 250 ms after the cursor came to rest. Bit 1 has no effect there, and a request without bit 0 is invalid. `enabled = 0` stops the positions.
+
 ## Messages
 
 The host sends shapes and clipboard transfers on ENet channel 6 when the peer has opened it. They share that channel in send order and leave up to 1 KiB of the reliable window for the other channels. Pointer mode changes and controller feedback can go ahead on channel zero. Peers that opened fewer channels keep the original channel zero for all three. No message format changes.
@@ -137,6 +145,7 @@ Ids are opaque to the client. A host may derive them from a hash of the image or
 - Accepts `0x5541` only between its own enable and disable requests; anything else is dropped in the native layer.
 - Checks size bounds on the control stream's receive thread and does everything else on a background thread: full validation, conversion, scaling and caching by id. Video, audio and input paths are not touched.
 - On a message it cannot use, logs the reason, draws its own arrow and tells the user once per session that the PC's cursor shape could not be drawn.
+- From a host with [positions alone](#advertising-support) only Nightjar on Apple TV asks for them: with the Siri Remote as the mouse, a click on the text field that already has the focus opens the keyboard.
 - Without host support, nothing changes: the pointer stays Nightjar's arrow and the PC's cursor stays in the video.
 
 ## Host requirements

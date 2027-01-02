@@ -24,6 +24,9 @@ pub(super) enum CursorMode {
     /// Captured mouse (relative) mode: SDL hides the OS cursor for aiming, and Nightjar draws
     /// the host cursor (`0x5541`) at its synced position (`0x5542`) as an overlay sprite.
     OverlaySprite,
+    /// The PC keeps its cursor in the video and says where it is (`0x5542`): all a host without
+    /// shapes offers. Nothing is drawn here. The Siri Remote's click needs it.
+    PositionOnly,
     /// Automatic mouse mode: shapes, positions and the cursor's state in both of its modes, asked
     /// once for the stream, so switching sends nothing; the OS cursor in absolute input and the
     /// sprite in relative input are this device's choice.
@@ -60,10 +63,18 @@ pub(super) struct CursorAsk {
 /// (when SDL's cursor can reach the display), or an overlay sprite in Captured mouse mode when the
 /// host also streams cursor positions (`0x5542`) and KMS direct scanout is not bypassing the
 /// renderer. Where the system draws no pointer, the sprite serves Desktop pointer mode too, on the
-/// same terms. Otherwise the host keeps the cursor in the video.
+/// same terms. Otherwise the host keeps the cursor in the video; where the system draws no pointer,
+/// one that has positions without shapes is asked for those.
 pub(super) fn cursor_mode_asked(ask: CursorAsk) -> CursorMode {
-    if !ask.captured || !ask.setting || !ask.host_shapes {
+    if !ask.captured || !ask.setting {
         return CursorMode::Off;
+    }
+    if !ask.host_shapes {
+        return if ask.overlay_only && ask.host_position {
+            CursorMode::PositionOnly
+        } else {
+            CursorMode::Off
+        };
     }
     if automatic_blocked(ask).is_none() {
         return CursorMode::Automatic;

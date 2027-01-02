@@ -12,7 +12,7 @@ Nightjar runs on Apple TV 4K with tvOS 17 or later. It uses the iPhone app’s V
 
 When a text field on the PC gets the focus, also one in a web page, the Apple TV keyboard opens, and a nearby iPhone offers its own. It stays closed while the Siri Remote is the mouse or you play with a controller. **Done** sends Enter. **Back** only closes the keyboard.
 
-The keyboard covers the PC’s text field and shows what you type in a field of its own. To also see and delete the text that is already there, turn on **Send text context for suggestions** in the Rubylight console, for all apps or for one. It is off by default and never sends passwords. A password field therefore opens empty, also when it has a password already: what you type is added to that, and **Delete** while you see nothing clears all of it.
+The keyboard covers the PC’s text field and shows what you type in a field of its own. To also see and delete the text that is already there, turn on **Send text context for suggestions** in the Rubylight console, for all apps or for one. After a click with the remote in a field of one line, you go on typing at the end of the text, wherever you clicked. It is off by default and never sends passwords. A password field therefore opens empty, also when it has a password already: what you type is added to that, and **Delete** while you see nothing clears all of it.
 
 Under **Settings › Mouse & keyboard**, turn off **Auto-open keyboard for text fields** to open the keyboard manually. With a paired keyboard, **Right Option as Windows key** sends that key to the PC.
 
@@ -39,7 +39,7 @@ Under **Settings › Mouse & keyboard**, turn off **Auto-open keyboard for text 
 | **Play/Pause**, held half a second | F5 |
 | **Play/Pause**, three times quickly | Two Spaces, then the remote is the mouse |
 
-**Select**, **Back** and **Play/Pause** act as you let go. The arrows repeat on the PC while you hold them. Swipes and slides have keys of their own, so that an app can tell them from a press; an app that knows only plain arrow keys may ignore them. A quick flick is a swipe, and a finger that moves for more than a quarter of a second slides; one movement is never both. A thumb that only rests on the clickpad does neither, however long it rests before it moves.
+**Select**, **Back** and **Play/Pause** act as you let go. The arrows repeat on the PC while you hold them. Swipes and slides have keys of their own, so that an app can tell them from a press; an app that knows only plain arrow keys may ignore them. A quick flick is a swipe, also after the thumb rested on the clickpad, and a finger that moves for more than a quarter of a second slides; one movement is never both. A thumb that only rests on the clickpad does neither, however long it rests before it moves.
 
 The PC’s resting mouse pointer is not drawn in this mode until a mouse or a controller moves it. While tvOS’s keyboard is open, the remote types on it. While a game’s launch screen covers the PC, **Back** cancels, **Select** shows the PC’s screen once there is one, and **Play/Pause** opens the Control Center.
 

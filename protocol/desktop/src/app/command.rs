@@ -631,8 +631,10 @@ impl App {
                             .kind(&self.launcher.profiles.home_wifi),
                     ),
                 );
-                let (_, _, fps, bitrate) =
-                    stream::stream_mode(&settings, stream_display_of(self.window));
+                let (_, _, fps, bitrate) = stream::stream_mode(
+                    &settings,
+                    stream_display_of(self.window, settings.stream_orientation),
+                );
                 self.network_test = Some(network_test::Test::start(
                     id,
                     client,
@@ -1297,6 +1299,11 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                 if let Err(e) = self.store.save_settings(&self.launcher.settings) {
                     eprintln!("nightjar: saving settings failed: {e}");
                     self.save_failed();
+                }
+                #[cfg(target_os = "ios")]
+                {
+                    self.launcher.display =
+                        stream_display_of(self.window, self.launcher.settings.stream_orientation);
                 }
                 // A changed Window or Windowed launcher setting updates the launcher window once
                 // nothing streams; a stream's own mode applies when it ends (app/session.rs).

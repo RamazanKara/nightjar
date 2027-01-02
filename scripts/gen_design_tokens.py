@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Generates the design tokens for every client from design/tokens.json, the one source of the numbers.
+"""Generates the Android design token resources from design/tokens.json, the one source of the numbers.
 
-Writes Android resources and Rust constants for the desktop client. The output is committed. CI runs --check, so a
-token changed in one place can't drift from the others.
+Desktop Rust constants are generated directly by `client/protocol/desktop-ui/build.rs` into `$OUT_DIR`.
+This script writes Android XML resources (`design_tokens.xml` and `ic_home_nightjar.xml`), which stay
+committed for Gradle/Android Studio without requiring Python. CI runs --check so tokens can't drift.
 
   python scripts/gen_design_tokens.py [--check]
 """
@@ -15,8 +16,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TOKENS = ROOT / "design/tokens.json"
 ANDROID = ROOT / "app/src/main/res/values/design_tokens.xml"
-RUST = ROOT / "protocol/desktop-ui/src/ui/design_tokens.rs"
-RUST_LOOKS = ROOT / "protocol/desktop-ui/src/ui/design_tokens/looks.rs"
 MARK = ROOT / "site/assets/nightjar.svg"
 ANDROID_MARK = ROOT / "app/src/main/res/drawable/ic_home_nightjar.xml"
 
@@ -32,10 +31,6 @@ INT_LAST = {
 }
 # A plain factor inside a group whose other members are sizes.
 FLOAT_LAST = {"tvScaleFactor"}
-# The other looks' values get a Rust file of their own, so neither file passes the 800-line limit.
-LOOK_GROUPS = {"day", "oled", "hc"}
-# Desktop Rust recipes live in theme::obsidian_ruby; skip emitting unused glass.* / day.glass.* consts.
-RUST_SKIP_PREFIXES = ("glass.", "day.glass.")
 
 
 def kind(key, value):
@@ -103,28 +98,6 @@ def android(tokens):
     return "\n".join(lines) + "\n"
 
 
-def rust_constants(tokens, looks, indent):
-    """The constants of the night values, or of the other looks."""
-    lines = []
-    for key, value in tokens.items():
-        if key.startswith(RUST_SKIP_PREFIXES):
-            continue
-        if (key.split(".")[0] in LOOK_GROUPS) != looks:
-            continue
-        name = snake(key).upper()
-        token_kind = kind(key, value)
-        if token_kind == "color":
-            r, g, b, a = premultiplied(value)
-            lines.append(f"{indent}pub const {name}: Color32 = Color32::from_rgba_premultiplied({r}, {g}, {b}, {a});")
-        elif token_kind == "string":
-            lines.append(f'{indent}pub const {name}: &str = "{value}";')
-        elif token_kind == "int":
-            lines.append(f"{indent}pub const {name}: u32 = {int(value)};")
-        else:
-            lines.append(f"{indent}pub const {name}: f32 = {float(value)!r};")
-    return lines
-
-
 def mark_faces():
     """Keep the original faceted bird identical in both native apps."""
     root = ET.parse(MARK).getroot()
@@ -150,58 +123,8 @@ def android_mark():
     return "\n".join([*lines, "</vector>", ""])
 
 
-def rust(tokens):
-    lines = [
-        f"//! {NOTE}",
-        "",
-        "#[rustfmt::skip]",
-        "#[allow(dead_code)]",
-        "mod values {",
-        "    use egui::Color32;",
-    ]
-    lines += rust_constants(tokens, False, "    ")
-    lines += [
-        "",
-        "    // In-app mark from site/assets/nightjar.svg, painted back to front.",
-        "    pub type Face = (Color32, &'static [(f32, f32)]);",
-        "    pub const NIGHTJAR: &[Face] = &[",
-    ]
-    for colour, shape in mark_faces():
-        r, g, b = bytes.fromhex(colour[1:])
-        coords = iter(shape[1:-1].split())
-        vertices = ", ".join(f"({x}.0, {y}.0)" for x, y in zip(coords, coords, strict=True))
-        lines.append(f"        (Color32::from_rgb({r}, {g}, {b}), &[{vertices}]),")
-    lines.append("    ];")
-    lines += [
-        "}",
-        "",
-        "#[rustfmt::skip]",
-        "mod looks;",
-        "",
-        "#[allow(unused_imports)]",
-        "pub use looks::*;",
-        "#[allow(unused_imports)]",
-        "pub use values::*;",
-    ]
-    return "\n".join(lines) + "\n"
-
-
-def rust_looks(tokens):
-    lines = [
-        f"//! {NOTE}",
-        "//! The day, OLED black and high-contrast values.",
-        "",
-        "#![allow(dead_code)]",
-        "",
-        "use egui::Color32;",
-        "",
-    ]
-    lines += rust_constants(tokens, True, "")
-    return "\n".join(lines) + "\n"
-
-
 def outputs(tokens):
-    return {ANDROID: android(tokens), RUST: rust(tokens), RUST_LOOKS: rust_looks(tokens), ANDROID_MARK: android_mark()}
+    return {ANDROID: android(tokens), ANDROID_MARK: android_mark()}
 
 
 def load():
