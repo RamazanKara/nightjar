@@ -181,6 +181,7 @@ public class ShowcaseAndroidTest extends PluginHomeCase {
                 afterDown = root(home).findFocus();
             }
             assertNotNull("landed on a poster card", afterDown.findViewById(R.id.console_cover_frame));
+            assertTrue("TV poster card stays fully opaque (not faded out by fadeHeadings)", afterDown.getAlpha() >= 0.99f);
             assertTrue("View button is shown on All games header", list.findViewById(R.id.console_view).isShown());
             int colDelta = Math.abs(bounds(home, afterDown).centerX() - beforeCenterX);
             assertTrue("column preserved within a cover width: delta=" + colDelta, colDelta < afterDown.getWidth());
@@ -453,6 +454,8 @@ public class ShowcaseAndroidTest extends PluginHomeCase {
         View retry = failDialog.findViewById(R.id.conn_retry);
         assertEquals("Round Try again keeps Play's square diameter", fallbackPlayPx, retry.getLayoutParams().width);
         assertEquals(fallbackPlayPx, retry.getLayoutParams().height);
+        android.graphics.drawable.GradientDrawable retryShape = ReflectionHelpers.getField(retry, "shape");
+        assertTrue("Try again uses circular corner radius", retryShape.getCornerRadius() >= fallbackPlayPx / 2f);
         retry.performClick();
         ShadowLooper.idleMainLooper();
         assertEquals("Try again triggers callback", 1, retried.get());

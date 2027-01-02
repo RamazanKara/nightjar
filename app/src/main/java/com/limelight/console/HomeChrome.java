@@ -507,6 +507,16 @@ final class HomeChrome {
      */
     private void fadeHeadings() {
         Rect at = new Rect();
+        View focusedChild = list.getFocusedChild();
+        int focusedTop = focusedChild != null ? focusedChild.getTop() : Integer.MIN_VALUE;
+        int firstCardTop = Integer.MAX_VALUE;
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View row = list.getChildAt(i);
+            if (!shelves && row.findViewById(R.id.shelf_line) == null && row.findViewById(R.id.section_title) == null
+                    && row.findViewById(R.id.console_cover_frame) != null && row.getBottom() > 0) {
+                firstCardTop = Math.min(firstCardTop, row.getTop());
+            }
+        }
         for (int i = 0; i < list.getChildCount(); i++) {
             View row = list.getChildAt(i);
             View shelfLine = row.findViewById(R.id.shelf_line);
@@ -517,7 +527,11 @@ final class HomeChrome {
             int over;
             if (words != null) over = in(words, at).top;
             else {
-                // A look's grid or list ends with a whole row over the hints: a game that does not fit there stays away like a heading.
+                // Keep the focused row and the topmost grid row visible; fade later rows that would clip behind TV hints.
+                if (row.hasFocus() || row.getTop() == focusedTop || row.getTop() == firstCardTop) {
+                    line.setAlpha(1f);
+                    continue;
+                }
                 View cover = row.findViewById(R.id.console_cover_frame), name = row.findViewById(R.id.console_title);
                 if (cover == null) continue;
                 int end = Math.max(in(cover, at).bottom, name == null || !name.isShown() ? 0 : in(name, at).bottom);

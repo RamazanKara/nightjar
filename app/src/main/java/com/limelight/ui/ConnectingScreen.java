@@ -1243,6 +1243,7 @@ public final class ConnectingScreen {
 
         if (primary instanceof GlassButton && (primary == retry || backIsAll)) {
             GlassButton round = (GlassButton) primary;
+            round.setRound(true);
             round.setIconSize(showcasePlayPx * 7 / 16);
             resize(round, showcasePlayPx, showcasePlayPx);
             margins(round, 0, px(16), 0, 0);

@@ -500,10 +500,10 @@ final class PluginStage {
         words.setGravity(Gravity.CENTER_HORIZONTAL);
         for (TextView text : new TextView[] {status, title, facts}) text.setGravity(Gravity.CENTER);
         boolean compactTv = gridDirectlyUnder && tv;
-        boolean tightSlim = p.slim && hints > 0 && screen - hints < m.px(345);
+        boolean tightSlim = p.slim && (hints > 0 && screen - hints < m.px(345) || hints == 0 && screen < m.px(320));
         boolean bare = p.slim || compactTv;
         int playSize = compactTv ? Math.min(p.play, m.px(56))
-                : tightSlim ? Math.min(p.play, m.px(screen - hints < m.px(310) ? 60 : 68)) : p.play;
+                : tightSlim ? Math.min(p.play, m.px(hints > 0 && screen - hints < m.px(310) ? 60 : 64)) : p.play;
         label.setVisibility(bare ? View.GONE : View.VISIBLE);
         if (!bare && !stage.play().getText().equals(label.getText())) label.setText(stage.play().getText());
         if (!bare) measure(label, inner);
@@ -522,7 +522,9 @@ final class PluginStage {
             words(p, inner, p.most - p.top - p.foot - around, screen - around);
         }
         actionsX = wordsX = x;
-        wordsY = top + (compactTv ? 0 : p.top);
+        // On a sideways touch phone (icon-only top bar, wide open center), rise into the bar's empty middle so the 3 wide covers fit whole.
+        int slimRise = p.slim && hints == 0 && screen < m.px(320) ? m.px(24) : 0;
+        wordsY = slimRise > 0 ? Math.max(stage.windowTop() + m.px(8), top - slimRise) : top + (compactTv ? 0 : p.top);
         actionsY = wordsY + words.getMeasuredHeight() + afterGap;
         labelY = actionsY + (actions.separate() ? playSize + under : actions.getMeasuredHeight() + under);
         return bare ? actionsY + actions.getMeasuredHeight()
