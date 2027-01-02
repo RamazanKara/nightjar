@@ -148,11 +148,11 @@ public final class FirstRunView extends ScrollView {
                 : most;
         int targetOrientation = horizontal ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL;
         int padH = getResources().getDimensionPixelSize(R.dimen.space_l);
-        int padV = low ? metrics.px(2) : getResources().getDimensionPixelSize(
+        int padV = low ? metrics.px(6) : getResources().getDimensionPixelSize(
                 tight ? R.dimen.space_xs : horizontal ? R.dimen.space_s : R.dimen.space_m);
         int topGap = getResources().getDimensionPixelSize(
                 low ? R.dimen.space_xs : tight ? R.dimen.space_s : horizontal ? R.dimen.space_m : R.dimen.space_l);
-        int innerGap = getResources().getDimensionPixelSize(R.dimen.space_s);
+        int innerGap = getResources().getDimensionPixelSize(R.dimen.space_m);
         int rowGap = getResources().getDimensionPixelSize(R.dimen.space_m);
         MarginLayoutParams lp = (MarginLayoutParams) transfer.getLayoutParams();
         boolean changed = lp.width != targetWidth || lp.topMargin != topGap

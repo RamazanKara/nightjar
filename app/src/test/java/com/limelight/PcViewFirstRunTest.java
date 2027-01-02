@@ -580,6 +580,10 @@ public class PcViewFirstRunTest {
             assertFalse("Transfer button stays secondary", ruby(action));
             assertEquals("card edges line up with words", left(words), left(card));
             assertEquals("card width matches words", words.getWidth(), card.getWidth());
+            assertEquals("button left edge aligns with heading", left(title), left(action));
+            org.junit.Assert.assertNotEquals("button fill must stand out from card surface",
+                    com.google.android.material.color.MaterialColors.getColor(card, R.attr.glassGroupFill, 0),
+                    com.google.android.material.color.MaterialColors.getColor(action, R.attr.glassControlFill, 0));
             View window = screen.findViewById(R.id.no_pc_found_layout);
             assertTrue("transfer card fits completely above bottom bar without scrolling",
                     top(card) + card.getHeight() <= window.getHeight());
@@ -615,11 +619,13 @@ public class PcViewFirstRunTest {
             com.limelight.ui.TvScreensPreviewTest.leaveTouchMode(screen);
             ScreenShots.fit(screen, 1920, 1080);
             View card = screen.findViewById(R.id.first_run_transfer);
+            View title = screen.findViewById(R.id.first_run_transfer_title);
             View action = screen.findViewById(R.id.first_run_transfer_action);
             View add = screen.findViewById(R.id.discovery_add);
             View words = screen.findViewById(R.id.first_run_words);
             assertTrue(card.isShown());
             assertEquals(left(words), left(card));
+            assertEquals("TV button left edge aligns with heading", left(title), left(action));
             assertTrue("transfer card stays on screen on TV", top(card) + card.getHeight() <= 1080);
             assertTrue(add.requestFocus());
             com.limelight.ui.TvScreensPreviewTest.key(screen, android.view.KeyEvent.KEYCODE_DPAD_DOWN);
@@ -644,13 +650,39 @@ public class PcViewFirstRunTest {
             Library screen = controller.get();
             ScreenShots.fit(screen, 1346, 1682);
             View card = screen.findViewById(R.id.first_run_transfer);
+            View title = screen.findViewById(R.id.first_run_transfer_title);
             View words = screen.findViewById(R.id.first_run_words);
             View action = screen.findViewById(R.id.first_run_transfer_action);
             assertTrue(card.isShown());
             assertEquals(left(words), left(card));
             assertEquals(words.getWidth(), card.getWidth());
+            assertEquals("Foldable button left edge aligns with heading", left(title), left(action));
             assertTrue(left(card) + card.getWidth() <= 1346);
             assertTrue(top(action) + action.getHeight() <= 1682);
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    /** Landscape tablet keeps transfer card and quiet grey button aligned with heading and unclipped. */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-night-xhdpi")
+    public void firstRunTransferLinesUpOnTablet() {
+        TestCamera.plugIn();
+        ActivityController<Library> controller = support.emptyScreen(new CountDownLatch(0));
+        try {
+            Library screen = controller.get();
+            ScreenShots.fit(screen, 2560, 1600);
+            View card = screen.findViewById(R.id.first_run_transfer);
+            View title = screen.findViewById(R.id.first_run_transfer_title);
+            View words = screen.findViewById(R.id.first_run_words);
+            View action = screen.findViewById(R.id.first_run_transfer_action);
+            assertTrue(card.isShown());
+            assertEquals(left(words), left(card));
+            assertEquals(words.getWidth(), card.getWidth());
+            assertEquals("Tablet button left edge aligns with heading", left(title), left(action));
+            assertTrue(left(card) + card.getWidth() <= 2560);
+            assertTrue(top(action) + action.getHeight() <= 1600);
         } finally {
             controller.pause().stop().destroy();
         }
