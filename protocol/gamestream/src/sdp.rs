@@ -108,6 +108,8 @@ pub struct SdpParams<'a> {
     pub wifi_keepawake_offered: bool,
     /// The DESCRIBE answer offered `a=x-rl-audio.pcmFormats:<hz>,<bits>` (and redundancy).
     pub hires_pcm_offered: Option<rubylight_protocol::audio_ext::PcmFormat>,
+    /// Exact allowed sample rates from `a=x-rl-audio.pcmRates:...`, `0` when absent.
+    pub hires_pcm_rates_offered: u8,
     /// The DESCRIBE answer offered `a=x-rl-cipher:<mask>`.
     pub cipher_mask_offered: u8,
 }
@@ -477,8 +479,17 @@ pub fn generate(p: &SdpParams<'_>) -> Sdp {
         .audio_pcm_format
         .filter(|fmt| {
             p.audio_codec == rubylight_protocol::audio_ext::CODEC_PCM
-                && p.hires_pcm_offered
-                    .is_some_and(|max| max.covers(fmt) && fmt.fits(channels as u8))
+                && p.hires_pcm_offered.is_some_and(|max| {
+                    let rate_ok = if p.hires_pcm_rates_offered != 0 {
+                        rubylight_protocol::audio_ext::pcm_rates_contains(
+                            p.hires_pcm_rates_offered,
+                            fmt.rate_hz,
+                        )
+                    } else {
+                        fmt.rate_hz <= max.rate_hz
+                    };
+                    rate_ok && fmt.bits <= max.bits && fmt.fits(channels as u8)
+                })
         });
     if let Some(fmt) = audio_pcm_format {
         a.add(

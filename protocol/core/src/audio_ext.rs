@@ -116,6 +116,12 @@ pub const HIRES_PCM_SERVERINFO_FIELD: &str = "AudioHiResPcmVersion";
 pub const HIRES_PCM_SERVERINFO_VERSION: u8 = 1;
 /// DESCRIBE attribute: the largest PCM format this stream takes, as [`PcmFormat::to_attr`].
 pub const HIRES_PCM_DESCRIBE_ATTRIBUTE: &str = "x-rl-audio.pcmFormats";
+/// Additive DESCRIBE attribute: comma-separated list of exact sample rates this stream can keep
+/// natively (e.g. `48000,88200,96000,176400,192000`). Older clients ignore it and keep reading
+/// [`HIRES_PCM_DESCRIBE_ATTRIBUTE`], which stays capped at [`PCM_MAX_LEGACY_RATE`].
+pub const HIRES_PCM_RATES_DESCRIBE_ATTRIBUTE: &str = "x-rl-audio.pcmRates";
+/// Highest rate shipped Nightjar builds accept in [`HIRES_PCM_DESCRIBE_ATTRIBUTE`].
+pub const PCM_MAX_LEGACY_RATE: u32 = 176_400;
 /// ANNOUNCE attribute: the PCM format the client picked, beside [`CODEC_ANNOUNCE_ATTRIBUTE`]
 /// naming PCM.
 pub const PCM_FORMAT_ANNOUNCE_ATTRIBUTE: &str = "x-rl-audio.pcmFormat";
@@ -232,6 +238,108 @@ impl PcmFormat {
     /// The stream's sample bitrate in kbit/s, rounded down.
     pub fn kbps(&self, channels: u8) -> u32 {
         (u64::from(self.rate_hz) * u64::from(self.bits) * u64::from(channels) / 1000) as u32
+    }
+}
+
+/// Bitmask encoding a subset of [`PCM_RATES`] (bit `i` corresponds to `PCM_RATES[i]`).
+pub fn pcm_rates_mask(rates: &[u32]) -> u8 {
+    let mut mask = 0u8;
+    for &rate in rates {
+        if let Some(i) = PCM_RATES.iter().position(|&known| known == rate) {
+            mask |= 1u8 << i;
+        }
+    }
+    mask
+}
+
+/// Whether `rate_hz` is present in a [`pcm_rates_mask`] bitmask.
+pub fn pcm_rates_contains(mask: u8, rate_hz: u32) -> bool {
+    PCM_RATES
+        .iter()
+        .position(|&known| known == rate_hz)
+        .is_some_and(|i| mask & (1u8 << i) != 0)
+}
+
+/// Whether `mask` contains any rate above 48 kHz.
+pub fn pcm_rates_have_hires(mask: u8) -> bool {
+    PCM_RATES
+        .iter()
+        .enumerate()
+        .any(|(i, &rate)| rate > 48_000 && mask & (1u8 << i) != 0)
+}
+
+/// Parses a comma-separated list of rates from [`HIRES_PCM_RATES_DESCRIBE_ATTRIBUTE`].
+/// Malformed tokens invalidate the whole attribute and return `0`.
+pub fn parse_pcm_rates(text: &str) -> u8 {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return 0;
+    }
+    let mut mask = 0u8;
+    for part in trimmed.split(',') {
+        let part = part.trim();
+        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return 0;
+        }
+        let Ok(rate) = part.parse::<u32>() else {
+            return 0;
+        };
+        let Some(i) = PCM_RATES.iter().position(|&known| known == rate) else {
+            return 0;
+        };
+        mask |= 1u8 << i;
+    }
+    mask
+}
+
+/// Formats a [`pcm_rates_mask`] bitmask ascending as `48000,96000,192000`.
+pub fn format_pcm_rates(mask: u8) -> String {
+    let mut out = String::new();
+    for (i, &rate) in PCM_RATES.iter().enumerate() {
+        if mask & (1u8 << i) != 0 {
+            if !out.is_empty() {
+                out.push(',');
+            }
+            let _ = write!(out, "{rate}");
+        }
+    }
+    out
+}
+
+/// Highest contiguous rate starting from 48 kHz (capped at [`PCM_MAX_LEGACY_RATE`]) present in
+/// `mask`, safe for older Nightjar builds that read [`HIRES_PCM_DESCRIBE_ATTRIBUTE`] as a ceiling.
+pub fn legacy_max_pcm_rate(mask: u8) -> u32 {
+    let mut best = 48_000;
+    for &rate in &[88_200, 96_000, 176_400] {
+        if pcm_rates_contains(mask, rate) {
+            best = rate;
+        } else {
+            break;
+        }
+    }
+    best
+}
+
+/// Unpack four signed little-endian 24-bit samples from three words into `f32` (`[-1.0, 1.0)`).
+/// Keep their sign bit in bit 31 and compensate for the shift in the scale, so even the largest
+/// magnitude still has at most 24 significant bits.
+pub fn unpack_pcm24(bytes: &[u8], pcm: &mut [f32]) {
+    const SCALE: f32 = 1.0 / 2_147_483_648.0;
+    let (blocks, tail) = bytes.as_chunks::<12>();
+    let (frames, remaining) = pcm.as_chunks_mut::<4>();
+    for (block, dst) in blocks.iter().zip(frames) {
+        let word = |at| u32::from_le_bytes(block[at..at + 4].try_into().unwrap());
+        let (a, b, c) = (word(0), word(4), word(8));
+        *dst = [
+            a << 8,
+            ((a >> 24) | (b << 8)) << 8,
+            ((b >> 16) | (c << 16)) << 8,
+            c & !0xff,
+        ]
+        .map(|v| v as i32 as f32 * SCALE);
+    }
+    for (dst, &[a, b, c]) in remaining.iter_mut().zip(tail.as_chunks::<3>().0) {
+        *dst = i32::from_le_bytes([0, a, b, c]) as f32 * SCALE;
     }
 }
 
@@ -468,6 +576,34 @@ mod tests {
         assert_eq!(hi.kbps(2), 9_216);
         assert_eq!(surround.kbps(12), 27_648);
         assert_eq!(PcmFormat::LEGACY.kbps(2), 1_536);
+    }
+
+    #[test]
+    fn pcm_rates_mask_round_trips_and_caps_legacy_at_first_gap() {
+        let all = pcm_rates_mask(&[48_000, 88_200, 96_000, 176_400, 192_000]);
+        assert_eq!(format_pcm_rates(all), "48000,88200,96000,176400,192000");
+        assert_eq!(parse_pcm_rates("192000,48000,96000"), pcm_rates_mask(&[48_000, 96_000, 192_000]));
+        assert_eq!(legacy_max_pcm_rate(all), 176_400);
+        let gapped = pcm_rates_mask(&[48_000, 96_000, 192_000]);
+        assert_eq!(legacy_max_pcm_rate(gapped), 48_000);
+        assert!(pcm_rates_contains(gapped, 96_000));
+        assert!(!pcm_rates_contains(gapped, 88_200));
+        assert!(pcm_rates_have_hires(gapped));
+        assert!(!pcm_rates_have_hires(pcm_rates_mask(&[48_000])));
+        for bad in ["", "48000,", "48000,384000", "abc", "-48000"] {
+            assert_eq!(parse_pcm_rates(bad), 0, "{bad:?}");
+        }
+        let mut out = [0.0f32; 5];
+        let mut bytes = Vec::new();
+        for code in [-8_388_608i32, 8_388_607, -1, 0, 1] {
+            bytes.extend_from_slice(&code.to_le_bytes()[..3]);
+        }
+        unpack_pcm24(&bytes, &mut out);
+        assert_eq!(out[0].to_bits(), (-1.0f32).to_bits());
+        assert_eq!(out[1].to_bits(), (8_388_607.0f32 / 8_388_608.0).to_bits());
+        assert_eq!(out[2].to_bits(), (-1.0f32 / 8_388_608.0).to_bits());
+        assert_eq!(out[3].to_bits(), 0.0f32.to_bits());
+        assert_eq!(out[4].to_bits(), (1.0f32 / 8_388_608.0).to_bits());
     }
 
     #[test]

@@ -442,6 +442,7 @@ impl Handshake {
             fec_gf16_offered: describe.fec_gf16,
             wifi_keepawake_offered: describe.wifi_keepawake,
             hires_pcm_offered: describe.hires_pcm,
+            hires_pcm_rates_offered: describe.hires_pcm_rates,
             cipher_mask_offered: describe.cipher_mask,
         });
         self.out.ps_speaker_pcm = sdp.ps_speaker_pcm;

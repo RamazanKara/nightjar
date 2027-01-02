@@ -168,27 +168,9 @@ fn apply_external_route_transition(playout: &mut Playout, routed: bool, clear_si
     }
 }
 
-/// Unpack four signed little-endian 24-bit samples from three words. Keep
-/// their sign bit in bit 31 and compensate for the shift in the scale, so
-/// even the largest magnitude still has at most 24 significant bits.
+/// Unpack signed little-endian 24-bit samples using the shared wire decoder.
 fn unpack_pcm24(bytes: &[u8], pcm: &mut [f32]) {
-    const SCALE: f32 = 1.0 / 2_147_483_648.0;
-    let (blocks, tail) = bytes.as_chunks::<12>();
-    let (frames, remaining) = pcm.as_chunks_mut::<4>();
-    for (block, dst) in blocks.iter().zip(frames) {
-        let word = |at| u32::from_le_bytes(block[at..at + 4].try_into().unwrap());
-        let (a, b, c) = (word(0), word(4), word(8));
-        *dst = [
-            a << 8,
-            ((a >> 24) | (b << 8)) << 8,
-            ((b >> 16) | (c << 16)) << 8,
-            c & !0xff,
-        ]
-        .map(|v| v as i32 as f32 * SCALE);
-    }
-    for (dst, &[a, b, c]) in remaining.iter_mut().zip(tail.as_chunks::<3>().0) {
-        *dst = i32::from_le_bytes([0, a, b, c]) as f32 * SCALE;
-    }
+    rubylight_protocol::audio_ext::unpack_pcm24(bytes, pcm);
 }
 
 #[cfg(any(windows, test))]
