@@ -1,4 +1,8 @@
-/** When a stream asks for Android's permission for nearby devices, and that an answer ends the asking. */
+/**
+ * Stream-start Bluetooth controller Nearby devices card: asks at stream start, never mid-game,
+ * updates in place to Open settings if Android shows no dialog, remembers Not now, survives
+ * rotation, and dismisses if the controller disconnects while open.
+ */
 package com.limelight;
 
 import static org.junit.Assert.assertEquals;
@@ -14,20 +18,29 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.hardware.input.InputManager;
+import android.os.Build;
+import android.os.Bundle;
 import android.os.Looper;
 import android.preference.PreferenceManager;
+import android.provider.Settings;
+import android.util.SparseArray;
 import android.view.InputDevice;
 import android.view.MotionEvent;
+import android.widget.Button;
+import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
-import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.limelight.binding.input.BluetoothRumblePermission;
 import com.limelight.binding.input.ControllerLights;
 import com.limelight.binding.input.ControllerMotors;
+import com.limelight.binding.input.driver.SteamController2026Driver;
 import com.limelight.binding.input.driver.UsbDriverService;
 import com.limelight.nvstream.NvConnection;
+import com.limelight.ui.BluetoothPermissionCard;
 
 import org.junit.After;
 import org.junit.Before;
@@ -54,9 +67,39 @@ public class GameBluetoothRumbleQuestionTest {
     private Game game;
     private NvConnection real;
 
+    private InputDevice makeDevice(int id, int vendor, int product, String name, int sources) {
+        InputDevice input = ShadowInputDevice.makeInputDeviceNamed(name);
+        ReflectionHelpers.setField(input, "mId", id);
+        ReflectionHelpers.setField(input, "mVendorId", vendor);
+        ReflectionHelpers.setField(input, "mProductId", product);
+        ReflectionHelpers.setField(input, "mIsExternal", true);
+        ReflectionHelpers.setField(input, "mSources", sources);
+        ReflectionHelpers.setField(input, "mMotionRanges", new ArrayList<InputDevice.MotionRange>());
+        if ((sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+            for (int axis : new int[] {MotionEvent.AXIS_X, MotionEvent.AXIS_Y}) {
+                ReflectionHelpers.callInstanceMethod(input, "addMotionRange",
+                        ReflectionHelpers.ClassParameter.from(int.class, axis),
+                        ReflectionHelpers.ClassParameter.from(int.class, InputDevice.SOURCE_JOYSTICK),
+                        ReflectionHelpers.ClassParameter.from(float.class, -1f),
+                        ReflectionHelpers.ClassParameter.from(float.class, 1f),
+                        ReflectionHelpers.ClassParameter.from(float.class, 0f),
+                        ReflectionHelpers.ClassParameter.from(float.class, 0f),
+                        ReflectionHelpers.ClassParameter.from(float.class, 0f));
+            }
+        }
+        return input;
+    }
+
+    private Intent streamIntent() {
+        return new Intent(app, Game.class)
+                .putExtra(Game.EXTRA_HOST, "192.0.2.1").putExtra(Game.EXTRA_UNIQUEID, "device")
+                .putExtra(Game.EXTRA_PC_UUID, "pc").putExtra(Game.EXTRA_APP_ID, 7);
+    }
+
     @Before
-    public void stream() {
+    public void setUp() {
         ControllerMotors.reset();
+        clearInputDevices();
         UsbDriverService service = Robolectric.buildService(UsbDriverService.class).create().get();
         UsbDriverService.UsbDriverBinder driver = service.new UsbDriverBinder() {
             @Override public void start() {}
@@ -65,31 +108,42 @@ public class GameBluetoothRumbleQuestionTest {
         shadowOf(app).declareComponentUnbindable(
                 new ComponentName("com.nvidia.blakepairing", "com.nvidia.blakepairing.AccessoryService"));
         shadowOf(app).denyPermissions(Manifest.permission.BLUETOOTH_CONNECT);
-        InputDevice input = ShadowInputDevice.makeInputDeviceNamed("Xbox Wireless Controller");
-        ReflectionHelpers.setField(input, "mId", 7);
-        ReflectionHelpers.setField(input, "mVendorId", 0x045e);
-        ReflectionHelpers.setField(input, "mProductId", 0x0b13);
-        ReflectionHelpers.setField(input, "mIsExternal", true);
-        ReflectionHelpers.setField(input, "mSources", InputDevice.SOURCE_GAMEPAD | InputDevice.SOURCE_JOYSTICK);
-        ReflectionHelpers.setField(input, "mMotionRanges", new ArrayList<InputDevice.MotionRange>());
-        for (int axis : new int[] {MotionEvent.AXIS_X, MotionEvent.AXIS_Y}) {
-            ReflectionHelpers.callInstanceMethod(input, "addMotionRange",
-                    ReflectionHelpers.ClassParameter.from(int.class, axis),
-                    ReflectionHelpers.ClassParameter.from(int.class, InputDevice.SOURCE_JOYSTICK),
-                    ReflectionHelpers.ClassParameter.from(float.class, -1f),
-                    ReflectionHelpers.ClassParameter.from(float.class, 1f),
-                    ReflectionHelpers.ClassParameter.from(float.class, 0f),
-                    ReflectionHelpers.ClassParameter.from(float.class, 0f),
-                    ReflectionHelpers.ClassParameter.from(float.class, 0f));
+    }
+
+    private SparseArray<InputDevice> shadowInputDevices() {
+        InputManager im = (InputManager) app.getSystemService(Context.INPUT_SERVICE);
+        if (im == null) return null;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return ReflectionHelpers.callInstanceMethod(shadowOf(im), "getInputDevices");
         }
-        shadowOf((InputManager) app.getSystemService(Context.INPUT_SERVICE)).addInputDevice(input);
-        screen = Robolectric.buildActivity(Game.class, new Intent(app, Game.class)
-                .putExtra(Game.EXTRA_HOST, "192.0.2.1").putExtra(Game.EXTRA_UNIQUEID, "device")
-                .putExtra(Game.EXTRA_PC_UUID, "pc").putExtra(Game.EXTRA_APP_ID, 7)).create();
+        try {
+            Object global = ReflectionHelpers.callStaticMethod(
+                    Class.forName("android.hardware.input.InputManagerGlobal"), "getInstance");
+            return ReflectionHelpers.callInstanceMethod(
+                    org.robolectric.shadow.api.Shadow.extract(global), "getInputDevices");
+        } catch (ClassNotFoundException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private void clearInputDevices() {
+        SparseArray<InputDevice> devices = shadowInputDevices();
+        if (devices != null) {
+            devices.clear();
+        }
+    }
+
+    private void removeInputDevice(int id) {
+        SparseArray<InputDevice> devices = shadowInputDevices();
+        if (devices != null) {
+            devices.remove(id);
+        }
+        assertNull("device must be removed from InputManager", InputDevice.getDevice(id));
+    }
+
+    private void startStream(Bundle savedState) {
+        screen = Robolectric.buildActivity(Game.class, streamIntent()).create(savedState);
         game = screen.get();
-        // Never requests BLUETOOTH_CONNECT at stream start for BT HID rumble.
-        assertNull("must not ask during stream start", shadowOf(game).getLastRequestedPermission());
-        // Without an H.264 decoder here the start ended in a dialog. A stream that shows its picture has none open.
         if (game.streamMenu != null) {
             game.streamMenu.dismiss();
             game.streamMenu = null;
@@ -100,19 +154,31 @@ public class GameBluetoothRumbleQuestionTest {
         game.conn = new GameKeyboardOverlayTest.RecordingConnection() {
             @Override public boolean canSendControllerInput() { return true; }
         };
-        game.connected = true;
         game.foreground = true;
         game.connectionStopThread = null;
-        game.controllerHandler.prepareControllersForLaunch();
-        idle(0);
-        game.bluetoothRumbleQuestion.stop();
+    }
+
+    private void addXboxBt() {
+        InputDevice input = makeDevice(7, 0x045e, 0x0b13, "Xbox Wireless Controller",
+                InputDevice.SOURCE_GAMEPAD | InputDevice.SOURCE_JOYSTICK);
+        shadowOf((InputManager) app.getSystemService(Context.INPUT_SERVICE)).addInputDevice(input);
+    }
+
+    private void addSteamControllerBle() {
+        InputDevice input = makeDevice(9, SteamController2026Driver.VALVE_VENDOR_ID,
+                SteamController2026Driver.PRODUCT_ID_BLE, "Steam Controller",
+                InputDevice.SOURCE_KEYBOARD | InputDevice.SOURCE_MOUSE);
+        shadowOf((InputManager) app.getSystemService(Context.INPUT_SERVICE)).addInputDevice(input);
     }
 
     @After
     public void close() {
-        game.conn = real;
-        game.connected = false;
-        if (!game.isDestroyed()) screen.destroy();
+        if (game != null) {
+            game.conn = real;
+            game.connected = false;
+            if (!game.isDestroyed()) screen.destroy();
+        }
+        clearInputDevices();
         PreferenceManager.getDefaultSharedPreferences(app).edit().clear().commit();
         app.getSharedPreferences("BluetoothRumble", Context.MODE_PRIVATE).edit().clear().commit();
     }
@@ -121,153 +187,172 @@ public class GameBluetoothRumbleQuestionTest {
         shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS);
     }
 
-    private void press(int which) {
-        idle(1500);
-        ((AlertDialog) game.streamMenu).getButton(which).performClick();
-        idle(1000);
-    }
-
     @Test
-    public void itComesOnlyOnceTheStreamHasPlayedForAMoment() {
-        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
-            assertFalse(game.controllerHandler.rumbleNeedsBluetoothPermission());
-            return;
-        }
-        assertTrue("the controller waits for it", game.controllerHandler.rumbleNeedsBluetoothPermission());
-        game.askForBluetoothRumble();
-        idle(4900);
-        assertNull(game.streamMenu);
-        idle(200);
-        assertNotNull(game.streamMenu);
-    }
+    public void showsOneCardAtStreamStartAndUpdatesToOpenSettingsOnSilentTvDenial() {
+        shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK, true);
+        addSteamControllerBle();
+        startStream(null);
+        BluetoothPermissionCard card = game.bluetoothRumbleQuestion.card();
+        assertNotNull("card must show at stream start", card);
+        assertTrue(card.isShowing());
+        AlertDialog dialog = card.dialog();
+        assertEquals(game.getString(R.string.bluetooth_controller_permission_body_tv),
+                ((TextView) dialog.findViewById(android.R.id.message)).getText().toString());
+        Button positive = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+        assertEquals(game.getString(R.string.bluetooth_controller_allow), positive.getText().toString());
 
-    @Test
-    public void aYesBringsAndroidsQuestionAndItsNoEndsTheAsking() {
-        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
-            return;
-        }
-        game.askForBluetoothRumble();
-        idle(5100);
-        press(DialogInterface.BUTTON_POSITIVE);
-        game.runWindowFocusActions.run();
+        // Tap Allow -> requests BLUETOOTH_CONNECT without closing the card.
+        positive.performClick();
+        assertNotNull(shadowOf(game).getLastRequestedPermission());
         assertEquals(Game.REQUEST_BLUETOOTH_RUMBLE, shadowOf(game).getLastRequestedPermission().requestCode);
+        assertTrue("card stays open while waiting for permission result", card.isShowing());
+
+        // TV silently denies without showing any system dialog (no window focus loss).
         game.onRequestPermissionsResult(Game.REQUEST_BLUETOOTH_RUMBLE,
-                new String[] {Manifest.permission.BLUETOOTH_CONNECT}, new int[] {-1});
-        assertNeverAgain();
+                new String[] {Manifest.permission.BLUETOOTH_CONNECT},
+                new int[] {PackageManager.PERMISSION_DENIED});
+        assertTrue(BluetoothRumblePermission.wasDeniedWithoutPrompt(app));
+        assertTrue("same card stays open after silent TV denial", card.isShowing());
+        assertTrue(card.isOpenSettingsState());
+        assertEquals(game.getString(R.string.bluetooth_controller_open_settings), positive.getText().toString());
+
+        // Tapping Open settings opens app details settings page.
+        positive.performClick();
+        Intent opened = shadowOf(game).getNextStartedActivity();
+        assertNotNull(opened);
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, opened.getAction());
     }
 
     @Test
-    public void aNoIsKept() {
-        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
-            return;
-        }
-        // A tap. On a controller, the press on a button nobody moved to may be meant for the game.
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(true);
+    public void neverAsksInTheMiddleOfARunningGame() {
+        startStream(null);
+        assertNull("no controller at start, no card", game.bluetoothRumbleQuestion.card());
+        game.connected = true;
+        // Controller connects after the game is already running.
+        addSteamControllerBle();
+        addXboxBt();
         game.askForBluetoothRumble();
-        idle(5100);
-        press(DialogInterface.BUTTON_NEGATIVE);
+        game.bluetoothRumbleQuestion.onStreamStart();
+        idle(10_000);
+        assertNull("must never interrupt a running game", game.bluetoothRumbleQuestion.card());
+        assertNull("must never request permission mid-game", shadowOf(game).getLastRequestedPermission());
+    }
+
+    @Test
+    public void notNowIsRememberedAndNeverRepeats() {
+        addSteamControllerBle();
+        startStream(null);
+        BluetoothPermissionCard card = game.bluetoothRumbleQuestion.card();
+        assertNotNull(card);
+        card.dialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+        assertFalse(card.isShowing());
+        assertFalse(BluetoothRumblePermission.mayAskForController(app));
         assertNull(shadowOf(game).getLastRequestedPermission());
-        assertNeverAgain();
-    }
 
-    private void assertNeverAgain() {
-        assertFalse(BluetoothRumblePermission.mayAsk(game));
-        new GameBluetoothRumbleQuestion(game).streamStarts();
-        new GameBluetoothRumbleQuestion(game).ask();
-        idle(10_000);
-        assertNull(game.streamMenu);
+        // Next stream does not ask again.
+        screen.destroy();
+        game = null;
+        startStream(null);
+        assertNull(game.bluetoothRumbleQuestion.card());
     }
 
     @Test
-    public void itWaitsWhileTheStreamMenuIsOpen() {
-        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
-            return;
-        }
-        game.streamMenu = new android.app.Dialog(game);
-        game.askForBluetoothRumble();
-        idle(20_000);
-        assertFalse(game.streamMenu instanceof AlertDialog);
-        game.streamMenu = null;
-        idle(4100);
-        assertNotNull(game.streamMenu);
+    public void unpluggingControllerWhileCardIsOpenDismissesWithoutRememberingNotNow() {
+        addSteamControllerBle();
+        startStream(null);
+        BluetoothPermissionCard card = game.bluetoothRumbleQuestion.card();
+        assertNotNull(card);
+        assertTrue(card.isShowing());
+
+        removeInputDevice(9);
+        game.bluetoothRumbleQuestion.onInputDeviceRemoved(9);
+        assertFalse("unplug must dismiss open card", card.isShowing());
+        assertTrue("unplug must not count as Not now", BluetoothRumblePermission.mayAskForController(app));
     }
 
     @Test
-    public void theEndOfTheConnectionTakesItBack() {
-        game.askForBluetoothRumble();
-        game.bluetoothRumbleQuestion.stop();
-        idle(10_000);
-        assertNull(game.streamMenu);
+    public void rotationPreservesOpenSettingsState() {
+        addSteamControllerBle();
+        startStream(null);
+        BluetoothPermissionCard card = game.bluetoothRumbleQuestion.card();
+        assertNotNull(card);
+        card.dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        game.onRequestPermissionsResult(Game.REQUEST_BLUETOOTH_RUMBLE,
+                new String[] {Manifest.permission.BLUETOOTH_CONNECT},
+                new int[] {PackageManager.PERMISSION_DENIED});
+        assertTrue(card.isOpenSettingsState());
+
+        // Game handles rotation in-place via configChanges: the open card stays in Open settings state.
+        Configuration rotated = new Configuration(game.getResources().getConfiguration());
+        rotated.orientation = rotated.orientation == Configuration.ORIENTATION_LANDSCAPE
+                ? Configuration.ORIENTATION_PORTRAIT
+                : Configuration.ORIENTATION_LANDSCAPE;
+        screen.configurationChange(rotated);
+
+        BluetoothPermissionCard afterRotate = game.bluetoothRumbleQuestion.card();
+        assertNotNull("card must stay open across rotation", afterRotate);
+        assertTrue(afterRotate.isShowing());
+        assertTrue("Open settings state must survive rotation", afterRotate.isOpenSettingsState());
+        assertEquals(game.getString(R.string.bluetooth_controller_open_settings),
+                afterRotate.dialog().getButton(DialogInterface.BUTTON_POSITIVE).getText().toString());
+
+        // Also verify saved state round-trips cleanly if restored on a fresh question instance.
+        Bundle state = new Bundle();
+        game.bluetoothRumbleQuestion.save(state);
+        GameBluetoothRumbleQuestion restored = new GameBluetoothRumbleQuestion(game);
+        restored.restore(state);
+        restored.onStreamStart();
+        assertNotNull(restored.card());
+        assertTrue(restored.card().isOpenSettingsState());
+        restored.stop();
     }
 
     @Test
     public void grantedInSettingsWhileStreamIsOpenActivatesOnResume() {
+        addXboxBt();
+        startStream(null);
         if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
             return;
         }
+        game.connected = true;
+        game.controllerHandler.prepareControllersForLaunch();
+        idle(0);
         assertTrue(game.controllerHandler.rumbleNeedsBluetoothPermission());
-        // Silent refusal without dialog marks deniedWithoutPrompt.
-        game.btRumblePermissionInFlight = true;
-        game.btRumbleLeftForeground = false;
+
+        BluetoothPermissionCard card = game.bluetoothRumbleQuestion.card();
+        assertNotNull(card);
+        card.dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();
         game.onRequestPermissionsResult(Game.REQUEST_BLUETOOTH_RUMBLE,
                 new String[] {Manifest.permission.BLUETOOTH_CONNECT},
-                new int[] {android.content.pm.PackageManager.PERMISSION_DENIED});
+                new int[] {PackageManager.PERMISSION_DENIED});
         assertTrue(BluetoothRumblePermission.wasDeniedWithoutPrompt(app));
+        assertTrue(card.isOpenSettingsState());
 
-        // User enables Nearby devices in Android Settings and returns to the live stream.
         shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT);
         game.lifecycle.onResume();
+        assertFalse(card.isShowing());
         assertFalse(game.controllerHandler.rumbleNeedsBluetoothPermission());
         assertFalse(BluetoothRumblePermission.wasDeniedWithoutPrompt(app));
     }
 
     @Test
-    public void android14TvWithAndroidVibratorUsesTvBoxQuestionAndKeepsPacedWayAfterNo() {
+    public void android14TvWithAndroidVibratorAsksAtStreamStartAndKeepsPacedWayAfterNotNow() {
+        ControllerMotors.reset();
+        ControllerMotors.offered = 2;
+        shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK, true);
+        addXboxBt();
+        startStream(null);
         if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
             return;
         }
-        screen.destroy();
-        ControllerMotors.reset();
-        ControllerMotors.offered = 2;
-        shadowOf(app.getPackageManager()).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true);
-        shadowOf(app).denyPermissions(Manifest.permission.BLUETOOTH_CONNECT);
-        screen = Robolectric.buildActivity(Game.class, new Intent(app, Game.class)
-                .putExtra(Game.EXTRA_HOST, "192.0.2.1").putExtra(Game.EXTRA_UNIQUEID, "device")
-                .putExtra(Game.EXTRA_PC_UUID, "pc").putExtra(Game.EXTRA_APP_ID, 7)).create();
-        game = screen.get();
-        assertNull("must not ask during stream start", shadowOf(game).getLastRequestedPermission());
-        if (game.streamMenu != null) {
-            game.streamMenu.dismiss();
-            game.streamMenu = null;
-        }
-        idle(0);
-        game.streamConnection.launchCurtain.end();
-        real = game.conn;
-        game.conn = new GameKeyboardOverlayTest.RecordingConnection() {
-            @Override public boolean canSendControllerInput() { return true; }
-        };
+        BluetoothPermissionCard card = game.bluetoothRumbleQuestion.card();
+        assertNotNull("card must appear at stream start on Android 14 TV", card);
+        card.dialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+        assertFalse(BluetoothRumblePermission.mayAskForController(app));
+
         game.connected = true;
-        game.foreground = true;
-        game.connectionStopThread = null;
         game.controllerHandler.prepareControllersForLaunch();
         idle(0);
-        assertTrue(game.controllerHandler.rumbleNeedsBluetoothPermission());
-        assertTrue(ReflectionHelpers.getField(game.controllerHandler, "throttleInputRumble"));
-
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(true);
-        game.askForBluetoothRumble();
-        idle(4900);
-        assertNull(game.streamMenu);
-        idle(200);
-        assertNotNull(game.streamMenu);
-        String expected = game.getString(R.string.bluetooth_rumble_question_android14_tv,
-                game.getString(R.string.controller_test_title));
-        String shownText = ((android.widget.TextView) ((AlertDialog) game.streamMenu)
-                .findViewById(android.R.id.message)).getText().toString();
-        assertEquals(expected, shownText);
-
-        press(DialogInterface.BUTTON_NEGATIVE);
-        assertNeverAgain();
         assertTrue(ReflectionHelpers.getField(game.controllerHandler, "throttleInputRumble"));
     }
 
@@ -276,22 +361,26 @@ public class GameBluetoothRumbleQuestionTest {
         if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
             return;
         }
-        screen.destroy();
         ControllerMotors.reset();
         ControllerMotors.offered = 2;
-        shadowOf(app.getPackageManager()).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true);
+        shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK, true);
         shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT);
-        screen = Robolectric.buildActivity(Game.class, new Intent(app, Game.class)
-                .putExtra(Game.EXTRA_HOST, "192.0.2.1").putExtra(Game.EXTRA_UNIQUEID, "device")
-                .putExtra(Game.EXTRA_PC_UUID, "pc").putExtra(Game.EXTRA_APP_ID, 7)).create();
-        game = screen.get();
-        if (game.streamMenu != null) {
-            game.streamMenu.dismiss();
-            game.streamMenu = null;
-        }
+        addXboxBt();
+        startStream(null);
         assertNotNull("real stream start must create btHidRumbleCompanion", game.btHidRumbleCompanion);
         assertNotNull("real stream start must start btHidRumbleCompanion worker",
                 com.limelight.binding.input.haptics.FakeBtHidTransport.workerLooper(game.btHidRumbleCompanion));
-        assertFalse(game.controllerHandler.rumbleNeedsBluetoothPermission());
+        assertNull("no card when permission is already granted", game.bluetoothRumbleQuestion.card());
+    }
+
+    @Test
+    public void usbSteamControllerDoesNotTriggerBluetoothPermissionCard() {
+        InputDevice usbSteam = makeDevice(11, SteamController2026Driver.VALVE_VENDOR_ID,
+                SteamController2026Driver.PRODUCT_ID_USB, "Steam Controller",
+                InputDevice.SOURCE_KEYBOARD | InputDevice.SOURCE_MOUSE);
+        shadowOf((InputManager) app.getSystemService(Context.INPUT_SERVICE)).addInputDevice(usbSteam);
+        startStream(null);
+        assertNull("USB Steam Controller must not ask for Bluetooth permission",
+                game.bluetoothRumbleQuestion.card());
     }
 }

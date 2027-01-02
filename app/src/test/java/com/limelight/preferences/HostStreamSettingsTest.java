@@ -203,6 +203,7 @@ public class HostStreamSettingsTest {
     @Test
     public void gameCanKeepAutomaticUsbDevicesLocalAndStillAllowManualForwarding() {
         Shadows.shadowOf(app.getPackageManager()).setSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST, true);
+        Shadows.shadowOf(app).grantPermissions(app.getPackageName() + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION");
         Intent intent = HostStreamSettings.intentForGame(app, "pc", "PC", "split", 7, "Split");
         try (ActivityController<HostStreamSettings> controller = Robolectric.buildActivity(HostStreamSettings.class, intent).setup()) {
             HostStreamSettings screen = controller.get();

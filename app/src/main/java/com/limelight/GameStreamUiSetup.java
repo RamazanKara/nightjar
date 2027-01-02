@@ -691,12 +691,8 @@ final class GameStreamUiSetup {
                         game, game.controllerHandler, game.prefConfig.gamepadMotionSensors);
                 if (SteamControllerBleManager.hasPermission(game)) {
                     game.steamControllerBleManager.start();
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                        && SteamControllerBleManager.hasConnectedSteamControllerInputDevice()) {
-                    game.requestPermissions(
-                            new String[] {SteamControllerBleManager.requiredPermission()},
-                            Game.REQUEST_BLUETOOTH_CONNECT);
                 }
+                game.bluetoothRumbleQuestion.onStreamStart();
             }
         }
         if (mediaStream && !game.decoderRenderer.isAvcSupported()) {

@@ -43,7 +43,10 @@ final class GameStreamLoops {
             // a mouse plugged in or removed toggles Automatic mouse mode so touch Trackpad keeps host cursor compositing.
             @Override public void onInputDeviceAdded(int deviceId) {
                 game.keyboardInput.reportKeyboardLayout();
-                game.runOnUiThread(game.touchInput::onInputDevicesChanged);
+                game.runOnUiThread(() -> {
+                    game.touchInput.onInputDevicesChanged();
+                    game.maybeStartSteamControllerBle();
+                });
             }
             @Override public void onInputDeviceChanged(int deviceId) {
                 game.keyboardInput.reportKeyboardLayout();

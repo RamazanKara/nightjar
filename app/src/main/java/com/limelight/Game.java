@@ -427,6 +427,25 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     SteamControllerBleManager steamControllerBleManager;
     static final int REQUEST_BLUETOOTH_CONNECT = 0x5C26;
     final GameBluetoothRumbleQuestion bluetoothRumbleQuestion = new GameBluetoothRumbleQuestion(this);
+    final com.limelight.ui.UsbControllerPromptHost usbControllerPrompt = new com.limelight.ui.UsbControllerPromptHost(
+            this,
+            true,
+            () -> connected && foreground && streamMenu == null && !isInPictureInPictureMode()
+                    && !isHidingOverlays && !bluetoothRumbleQuestion.isShowing()
+                    && !streamConnection.launchCurtain.isDown() && !(this instanceof GameSplitSide),
+            kind -> {
+                if (prefConfig != null) {
+                    if (kind == com.limelight.binding.input.driver.UsbControllerPrompts.Kind.DUALSENSE) {
+                        prefConfig.usbDualSense = true;
+                        prefConfig.usbDualSenseHaptics = true;
+                    } else if (kind == com.limelight.binding.input.driver.UsbControllerPrompts.Kind.SWITCH_PRO) {
+                        prefConfig.usbSwitchPro = true;
+                    }
+                }
+                if (usbDriverBinder != null) {
+                    usbDriverBinder.reloadPreferencesAndScan();
+                }
+            });
     static final int REQUEST_BLUETOOTH_RUMBLE = 0x5C27;
     boolean btRumblePermissionInFlight;
     boolean btRumbleLeftForeground;
@@ -535,6 +554,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         com.limelight.mic.MicOnlyService.stop(this);
         xboxRumbleQuestion.streamStarts();
         bluetoothRumbleQuestion.streamStarts();
+        bluetoothRumbleQuestion.restore(savedInstanceState);
+        usbControllerPrompt.restore(savedInstanceState);
         preparedControls = com.limelight.ui.PluginSession.prepareControls(this);
         streamConnection.onCreate(savedInstanceState);
         if (!streamConnection.streamFailed) {
@@ -866,22 +887,38 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     /** A connected Bluetooth controller would vibrate if Android allowed nearby devices. */
     public void askForBluetoothRumble() { bluetoothRumbleQuestion.ask(); }
 
+    /** Starts Bluetooth Steam Controller handling once Nearby devices permission is already granted. */
+    void maybeStartSteamControllerBle() {
+        if (steamControllerBleManager == null || usbDriverReleased || isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (SteamControllerBleManager.hasPermission(this)) {
+            steamControllerBleManager.start();
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        bluetoothRumbleQuestion.save(outState);
+        usbControllerPrompt.save(outState);
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_BLUETOOTH_CONNECT || requestCode == REQUEST_BLUETOOTH_RUMBLE) {
             boolean wasInFlight = btRumblePermissionInFlight;
             boolean dialogShown = btRumbleLeftForeground;
-            if (requestCode == REQUEST_BLUETOOTH_RUMBLE) {
-                btRumblePermissionInFlight = false;
-                btRumbleLeftForeground = false;
-            }
-            if (grantResults == null || grantResults.length == 0) {
-                return;
-            }
-            if (grantResults[0] != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                com.limelight.binding.input.BluetoothRumblePermission.refused(this);
-                if (requestCode == REQUEST_BLUETOOTH_RUMBLE && wasInFlight && !dialogShown) {
+            btRumblePermissionInFlight = false;
+            btRumbleLeftForeground = false;
+            boolean granted = (grantResults != null && grantResults.length > 0
+                    && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    || com.limelight.binding.input.BluetoothRumblePermission.hasBluetoothConnect(this);
+            boolean handledByCard = bluetoothRumbleQuestion.onRequestPermissionsResult(
+                    grantResults, wasInFlight, dialogShown);
+            if (!granted) {
+                if (!handledByCard && wasInFlight && !dialogShown) {
                     com.limelight.binding.input.BluetoothRumblePermission.deniedWithoutPrompt(this);
                     com.limelight.ui.StreamMessages messages =
                             com.limelight.ui.StreamMessages.activeFor(this);

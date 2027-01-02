@@ -22,9 +22,9 @@
     <style name="TextAppearance.Nightjar.Step" parent="TextAppearance.Nightjar.Supporting" />
     <!-- The first line of a step's words stands beside the middle of its number's circle. -->
     <dimen name="first_run_words_down">5sp</dimen>
-    <dimen name="first_run_steps_top">@dimen/nj_space_m</dimen>
-    <dimen name="first_run_steps_gap">@dimen/nj_space_s</dimen>
-    <dimen name="first_run_actions_top">@dimen/nj_space_l</dimen>
+    <dimen name="first_run_steps_top">6dp</dimen>
+    <dimen name="first_run_steps_gap">2dp</dimen>
+    <dimen name="first_run_actions_top">@dimen/nj_space_s</dimen>
     <!-- From the first run's actions to the PCs found. -->
     <dimen name="first_run_found_top">@dimen/nj_space_xxl</dimen>
     <!-- The pairing panel: its padding, its distance from the window's edges, and the PIN to read from it. -->
