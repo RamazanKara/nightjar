@@ -202,6 +202,46 @@ pub fn controls_below_size(
     (width >= 320 && height >= 240).then_some((width, height))
 }
 
+/// Whether the stream's window will stand sideways (landscape): `Some(true)` for landscape,
+/// `Some(false)` for portrait, `None` when it stays as it is held now. Matches
+/// `nj_ios_request_orientation` on iOS: `Auto` turns a phone sideways unless a foldable stands half
+/// open with the hinge across it (`fold_across`), and leaves an iPad as it is.
+pub fn stream_sideways(
+    orientation: crate::touch_modes::StreamOrientation,
+    is_pad: bool,
+    fold_across: bool,
+) -> Option<bool> {
+    use crate::touch_modes::StreamOrientation as Turn;
+    match orientation {
+        Turn::Portrait => Some(false),
+        Turn::Rotate => None,
+        // A Duo standing half open turns upright; an iPad keeps its orientation on Auto.
+        Turn::Auto if is_pad || fold_across => None,
+        Turn::Auto | Turn::Landscape | Turn::ReverseLandscape | Turn::LandscapeFlip => Some(true),
+    }
+}
+
+/// `size` oriented the way the stream will stand: on an iPhone, or on an iPad whose window fills
+/// the screen, swaps width and height when [`stream_sideways`] says the window will turn. Square,
+/// zero and partial-screen iPad sizes stay as they are.
+pub fn oriented_stream_size(
+    size: (u32, u32),
+    orientation: crate::touch_modes::StreamOrientation,
+    is_pad: bool,
+    fills_screen: bool,
+    fold_across: bool,
+) -> (u32, u32) {
+    let (w, h) = size;
+    if w == 0 || h == 0 || w == h || (is_pad && !fills_screen) {
+        return size;
+    }
+    match stream_sideways(orientation, is_pad, fold_across) {
+        Some(true) => (w.max(h), w.min(h)),
+        Some(false) => (w.min(h), w.max(h)),
+        None => size,
+    }
+}
+
 /// Long edge, short edge.
 fn edges((width, height): (u32, u32)) -> (u32, u32) {
     (width.max(height), width.min(height))
@@ -447,6 +487,115 @@ mod tests {
         assert_eq!(headroom_to_draw(7.84, 8.0), None, "noise");
         assert_eq!(headroom_to_draw(4.0, 1.0), None, "no HDR on the screen yet");
         assert_eq!(headroom_to_draw(4.0, f32::NAN), None);
+    }
+
+    #[test]
+    fn oriented_stream_size_follows_the_way_the_stream_will_stand() {
+        use crate::touch_modes::StreamOrientation as Turn;
+        let upright_phone = (1206, 2622);
+        let lying_phone = (2622, 1206);
+        let upright_pad = (1668, 2420);
+        let lying_pad = (2420, 1668);
+
+        // Phone held upright: Auto and landscape choices request landscape; Portrait and Rotate stay upright.
+        for (orientation, expected_sideways, expected_size) in [
+            (Turn::Auto, Some(true), lying_phone),
+            (Turn::Landscape, Some(true), lying_phone),
+            (Turn::ReverseLandscape, Some(true), lying_phone),
+            (Turn::LandscapeFlip, Some(true), lying_phone),
+            (Turn::Portrait, Some(false), upright_phone),
+            (Turn::Rotate, None, upright_phone),
+        ] {
+            assert_eq!(
+                stream_sideways(orientation, false, false),
+                expected_sideways,
+                "phone {orientation:?}"
+            );
+            assert_eq!(
+                oriented_stream_size(upright_phone, orientation, false, true, false),
+                expected_size,
+                "phone upright {orientation:?}"
+            );
+            assert_eq!(
+                oriented_stream_size(upright_phone, orientation, false, false, false),
+                expected_size,
+                "phone upright (fills_screen=false) {orientation:?}"
+            );
+        }
+
+        // Phone already lying: landscape choices keep landscape; Portrait flips to portrait; Rotate stays lying.
+        for (orientation, expected_size) in [
+            (Turn::Auto, lying_phone),
+            (Turn::Landscape, lying_phone),
+            (Turn::ReverseLandscape, lying_phone),
+            (Turn::LandscapeFlip, lying_phone),
+            (Turn::Portrait, upright_phone),
+            (Turn::Rotate, lying_phone),
+        ] {
+            assert_eq!(
+                oriented_stream_size(lying_phone, orientation, false, true, false),
+                expected_size,
+                "phone lying {orientation:?}"
+            );
+        }
+
+        // Half-open foldable with hinge across: Auto stays as held.
+        assert_eq!(stream_sideways(Turn::Auto, false, true), None);
+        assert_eq!(
+            oriented_stream_size(upright_phone, Turn::Auto, false, true, true),
+            upright_phone
+        );
+
+        // iPad filling its screen: Auto and Rotate stay as held; fixed choices match request_orientation.
+        for (orientation, expected_sideways, expected_upright, expected_lying) in [
+            (Turn::Auto, None, upright_pad, lying_pad),
+            (Turn::Rotate, None, upright_pad, lying_pad),
+            (Turn::Landscape, Some(true), lying_pad, lying_pad),
+            (Turn::ReverseLandscape, Some(true), lying_pad, lying_pad),
+            (Turn::LandscapeFlip, Some(true), lying_pad, lying_pad),
+            (Turn::Portrait, Some(false), upright_pad, upright_pad),
+        ] {
+            assert_eq!(
+                stream_sideways(orientation, true, false),
+                expected_sideways,
+                "pad {orientation:?}"
+            );
+            assert_eq!(
+                oriented_stream_size(upright_pad, orientation, true, true, false),
+                expected_upright,
+                "pad full upright {orientation:?}"
+            );
+            assert_eq!(
+                oriented_stream_size(lying_pad, orientation, true, true, false),
+                expected_lying,
+                "pad full lying {orientation:?}"
+            );
+        }
+
+        // iPad not filling its screen (Split View / Stage Manager): never swapped.
+        for orientation in Turn::ALL {
+            assert_eq!(
+                oriented_stream_size(upright_pad, orientation, true, false, false),
+                upright_pad,
+                "pad partial upright {orientation:?}"
+            );
+            assert_eq!(
+                oriented_stream_size(lying_pad, orientation, true, false, false),
+                lying_pad,
+                "pad partial lying {orientation:?}"
+            );
+        }
+
+        // Square and zero sizes stay unchanged.
+        for size in [(1000, 1000), (0, 0), (0, 1206), (1206, 0)] {
+            for orientation in Turn::ALL {
+                assert_eq!(
+                    oriented_stream_size(size, orientation, false, true, false),
+                    size,
+                    "edge {size:?} {orientation:?}"
+                );
+            }
+        }
     }
 }
 
