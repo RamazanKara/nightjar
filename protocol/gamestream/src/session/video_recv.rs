@@ -18,6 +18,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::session::net::{self, NextSocket, REBIND_WAIT};
+use super::peer_settle::{SettleOutcome, settle_peer};
 use super::ping::{PingHandle, Pinger};
 use crate::session::shared::{JoinOutcome, TEARDOWN_JOIN_BUDGET, join_bounded, join_bounded_outcome};
 use super::trace::{PacketTrace, Stream};
@@ -156,6 +157,7 @@ impl VideoStream {
         let receive_stop = stop.clone();
         let receive_session = session.clone();
         let direct_submit = start.direct_submit;
+        let target = start.target;
         let coalescing = start.receive_coalescing;
         let fps = start.fps;
         let idr_request_interval = start.idr_request_interval;
@@ -167,15 +169,26 @@ impl VideoStream {
         if !session.decode_priority {
             session.log("Decode priority is off for this stream (setting or switch)");
         }
+        let pinger = Pinger::start_with_keepawake(
+            "VideoPing",
+            &start.socket,
+            start.target,
+            start.ping_payload,
+            start.uplink_keepawake,
+        )?;
+        let ping_handle = pinger.handle();
+        stream.pinger = Some(pinger);
         stream.receive = Some(std::thread::Builder::new().name("VideoRecv".into()).spawn(
             move || {
                 receive_session.prioritize_receive_thread(direct_submit);
                 receive_thread(
                     socket,
+                    target,
                     next_socket,
                     receive_shared,
                     receive_session,
                     receive_control,
+                    ping_handle,
                     receive_stop,
                     direct_submit.then_some((
                         receiver,
@@ -186,13 +199,6 @@ impl VideoStream {
                     first_video_wait,
                 )
             },
-        )?);
-        stream.pinger = Some(Pinger::start_with_keepawake(
-            "VideoPing",
-            &start.socket,
-            start.target,
-            start.ping_payload,
-            start.uplink_keepawake,
         )?);
         let pending = PendingDecoder {
             direct: direct_submit.then_some(sender),
@@ -363,10 +369,12 @@ fn video_start_report(
 #[allow(clippy::too_many_arguments)]
 fn receive_thread(
     mut socket: UdpSocket,
+    target: std::net::SocketAddr,
     next_socket: Arc<NextSocket>,
     shared: Arc<VideoShared>,
     session: Arc<Shared>,
     control: ControlHandle,
+    ping: PingHandle,
     stop: Arc<AtomicBool>,
     mut opening: Option<(
         std::sync::mpsc::Receiver<DecoderCleanupGuard>,
@@ -417,6 +425,8 @@ fn receive_thread(
     let mut reorder_deadline: Option<u64> = None;
     let mut idle = IdleTimer::default();
     let mut last_published_stats: Option<VideoStats> = None;
+    let mut settled = socket.peer_addr().is_ok();
+    let mut rejected_strangers = 0u64;
     while !stop.load(Ordering::Acquire) {
         if let Some((receiver, _)) = &opening {
             match receiver.try_recv() {
@@ -447,7 +457,30 @@ fn receive_thread(
         } else {
             timeout
         };
-        let received = next_socket.receive(&mut batch, &socket, timeout);
+        let received = if !settled {
+            match settle_peer(
+                "Video",
+                &socket,
+                &next_socket,
+                &mut batch,
+                target,
+                &control,
+                Some(&ping),
+                timeout,
+                &mut rejected_strangers,
+                |datagram| lock(&shared.receiver).authenticate_datagram(datagram),
+                |line| session.log(line),
+            ) {
+                Ok(SettleOutcome::Settled) => {
+                    settled = true;
+                    next_socket.receive(&mut batch, &socket, Duration::ZERO)
+                }
+                Ok(SettleOutcome::Wait) => Ok(0),
+                Err(e) => Err(e),
+            }
+        } else {
+            next_socket.receive(&mut batch, &socket, timeout)
+        };
         // Whatever that receive returned: a refusal followed by a timeout or a failure.
         if let Some(e) = batch.take_fallback() {
             session.log(&format!(
@@ -464,6 +497,7 @@ fn receive_thread(
                     session.log(&format!(
                         "Video receive failed on the old socket, moved to the roam's new one: {e}"
                     ));
+                    settled = next.peer_addr().is_ok();
                     socket = next;
                     continue;
                 }
@@ -479,6 +513,7 @@ fn receive_thread(
             && let Some(next) = next_socket.take()
         {
             session.log("Video moved to the roam's new socket");
+            settled = next.peer_addr().is_ok();
             socket = next;
             continue;
         }

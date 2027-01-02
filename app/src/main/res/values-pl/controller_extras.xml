@@ -80,12 +80,22 @@
     <string name="controller_players_help">Obowiązuje do zamknięcia Nightjar. Kontroler nowego gracza %1$d krótko wibruje.</string>
     <string name="controller_player_line">Gracz %1$d: %2$s</string>
     <string name="controller_player_first">Ustaw jako gracza %1$d</string>
-    <string name="bluetooth_rumble_question">Android nie może wprawić tego kontrolera w wibracje. Nightjar może to zrobić przez Bluetooth, ale potrzebuje uprawnienia Androida do urządzeń w pobliżu. Możesz to później zmienić w: %1$s.</string>
     <string name="bluetooth_rumble_yes">Zezwól na wibracje</string>
-    <string name="bluetooth_rumble_no">Nie teraz</string>
     <string name="bluetooth_rumble_note">Android nie może wprawić tego kontrolera w wibracje. Nightjar może to zrobić przez Bluetooth, gdy zezwolisz na dostęp do urządzeń w pobliżu.</string>
     <string name="bluetooth_rumble_settings_note">Android nie pokazał pytania o uprawnienie. Otwórz Ustawienia › Aplikacje › %1$s › Uprawnienia › Urządzenia w pobliżu, zezwól i wróć tutaj.</string>
     <string name="bluetooth_rumble_open_settings">Otwórz ustawienia aplikacji</string>
     <string name="bluetooth_rumble_question_android14_tv">Wibracje mogą powodować ponowne uruchamianie tego dekodera TV. Zezwól na dostęp do urządzeń w pobliżu, a Nightjar wyśle je prosto do kontrolera. Możesz to później zmienić w: %1$s.</string>
     <string name="bluetooth_rumble_note_android14_tv">Wibracje mogą powodować ponowne uruchamianie tego dekodera TV. Zezwól na dostęp do urządzeń w pobliżu, a Nightjar wyśle je prosto do kontrolera.</string>
+    <string name="bluetooth_controller_allow">Zezwól</string>
+    <string name="bluetooth_controller_not_now">Nie teraz</string>
+    <string name="bluetooth_controller_open_settings">Otwórz ustawienia</string>
+    <string name="bluetooth_controller_permission_body">Android nazywa to „Urządzenia w pobliżu”.</string>
+    <string name="bluetooth_controller_permission_body_tv">Twój telewizor nazywa to „Urządzenia w pobliżu”.</string>
+    <string name="bluetooth_controller_permission_title">Pozwól Nightjar w pełni korzystać z kontrolera</string>
+    <string name="usb_prompt_dualsense_body">Używać adaptacyjnych spustów, precyzyjnych wibracji i głośnika?</string>
+    <string name="usb_prompt_dualsense_title">Podłączono DualSense</string>
+    <string name="usb_prompt_not_now">Nie teraz</string>
+    <string name="usb_prompt_switch_pro_body">Używać sterowania ruchem, wibracji oraz przycisków Home i Zrzut?</string>
+    <string name="usb_prompt_switch_pro_title">Podłączono Switch Pro</string>
+    <string name="usb_prompt_turn_on">Włącz</string>
 </resources>

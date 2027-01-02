@@ -6,7 +6,7 @@ use crate::ui::shortcut_panel::keys;
 use crate::ui::widgets::settings_page::{self as page, End, choice, line, switch};
 mod button;
 use nightjar_policy::shortcut_panel::{
-    Binding, Gesture, Layout, MAX_LAYOUTS, Panel, Pencil, Placement, Press,
+    Binding, Gesture, KeepOpen, Layout, MAX_LAYOUTS, Panel, Pencil, Placement, Press,
 };
 use nightjar_policy::shortcuts::Shortcut;
 use nightjar_policy::touch_modes::TouchMode;

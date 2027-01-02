@@ -25,4 +25,6 @@
     <string name="first_run_wifi_settings">Wi-Fi 设置</string>
     <string name="first_run_vpn_settings">VPN 设置</string>
     <string name="home_setup_line">选择一个游戏即可开始玩。Nightjar 已为此设备和 %1$s 选好设置，你无需更改任何内容。</string>
+    <string name="first_run_transfer_action">迁移我的电脑和设置</string>
+    <string name="first_run_transfer_title">已在其他设备上使用 Nightjar？</string>
 </resources>

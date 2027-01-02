@@ -869,6 +869,7 @@ impl App {
         // Cancelled, or failed, with the curtain down: the launcher has its own hold on the art.
         self.overlay.drop_curtain_art();
         self.overlay.curtain_kept = None;
+        self.overlay.curtain_holds_wide = false;
         // A second Mac process can send a page link during play without an SDL event.
         // Leave the return page alone, just as for links delivered by Launch Services.
         #[cfg(target_os = "macos")]

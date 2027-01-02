@@ -1,7 +1,9 @@
 //! Per-stream navigation and contact capture. No persistent setting changes during a stream.
 
-use super::{Binding, Button, Engine, Gesture, Panel, Pencil, Placement, Press, Tap};
+use super::{Binding, Button, Engine, Gesture, KeepOpen, Panel, Pencil, Placement, Press, Tap};
 use crate::touch_modes::TouchMode;
+
+const LAST_PEN_TOUCH_MS: u64 = 60_000;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Target {
@@ -116,6 +118,7 @@ pub struct Controller {
     watch: GestureWatch,
     pen_down: bool,
     near_until: u64,
+    last_pen_touch: Option<([f32; 2], u64)>,
     close_when_done: bool,
 }
 
@@ -149,6 +152,7 @@ impl Controller {
             watch: GestureWatch::default(),
             pen_down: false,
             near_until: 0,
+            last_pen_touch: None,
             close_when_done: false,
         };
         if base != TouchMode::Off {
@@ -200,6 +204,7 @@ impl Controller {
         self.popup = None;
         self.pen_down = false;
         self.near_until = 0;
+        self.last_pen_touch = None;
     }
 
     pub fn select(&mut self, index: usize) {
@@ -250,11 +255,20 @@ impl Controller {
         };
         match choice {
             Pencil::RightClick => return true,
-            Pencil::Popup if self.panel.enabled() && !self.pen_down => self.open(
-                hover
-                    .filter(|_| !self.panel.center_popup)
-                    .unwrap_or([0.5, 0.5]),
-            ),
+            Pencil::Popup if self.panel.enabled() && !self.pen_down => {
+                let origin = if self.panel.center_popup {
+                    [0.5, 0.5]
+                } else {
+                    hover
+                        .or_else(|| {
+                            self.last_pen_touch
+                                .filter(|&(_, at)| now.saturating_sub(at) < LAST_PEN_TOUCH_MS)
+                                .map(|(pos, _)| pos)
+                        })
+                        .unwrap_or([0.5, 0.5])
+                };
+                self.open(origin);
+            }
             Pencil::PencilOnly => self.toggle_touch(),
             Pencil::Shortcut(shortcut) => {
                 let mut b = Button::new(0, shortcut.name.clone(), "", Press::Tap);
@@ -279,6 +293,42 @@ impl Controller {
         }
         self.near_until = now.saturating_add(220);
         self.reject_gesture();
+    }
+
+    pub fn holding_button(&self) -> bool {
+        self.engine.holding()
+    }
+
+    pub fn pen_touch(&mut self, pos: [f32; 2], now: u64) {
+        if pos[0].is_finite() && pos[1].is_finite() {
+            self.last_pen_touch = Some(([pos[0].clamp(0.0, 1.0), pos[1].clamp(0.0, 1.0)], now));
+        }
+    }
+
+    pub fn clear_pen_touch(&mut self) {
+        self.last_pen_touch = None;
+    }
+
+    /// Returns whether a Pencil touch outside the panel should be consumed by the panel.
+    /// While a finger holds a button, the Pencil draws straight through and the pop-up stays.
+    /// After release, the first Pencil touch outside closes the pop-up and still passes
+    /// through so the whole stroke reaches the PC from its first point.
+    pub fn pen_outside(&mut self) -> bool {
+        if !self.visible() {
+            return false;
+        }
+        if self.layouts {
+            return true;
+        }
+        if self.engine.holding() {
+            return false;
+        }
+        if self.popup.is_some() {
+            self.clear();
+            self.popup = None;
+            return false;
+        }
+        self.group.is_some()
     }
 
     /// Keep a normal mode the player chose in the Control Center for the next Pencil-only toggle.
@@ -355,21 +405,34 @@ impl Controller {
                 }
                 self.engine.up(id);
                 self.revision = self.revision.wrapping_add(1);
-                if matches!(target, Button(_)) {
-                    let close = self
-                        .group
-                        .and_then(|index| self.panel.active()?.buttons.get(index))
-                        .is_some_and(|b| {
-                            matches!(
-                                b.binding,
-                                Binding::Group {
-                                    close_after_press: true
-                                }
-                            )
-                        });
-                    if close
-                        || self.group.is_none() && self.popup.is_some() && !self.panel.stay_open
-                    {
+                if let Button(index) = target {
+                    let keep_open = self
+                        .panel
+                        .active()
+                        .and_then(|l| l.buttons.get(index))
+                        .map_or(KeepOpen::Panel, |b| b.keep_open);
+                    let panel_closes = if let Some(group_index) = self.group {
+                        self.panel
+                            .active()
+                            .and_then(|l| l.buttons.get(group_index))
+                            .is_some_and(|b| {
+                                matches!(
+                                    b.binding,
+                                    Binding::Group {
+                                        close_after_press: true
+                                    }
+                                )
+                            })
+                    } else {
+                        !self.panel.stay_open
+                    };
+                    let close = (self.group.is_some() || self.popup.is_some())
+                        && match keep_open {
+                            KeepOpen::Panel => panel_closes,
+                            KeepOpen::Close => true,
+                            KeepOpen::Stay => false,
+                        };
+                    if close {
                         if deferred || self.engine.playing_tap() {
                             self.close_when_done = true;
                         } else {

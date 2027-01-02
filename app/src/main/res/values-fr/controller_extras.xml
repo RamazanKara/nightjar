@@ -80,12 +80,22 @@
     <string name="controller_players_help">Valable jusqu’à la fermeture de Nightjar. Le nouveau joueur %1$d vibre brièvement.</string>
     <string name="controller_player_line">Joueur %1$d : %2$s</string>
     <string name="controller_player_first">Passer joueur %1$d</string>
-    <string name="bluetooth_rumble_question">Android ne peut pas faire vibrer cette manette. Nightjar peut le faire par Bluetooth, mais il lui faut l’autorisation Android pour les appareils à proximité. Vous pourrez changer cela plus tard dans %1$s.</string>
     <string name="bluetooth_rumble_yes">Autoriser les vibrations</string>
-    <string name="bluetooth_rumble_no">Pas maintenant</string>
     <string name="bluetooth_rumble_note">Android ne peut pas faire vibrer cette manette. Nightjar peut le faire par Bluetooth dès que vous autorisez l’accès aux appareils à proximité.</string>
     <string name="bluetooth_rumble_settings_note">Android n’a pas affiché sa demande d’autorisation. Ouvrez Paramètres › Applications › %1$s › Autorisations › Appareils à proximité, autorisez-le puis revenez ici.</string>
     <string name="bluetooth_rumble_open_settings">Ouvrir les paramètres de l’application</string>
     <string name="bluetooth_rumble_question_android14_tv">Les vibrations peuvent faire redémarrer cette box TV. Autorisez les appareils à proximité, et Nightjar les enverra directement à la manette. Vous pourrez changer cela plus tard dans %1$s.</string>
     <string name="bluetooth_rumble_note_android14_tv">Les vibrations peuvent faire redémarrer cette box TV. Autorisez les appareils à proximité, et Nightjar les enverra directement à la manette.</string>
+    <string name="bluetooth_controller_allow">Autoriser</string>
+    <string name="bluetooth_controller_not_now">Pas maintenant</string>
+    <string name="bluetooth_controller_open_settings">Ouvrir les paramètres</string>
+    <string name="bluetooth_controller_permission_body">Android appelle cela « Appareils à proximité ».</string>
+    <string name="bluetooth_controller_permission_body_tv">Votre téléviseur appelle cela « Appareils à proximité ».</string>
+    <string name="bluetooth_controller_permission_title">Laisser Nightjar utiliser pleinement votre manette</string>
+    <string name="usb_prompt_dualsense_body">Utiliser les gâchettes adaptatives, les vibrations fines et son haut-parleur ?</string>
+    <string name="usb_prompt_dualsense_title">DualSense branchée</string>
+    <string name="usb_prompt_not_now">Pas maintenant</string>
+    <string name="usb_prompt_switch_pro_body">Utiliser les commandes par mouvement, les vibrations et les boutons Home et Capture ?</string>
+    <string name="usb_prompt_switch_pro_title">Switch Pro branchée</string>
+    <string name="usb_prompt_turn_on">Activer</string>
 </resources>

@@ -248,6 +248,7 @@ pub fn start(
         {
             // notifyAudioPortNegotiationComplete: ping before PLAY.
             let audio_target = net::media_target(remote, port);
+            // Start bound but unconnected: the first valid packet from the host settles the peer.
             let socket = net::bind_udp(
                 local,
                 AUDIO_RECV_BUFFER,
@@ -256,10 +257,6 @@ pub fn start(
                 config.network_priority,
                 |m| listener.warn(m),
             )
-            .and_then(|socket| {
-                socket.connect(audio_target)?;
-                Ok(socket)
-            })
             .map_err(|e| fail(Stage::RtspHandshake, io_code(&e), e.to_string()))?;
             parts.audio_pinger = Some(
                 ping::Pinger::start(
@@ -597,6 +594,7 @@ pub fn start(
             color_range: stream.color_range,
         };
         let video_fail = |code: i32, message: String| fail(Stage::VideoStreamStart, code, message);
+        // Start bound but unconnected: the first valid packet from the host settles the peer.
         let socket = match net::bind_udp_sized(
             local,
             video_buffer,
@@ -604,11 +602,7 @@ pub fn start(
             stream.location,
             config.network_priority,
             |m| listener.warn(m),
-        )
-        .and_then(|(socket, buffer)| {
-            socket.connect(video_target)?;
-            Ok((socket, buffer))
-        }) {
+        ) {
             Ok((socket, buffer)) => {
                 if let Some(buffer) = buffer {
                     let text = buffer.describe("Video");
@@ -735,8 +729,9 @@ pub fn start(
                 "no audio port was negotiated".into(),
             ));
         };
+        let audio_target = net::media_target(remote, outcome.audio_port);
         parts.audio = Some(
-            audio_recv::start(
+            audio_recv::start_with_peer(
                 socket,
                 parts.audio_next_socket.clone(),
                 receiver,
@@ -744,6 +739,11 @@ pub fn start(
                 stream.audio_capabilities & sdp::CAPABILITY_DIRECT_SUBMIT != 0,
                 parts.audio_shared.clone(),
                 parts.shared.clone(),
+                Some((
+                    audio_target,
+                    control.clone(),
+                    parts.audio_pinger.as_ref().map(ping::Pinger::handle),
+                )),
             )
             .map_err(|e| audio_fail(io_code(&e), e.to_string()))?,
         );

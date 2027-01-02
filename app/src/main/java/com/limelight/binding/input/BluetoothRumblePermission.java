@@ -90,7 +90,24 @@ public final class BluetoothRumblePermission {
         if (SteamControllerBleManager.hasConnectedSteamControllerInputDevice()) {
             return true;
         }
-        if (disableRumble || !BluetoothHidRumbleCompanion.isBuildSupported()) {
+        return needsRumblePermission(context, true, disableRumble);
+    }
+
+    /** Whether any connected Bluetooth controller currently needs Nearby devices for direct vibration. */
+    public static boolean needsRumblePermission(Context context) {
+        if (!needsRumblePermission(context, true, false)) {
+            return false;
+        }
+        PreferenceConfiguration config = PreferenceConfiguration.readPreferences(context);
+        return needsRumblePermission(context, config.sendControllers, config.disableRumble);
+    }
+
+    /** Whether any connected Bluetooth controller needs Nearby devices for direct vibration under the given stream preferences. */
+    public static boolean needsRumblePermission(Context context, boolean sendControllers, boolean disableRumble) {
+        if (context == null || !sendControllers || disableRumble
+                || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || hasBluetoothConnect(context)
+                || !BluetoothHidRumbleCompanion.isBuildSupported()) {
             return false;
         }
         int[] ids = InputDevice.getDeviceIds();
