@@ -253,14 +253,11 @@ impl App {
             .then(|| ios_bridge::fold_division(ui))
             .flatten();
         // The window turns only once the stream stands (`request_orientation`).
-        use nightjar_policy::touch_modes::StreamOrientation as Turn;
-        let sideways = match s.stream_orientation {
-            Turn::Portrait => Some(false),
-            Turn::Rotate => None,
-            // A Duo standing half open turns upright.
-            Turn::Auto if info.is_pad || fold.is_some_and(|fold| fold.w > fold.h) => None,
-            _ => Some(true),
-        };
+        let sideways = nightjar_policy::panel_follow::stream_sideways(
+            s.stream_orientation,
+            info.is_pad,
+            fold.is_some_and(|fold| fold.w > fold.h),
+        );
         if let Some(size) = nightjar_policy::panel_follow::controls_below_size(
             (w as f32, h as f32),
             safe,
@@ -277,8 +274,13 @@ impl App {
 
     /// A plan made earlier, with this moment's display and controllers.
     pub(crate) fn refresh_plan(&mut self, plan: &mut LaunchPlan) {
-        plan.display = stream_display_of(self.window);
-        self.launcher.display = plan.display;
+        plan.display = stream_display_of(self.window, plan.settings.stream_orientation);
+        self.launcher.display =
+            if plan.settings.stream_orientation == self.launcher.settings.stream_orientation {
+                plan.display
+            } else {
+                stream_display_of(self.window, self.launcher.settings.stream_orientation)
+            };
         // SAFETY: a live window.
         self.launcher.fullscreen_modes =
             fullscreen_modes(unsafe { SDL_GetDisplayForWindow(self.window) });
@@ -723,7 +725,7 @@ impl App {
             }
             Some(stream::stream_mode(
                 &settings,
-                stream_display_of(self.window),
+                stream_display_of(self.window, settings.stream_orientation),
             ))
         });
         let view = ConnectingView {
@@ -757,7 +759,10 @@ impl App {
         advice: &str,
         failure: ui::Failure,
     ) {
-        let mode = stream::stream_mode(settings, stream_display_of(self.window));
+        let mode = stream::stream_mode(
+            settings,
+            stream_display_of(self.window, settings.stream_orientation),
+        );
         self.pending_client_commands = None;
         if self.split_launch_failed() {
             return;
@@ -786,10 +791,10 @@ impl App {
                     )
                 })
             }
-            handheld::HdrRefusal::MoveWindow => tr(
-                "Move this window to the display with HDR on, then start the stream again.",
-            )
-            .to_owned(),
+            handheld::HdrRefusal::MoveWindow => {
+                tr("Move this window to the display with HDR on, then start the stream again.")
+                    .to_owned()
+            }
         }
     }
 
@@ -1350,7 +1355,10 @@ impl App {
                 }
                 Ok(false) => (false, planes),
                 Err(advice) => {
-                    let mode = stream::stream_mode(&settings, stream_display_of(self.window));
+                    let mode = stream::stream_mode(
+                        &settings,
+                        stream_display_of(self.window, settings.stream_orientation),
+                    );
                     self.start_failed(
                         (host_id, app_id, resume, kind),
                         Some(app.name.clone()),
@@ -1727,9 +1735,14 @@ impl App {
             &mut self.base_probe_retried,
             base_key,
         );
-        let display = stream_display_of(self.window);
+        let display = stream_display_of(self.window, settings.stream_orientation);
         log_display(self.window, display);
-        self.launcher.display = display;
+        self.launcher.display =
+            if settings.stream_orientation == self.launcher.settings.stream_orientation {
+                display
+            } else {
+                stream_display_of(self.window, self.launcher.settings.stream_orientation)
+            };
         // SAFETY: a live window.
         self.launcher.fullscreen_modes =
             fullscreen_modes(unsafe { SDL_GetDisplayForWindow(self.window) });

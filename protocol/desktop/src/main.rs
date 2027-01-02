@@ -1173,7 +1173,7 @@ fn init_app_inner(
     }
     startup::show_window(window, defer_fullscreen);
     theme::apply(&gui.ctx);
-    let display = stream_display_of(window);
+    let display = stream_display_of(window, settings.stream_orientation);
     gui.set_refresh(display.refresh_hz);
     shortcuts::set_hotkeys(store.hotkeys());
     let mut launcher = Launcher::new(settings.clone(), profiles, store.shortcuts(), display);
